@@ -88,6 +88,7 @@
   var LANG_KEY = 'uamp-proto-lang';
   var LANG = reactive({ now: storedLang() });
   var EN = {
+    '回到顶部': 'Back to top',
     '工作台': 'Dashboard',
     '应用管理': 'Applications',
     '应用列表': 'App List',
@@ -1177,7 +1178,8 @@
     if (Vant && view && view.mobile) {
       return Vant.showConfirmDialog({
         title: title, message: msg, teleport: canvas, confirmButtonText: okText || '确定', cancelButtonText: '取消',
-        confirmButtonColor: danger ? '#dc2626' : undefined
+        confirmButtonColor: danger ? '#dc2626' : undefined,
+        lockScroll: !!FULL                /* 命令式调用的对话框不走组件默认值，要在这里显式关掉（原因见文件末尾"弹层不锁整页"） */
       }).then(function () { return true; }, function () { return false; });
     }
     return ElMessageBox.confirm(msg, title, { confirmButtonText: okText || '确定', cancelButtonText: '取消', type: 'warning' })
@@ -1941,7 +1943,14 @@
     'dashboard-page': PARTS['dashboard-page'], 'app-list-page': PARTS['app-list-page'], 'auth-code-page': PARTS['auth-code-page'],
     'assign-page': PARTS['assign-page'], 'nginx-page': PARTS['nginx-page']
   };
+  /* 回到顶部按钮里的图标，两端共用这一个：箭头从一条短底线上方升起（从页面底部回到顶部）。
+     自己画，不用两套组件库各自的图标；用法是放进 el-backtop / van-back-top 的默认插槽，样式见 proto.css */
+  var BackTopIcon = {
+    template: '<svg class="back-top-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path d="M12 16.4V5.6"/><path d="M7.2 10.2 12 5.4l4.8 4.8"/><path class="base" d="M7 19.6h10"/></svg>'
+  };
   var NEW_PARTS = {
+    'back-top-icon': BackTopIcon,
     'pc-page': PcPage, 'm-page': MPage, 'pc-cell': PcCell, 'pc-form': PcForm, 'm-form': MForm, 'm-frame': MFrame, 'icon-probe': IconProbe,
     'pc-menu': PcMenu, 'm-menu': MMenu, 'pc-config': PcConfig, 'm-config': MConfig, 'pc-ngx': PcNgx, 'm-ngx': MNgx,
     'm-dashboard': MDashboard, 'm-assign': MAssign, 'm-nginx': MNginx, 'pc-error': PcError, 'm-error': MError,
@@ -1981,6 +1990,20 @@
     var home = document.createElement('div');
     home.className = 'phone-home';
     screen.appendChild(home);
+  });
+
+  /* ---------- 弹层不锁整页（只在文档模式下） ----------
+     Element Plus 与 Vant 打开对话框、抽屉、底部面板时，默认给 <body> 加 overflow:hidden，让弹层后面的页面不能滚动。
+     真实项目里页面本身就是一屏高，这样是对的；但原型文档里同时有好几张图默认就开着弹层，照默认做会把整篇文档锁住、滚不动。
+     所以把两套组件库里所有带 lockScroll 开关的组件，默认值改成不锁（改的是组件定义上的默认值，模板里不用逐个写；
+     命令式调用的 Vant.showConfirmDialog 不走组件默认值，在调用处显式关掉）。
+     "新标签页打开"的整页视图按真实项目的行为来，不改。 */
+  var FULL = new URLSearchParams(location.search).get('full');
+  if (!FULL) [EP, Vant].forEach(function (lib) {
+    Object.keys(lib || {}).forEach(function (k) {
+      var c = lib[k];
+      if (c && c.props && 'lockScroll' in c.props) c.props.lockScroll = { type: Boolean, default: false };   /* 换成新的定义对象，不去改组件库之间共用的那个 */
+    });
   });
 
   /* ---------- 挂载 ---------- */
@@ -2048,7 +2071,7 @@
   /* ---------- 新标签页中按真实窗口大小查看：ui-prototype.html?full=<图的 id> ----------
      桌面图：铺满窗口。手机图：去掉机身，直接用浏览器窗口当屏幕（宽度上限 430px），
      用手机打开这个地址，看到的就是真实的手机布局。 */
-  var full = new URLSearchParams(location.search).get('full');
+  var full = FULL;
   var fig = full && document.getElementById('fig-' + full);
   var phone = fig && fig.querySelector('.phone');
   var target = phone || (fig && fig.querySelector('.proto-scroll'));
@@ -2059,6 +2082,31 @@
     document.body.appendChild(wrap);
     document.body.classList.add('proto-full');
     if (phone) document.body.classList.add('proto-full-phone');
+  }
+
+  /* ---------- 文档模式下的滚轮 ----------
+     图里的页面固定为一屏高、内容区自己滚动，而图又几乎铺满正文：滚轮落在图上会被图里的内容区"吃掉"，读文档时滚轮就滚不动页面。
+     所以文档模式下（不是"新标签页打开"）定一条规则：
+       · 没点过的图：滚轮滚动整篇文档，不滚动图里的内容；
+       · 点过的图（画布或它里面的控件获得了焦点）：滚轮照常滚动图里的内容，滚到头以后带动整篇文档。
+     画布因此可以聚焦（tabindex="-1"）。触屏、拖动滚动条、键盘滚动不受影响。 */
+  if (!FULL) {
+    document.querySelectorAll('.proto').forEach(function (el) { el.setAttribute('tabindex', '-1'); });
+    document.addEventListener('wheel', function (e) {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;     /* 触控板的捏合缩放、横向滚动不拦 */
+      var canvas = e.target.closest && e.target.closest('.proto');
+      if (!canvas || canvas.contains(document.activeElement)) return;
+      e.preventDefault();
+      var unit = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? window.innerHeight : 1;     /* 以行、以页为单位的滚轮换算成像素 */
+      window.scrollBy(0, e.deltaY * unit);
+    }, { passive: false, capture: true });
+
+    /* 默认打开着的抽屉、对话框会把焦点自动移进去（Element Plus 的焦点圈）。文档刚加载时这可不是用户点的，
+       把焦点交还文档：否则按空格滚动的是那个抽屉，整篇文档不动 */
+    setTimeout(function () {
+      var a = document.activeElement;
+      if (a && a.closest && a.closest('.proto')) a.blur();
+    }, 0);
   }
 
   document.addEventListener('click', function (e) {

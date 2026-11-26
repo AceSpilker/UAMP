@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="doc.css?v=4">
 <link rel="stylesheet" href="vendor/element-plus/index.css">
 <link rel="stylesheet" href="vendor/vant/index.css?v=1">
-<link rel="stylesheet" href="proto.css?v=10">
+<link rel="stylesheet" href="proto.css?v=11">
 </head>
 <body>
 <main class="doc">
@@ -69,7 +69,10 @@
   </div>
 
 <div class="callout note">
-    <strong>关于滚动与回到顶部</strong>PC 图固定为一屏高，与真实浏览器窗口一样：左侧导航、顶栏不动，内容区自己滚动；列表页里检索区、工具栏、表头、分页也都不动，只有表体滚动。滚动超过一定距离后，内容区右下角出现"回到顶部"（把表格里的数据翻到后几页或滚动内容区可以看到）。手机图里检索区固定在内容区上方，下面的列表区滚动（支持下拉刷新、上拉加载），右下角同样有"回到顶部"。
+    <strong>关于滚动与回到顶部</strong>PC 图固定为一屏高，与真实浏览器窗口一样：左侧导航、顶栏不动，内容区自己滚动；列表页里检索区、工具栏、表头、分页也都不动，只有表体滚动。手机图里检索区固定在内容区上方，下面的列表区滚动（支持下拉刷新、上拉加载）。<ul>
+      <li><strong>在图里滚动</strong>：鼠标只是在图上时，滚轮滚动的是整篇文档，不会被图"截住"；在一张图里点过之后，滚轮才滚动这张图里的内容，滚到头会接着滚动文档，点到别处即恢复。</li>
+      <li><strong>回到顶部</strong>：滚动超过一定距离后（PC 120px、手机 200px），滚动区域的右下角出现"回到顶部"，两端是同一种按钮：渐变圆钮，里面的图标是"箭头从一条底线上方升起"。表格行数不满一屏的列表页，表体不需要滚动，这个按钮也就不会出现。</li>
+    </ul>
   </div>
 
 <h2>门户与登录</h2>
@@ -1033,7 +1036,7 @@
     <!-- 内容区自己滚动；回到顶部是绝对定位，挂在它外面这一层上 -->
     <div class="af-main-wrap">
       <main class="af-main"><slot></slot></main>
-      <el-backtop v-if="backtop" :target="'#' + $cid + ' .af-main'" :right="24" :bottom="24" :visibility-height="120"></el-backtop>
+      <el-backtop aria-label="回到顶部" v-if="backtop" :target="'#' + $cid + ' .af-main'" :right="24" :bottom="24" :visibility-height="120"><back-top-icon></back-top-icon></el-backtop>
     </div>
   </section>
 </div>
@@ -1164,7 +1167,7 @@
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
     </div>
     <!-- 回到顶部：跟随表体的滚动，绝对定位在表格区右下角，滚动超过 120px 才出现 -->
-    <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
+    <el-backtop aria-label="回到顶部" :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"><back-top-icon></back-top-icon></el-backtop>
   </div>
 
   <!-- 新增 / 编辑应用：右侧抽屉。图标一栏是自动探测的结果（icon-probe 组件，PC 与手机共用） -->
@@ -1394,7 +1397,7 @@
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
     </div>
     <!-- 回到顶部：跟随表体的滚动，滚动超过 120px 才出现 -->
-    <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
+    <el-backtop aria-label="回到顶部" :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"><back-top-icon></back-top-icon></el-backtop>
   </div>
 
   <!-- 生成对话框：系统生成 / 自定义二选一。手机上全屏，底部按钮固定在安全区上方 -->
@@ -1759,7 +1762,7 @@
       </div>
     </section>
   </main>
-  <el-backtop :target="'#' + $cid + ' .pf-main'" :right="24" :bottom="24" :visibility-height="120"></el-backtop>
+  <el-backtop aria-label="回到顶部" :target="'#' + $cid + ' .pf-main'" :right="24" :bottom="24" :visibility-height="120"><back-top-icon></back-top-icon></el-backtop>
   </div>
   <footer class="site-footer">
     <span>© 2026 UAMP 统一应用管理平台</span>
@@ -1925,7 +1928,7 @@
       </van-pull-refresh>
     </div>
     <!-- 回到顶部：挂在列表区外面（不是滚动容器里面），绝对定位在列表区右下角；列表滚动超过 200px 才出现 -->
-    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+    <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"><back-top-icon></back-top-icon></van-back-top>
     </div>
   </div>
 
@@ -2099,7 +2102,7 @@
     </el-table>
     <div class="pager"><el-pagination :current-page="pageNo" :page-size="pageSize" :page-sizes="[10, 20, 50]" :total="filtered.length" :layout="$view.compact ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" background @current-change="pageNo = $event" @size-change="pageSize = $event"></el-pagination></div>
     <!-- 回到顶部：跟随表格体的滚动，绝对定位在表格区右下角，滚动超过 120px 才出现 -->
-    <el-backtop :target="'#' + cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="70" :visibility-height="120" :class="mc('top', 'pm-in')" :data-n="m('top')"></el-backtop>
+    <el-backtop aria-label="回到顶部" :target="'#' + cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="70" :visibility-height="120" :class="mc('top', 'pm-in')" :data-n="m('top')"><back-top-icon></back-top-icon></el-backtop>
   </div>
 
   <!-- 新增 / 编辑：右侧抽屉 -->
@@ -2328,7 +2331,7 @@
         <el-table-column label="说明" min-width="220"><template #default="{ row }"><span class="cfg-desc" v-text="row.desc"></span></template></el-table-column>
       </el-table>
       <!-- 回到顶部：跟随表体的滚动，绝对定位在列表卡片右下角 -->
-      <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
+      <el-backtop aria-label="回到顶部" :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"><back-top-icon></back-top-icon></el-backtop>
       <div class="pager pager-note"><span>保存后缓存立即失效；逐项校验类型与取值范围，一项不合法则整组不保存。修改会记入操作日志（记录修改前后的值）。</span></div>
     </div>
   </div>
@@ -2383,7 +2386,7 @@
     </van-cell-group>
     <div class="m-tip-box"><van-icon name="info-o"></van-icon><span>数据每 5 秒刷新 · 2026-11-26 09:41 星期四</span></div>
   </div>
-  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"><back-top-icon></back-top-icon></van-back-top>
   </div>
 </m-frame>
 </script>
@@ -2414,7 +2417,7 @@
       </van-cell-group>
       <p class="m-tip-box"><van-icon name="warning-o"></van-icon><span v-text="'保存后立即影响 ' + (mode === 'code' ? 1 : 0) + ' 个在线会话'"></span></p>
     </div>
-    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"><back-top-icon></back-top-icon></van-back-top>
     </div>
     <div class="m-bar"><van-button type="primary" block round @click="save">保存授权</van-button></div>
   </div>
@@ -2467,7 +2470,7 @@
     <div class="m-bottom"></div>
   </div>
   <!-- 回到顶部：挂在滚动区外面，绝对定位在右下角，滚动超过 200px 才出现 -->
-  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"><back-top-icon></back-top-icon></van-back-top>
   </div>
   <van-popup :show="publish" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '88%' }" @update:show="publish = $event">
     <div class="m-pop-title">发布配置</div>
@@ -2521,7 +2524,7 @@
       </van-cell-group>
       <div class="m-tip-box"><van-icon name="info-o"></van-icon><span>左右滑动应用行可以上移、下移或移动到其他分组</span></div>
     </div>
-    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"><back-top-icon></back-top-icon></van-back-top>
     </div>
     <div class="m-bar"><van-button plain type="primary" round :disabled="!dirty" @click="resetEdit">撤销</van-button><van-button type="primary" round :disabled="!dirty" @click="save">保存</van-button></div>
   </div>
@@ -2564,7 +2567,7 @@
     </div>
     <div class="m-bottom"></div>
   </div>
-  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"><back-top-icon></back-top-icon></van-back-top>
   </div>
 </m-frame>
 </script>
@@ -2587,7 +2590,7 @@
       </van-collapse>
       <div class="m-bottom"></div>
     </div>
-    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"><back-top-icon></back-top-icon></van-back-top>
     </div>
     <div class="m-bar"><van-button plain type="primary" round :disabled="!changedKeys.length" @click="discard">放弃修改</van-button><van-button type="primary" round :disabled="!changedKeys.length" @click="save">保存修改</van-button></div>
   </div>
@@ -2673,7 +2676,7 @@
     <van-empty v-if="!groups.length" description="没有匹配的应用"></van-empty>
     <div class="m-bottom"></div>
   </div>
-  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  <van-back-top aria-label="回到顶部" v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"><back-top-icon></back-top-icon></van-back-top>
   </div>
   <footer class="site-footer m-foot" :class="mc('beian', 'pm-in')" :data-n="m('beian')">
     <span class="foot-copy">© 2026 UAMP 统一应用管理平台</span>
@@ -2739,6 +2742,6 @@
 <script src="vendor/element-plus/icons.iife.min.js"></script>
 <script src="vendor/vant/vant.min.js"></script>
 <script src="proto-pages.js?v=1"></script>
-<script src="proto.js?v=7"></script>
+<script src="proto.js?v=8"></script>
 </body>
 </html>

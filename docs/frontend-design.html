@@ -72,6 +72,7 @@
 │   ├── assets/                     # 图片、字体；beian.png 是公安备案徽标，用在页脚
 │   ├── styles/                     # 全局样式、状态色映射
 │   │   ├── theme.scss              # 主题变量：项目自己的颜色变量，两套组件库的语义色都指向它
+│   │   ├── _back-top.scss          # 回到顶部按钮的样子：两端同一个 mixin
 │   │   └── _breakpoints.scss       # 断点
 │   ├── ui/                         # 与组件库打交道的统一出口：用到组件库的公共代码都在这里
 │   │   ├── feedback.ts             # toast()、confirm()：按当前端选用 Element Plus 或 Vant，用到时才加载
@@ -79,6 +80,7 @@
 │   ├── components/
 │   │   ├── common/                 # 不依赖任何组件库，两端共用
 │   │   │   ├── SiteFooter/         # 页脚：版权、ICP 备案号、带徽标的公安备案号
+│   │   │   ├── BackTopIcon/         # 回到顶部按钮里的图标（两端共用）
 │   │   │   ├── AppIcon/            # 应用图标（接口返回的 base64 图片 / 首字母兜底）
 │   │   │   ├── StatusTag/          # 状态 → 颜色的映射表（两端的状态标签都用它）
 │   │   │   ├── ConfigDiff/         # 配置版本对比（只负责算出每一行是新增、修改还是删除）
@@ -565,6 +567,8 @@ const pageTitle = computed(() =&gt; t(route.meta.title))
 &lt;/template&gt;
 
 &lt;style scoped lang="scss"&gt;
+@use '../../styles/back-top' as *;
+
 .admin-layout {
   display: grid;
   grid-template-areas: 'side head' 'side main';    // 左边导航，右边上下两行
@@ -611,12 +615,10 @@ const pageTitle = computed(() =&gt; t(route.meta.title))
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 14px 16px;
+  padding: 16px 24px 20px;                         // 左右 24px：列表与卡片不贴着内容区的边
 }
 
-.admin-layout__main :deep(.el-backtop) {
-  position: absolute;                              // Element Plus 默认 fixed（相对浏览器窗口），这里要相对内容区
-}
+.admin-layout__main :deep(.el-backtop) { @include back-top; }   // 两端同一种按钮（见"回到顶部"）；绝对定位，相对内容区
 &lt;/style&gt;</code></pre>
   <ul>
     <li><strong>滚动容器外面再包一层</strong>（<code>admin-layout__main</code>）：它不滚动，只作为回到顶部按钮的定位参照。按钮如果放进滚动容器里，会跟着内容一起滚走。</li>
@@ -698,6 +700,8 @@ function onSizeChange(size: number) {
 &lt;/template&gt;
 
 &lt;style scoped lang="scss"&gt;
+@use '../../../styles/back-top' as *;
+
 .list-page {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);        // 检索区 + 列表卡片；卡片占满剩余高度
@@ -739,9 +743,7 @@ function onSizeChange(size: number) {
     padding: 10px 16px;
   }
 
-  :deep(.el-backtop) {
-    position: absolute;                           // Element Plus 默认 fixed（相对浏览器窗口），这里要相对列表卡片
-  }
+  :deep(.el-backtop) { @include back-top; }      // 两端同一种按钮（见"回到顶部"）；绝对定位，相对列表卡片
 }
 &lt;/style&gt;</code></pre>
   <ul>
@@ -882,6 +884,8 @@ const scrollEl = useTemplateRef&lt;HTMLElement&gt;('scrollEl')
 &lt;/template&gt;
 
 &lt;style scoped lang="scss"&gt;
+@use '../../../styles/back-top' as *;
+
 .card-list {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);        // 检索区 + 列表区，整体撑满内容区
@@ -905,12 +909,10 @@ const scrollEl = useTemplateRef&lt;HTMLElement&gt;('scrollEl')
     min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;                 // 滚到头时不带动后面的页面
-    padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom));   // 卡片离屏幕左右各 16px
   }
 
-  :deep(.van-back-top) {
-    position: absolute;                           // Vant 默认 fixed（相对浏览器窗口），这里要相对列表区
-  }
+  :deep(.van-back-top) { @include back-top; }    // 两端同一种按钮（见"回到顶部"）；绝对定位，相对列表区
 }
 &lt;/style&gt;</code></pre>
   <ul>
@@ -941,8 +943,64 @@ const scrollEl = useTemplateRef&lt;HTMLElement&gt;('scrollEl')
     <li><strong>两个组件默认都是 <code>position: fixed</code></strong>（相对浏览器窗口）。不处理的话，按钮会盖在固定的分页栏或底部按钮上，位置也和滚动区域对不上。所以统一改成 <code>position: absolute</code>，放进滚动容器外面那一层（那一层写 <code>position: relative</code>），监听里层的滚动。</li>
     <li><strong><code>el-backtop</code> 的 <code>target</code> 是选择器</strong>，内部用 <code>document.querySelector</code> 找元素，必须全页唯一：骨架组件用 <code>useId()</code> 给每个实例生成一个 id，选择器里带上它。</li>
     <li><strong><code>van-back-top</code> 的 <code>target</code> 可以直接传元素</strong>，并且要写 <code>:teleport="null"</code>，否则按钮会被传送到 <code>body</code>、固定在浏览器窗口的右下角。</li>
-    <li>按钮直径 40px、主题色、带阴影。阈值 PC 120px、手机 200px；右下角有固定按钮的页面把 <code>bottom</code> 调到那个按钮上方。</li>
+    <li><strong>按钮的样子两端相同</strong>：直径 40px 的渐变圆钮（主色到强调色），里面是同一个图标——箭头从一条短底线上方升起，意思是"从页面底部回到顶部"，不用两套组件库自带的图标。悬停时上浮 2px，按下时缩到 94%。阈值 PC 120px、手机 200px；右下角有固定按钮的页面把 <code>bottom</code> 调到那个按钮上方。</li>
+    <li>列表页的表格不满一屏时表体不需要滚动，按钮也就不会出现；这是正常的。</li>
   </ul>
+<pre><code>&lt;!-- file: uamp-web/src/components/common/BackTopIcon/BackTopIcon.vue --&gt;
+&lt;!-- 回到顶部按钮里的图标，两端共用：箭头从一条短底线上方升起 --&gt;
+&lt;template&gt;
+  &lt;svg class="back-top-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"&gt;
+    &lt;path d="M12 16.4V5.6" /&gt;
+    &lt;path d="M7.2 10.2 12 5.4l4.8 4.8" /&gt;
+    &lt;path class="back-top-icon__base" d="M7 19.6h10" /&gt;
+  &lt;/svg&gt;
+&lt;/template&gt;
+
+&lt;style scoped lang="scss"&gt;
+.back-top-icon {
+  display: block;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  &amp;__base { opacity: .6; }                      // 底线是陪衬，淡一点
+}
+&lt;/style&gt;</code></pre>
+<pre><code>// file: uamp-web/src/styles/_back-top.scss
+// 两端的按钮是同一种样子。PC 的 ListPage、手机的外壳与 CardList 各自 @use 之后，
+// 写成 :deep(.el-backtop) { @include back-top; } 或 :deep(.van-back-top) { @include back-top; }
+@mixin back-top {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, var(--u-primary), var(--u-accent));
+  box-shadow: 0 10px 22px -8px rgb(91 108 255 / 80%), inset 0 0 0 1px rgb(255 255 255 / 22%);
+  transition: transform .18s, box-shadow .18s, filter .18s;
+
+  &amp;:hover {
+    box-shadow: 0 14px 26px -8px rgb(91 108 255 / 90%), inset 0 0 0 1px rgb(255 255 255 / 30%);
+    transform: translateY(-2px);
+    filter: brightness(1.08);
+  }
+
+  &amp;:active {
+    transform: scale(.94);
+    filter: brightness(.92);
+  }
+}</code></pre>
+  <p>两个组件的默认插槽里放这个图标，并给按钮一个可访问名称（插槽里只有图形，读屏软件读不出它是什么）：</p>
+<pre><code>&lt;el-backtop :target="targetSelector" :right="22" :bottom="76" :visibility-height="120" aria-label="回到顶部"&gt;
+  &lt;BackTopIcon /&gt;
+&lt;/el-backtop&gt;
+
+&lt;van-back-top :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200" aria-label="回到顶部"&gt;
+  &lt;BackTopIcon /&gt;
+&lt;/van-back-top&gt;</code></pre>
   <h3>断点的定义</h3>
   <p>PC 与手机的分界（768）只在 JS 里判断：<code>useResponsive.ts</code> 的 <code>isMobile</code> 决定渲染哪一份视图，所以手机专用的样式直接写在手机视图里，不需要媒体查询。样式里留两个 mixin，只给"两端共用、按宽度微调"的组件用（页脚、应用图标），以及 PC 布局自己的紧凑档（960）。JS 与 SCSS 用同一组数值，改动时两处一起改：</p>
 <pre><code>// file: uamp-web/src/styles/_breakpoints.scss
@@ -1000,6 +1058,7 @@ export function useResponsive() {
 :root {
   // 主色与状态色
   --u-primary: #5b6cff;
+  --u-accent: #8b5cf6;                // 强调色：与主色组成渐变
   --u-success: #16a34a;
   --u-warning: #d97706;
   --u-danger: #dc2626;
@@ -1057,6 +1116,7 @@ body {
   <ul>
     <li><strong>映射写在 <code>body</code> 上，不写在 <code>:root</code> 上</strong>：组件库自己的默认值定义在 <code>:root</code> 上，而按需引入的组件样式是后插入页面的，写在 <code>:root</code> 上要比先后顺序；写在 <code>body</code> 上则总是生效，挂在 <code>body</code> 下的弹窗、抽屉、下拉菜单也能拿到这些变量。两套映射同时存在、互不影响：哪一套组件库没有加载，它的变量就没人使用。</li>
     <li><strong>浅色档要逐个覆盖</strong>：Element Plus 的 <code>light-3</code> … <code>light-9</code>、<code>dark-2</code> 是组件库构建时按它自己的默认色算好的固定值，不跟着 <code>--el-color-primary</code> 走，所以上面逐个列出；Vant 的变量之间是运行时引用，改主色即可。</li>
+    <li><strong>渐变</strong>：需要突出的元素用 <code>linear-gradient(135deg, var(--u-primary), var(--u-accent))</code>，页面原型里是主按钮、当前选中的导航项和回到顶部按钮；其余一律用纯色。</li>
     <li><strong>改主题色</strong>：只改 <code>--u-*</code> 的值，并同步改主色与四种状态色的浅色档（<code>light-N</code> 是与白色混合 N×10%，<code>dark-2</code> 是与黑色混合 20%），保持与页面原型一致。</li>
   </ul>
   <h3>Grid 写法</h3>  <p>所有排版用 CSS Grid，项目代码里不写 <code>display: flex</code> 与 <code>flex-*</code>。固定下面几种写法：</p>
@@ -1270,7 +1330,7 @@ export const elementLocale = computed(() =&gt; (currentLocale() === 'en-US' ? en
     <li>英文界面下在编号前加说明文字："ICP License"与"Public Security Record"。备案号本身是中文编号，原样显示。</li>
     <li>页脚在 PC 上是一个三列的 Grid。放不下时版权占一行、两个备案号占一行。手机上固定两行：第一行版权，第二行两个备案号各占一半宽度；文字不换行，放不下以省略号结尾；底部留出屏幕的安全区。</li>
   </ul>
-<pre><code>&lt;!-- file: uamp-web/src/components/SiteFooter/SiteFooter.vue --&gt;
+<pre><code>&lt;!-- file: uamp-web/src/components/common/SiteFooter/SiteFooter.vue --&gt;
 &lt;template&gt;
   &lt;footer class="site-footer"&gt;
     &lt;span&gt;&#123;&#123; t('footer.copyright', { year, name: platform.name }) &#125;&#125;&lt;/span&gt;
@@ -1296,7 +1356,7 @@ const year = computed(() =&gt; new Date().getFullYear())
 &lt;/script&gt;
 
 &lt;style scoped lang="scss"&gt;
-@use '../../styles/breakpoints' as *;
+@use '../../../styles/breakpoints' as *;
 
 .site-footer {
   display: grid;
