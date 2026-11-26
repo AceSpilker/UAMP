@@ -70,7 +70,9 @@
 │   │       ├── zh-CN.json          # 中文语言包（默认语言，键名以它为准）
 │   │       └── en-US.json          # 英文语言包
 │   ├── assets/                     # 图片、字体；beian.png 是公安备案徽标，用在页脚
-│   ├── styles/                     # 全局样式、主题变量、状态色映射；_breakpoints.scss 定义断点
+│   ├── styles/                     # 全局样式、状态色映射
+│   │   ├── theme.scss              # 主题变量：项目自己的颜色变量，两套组件库的语义色都指向它
+│   │   └── _breakpoints.scss       # 断点
 │   ├── ui/                         # 与组件库打交道的统一出口：用到组件库的公共代码都在这里
 │   │   ├── feedback.ts             # toast()、confirm()：按当前端选用 Element Plus 或 Vant，用到时才加载
 │   │   └── elementLocale.ts        # Element Plus 的语言包（写在 PC 布局的 el-config-provider 上）
@@ -154,7 +156,7 @@
 │   └── main.ts
 ├── scripts/
 │   ├── check-i18n.mjs              # 构建前检查：两种语言包的键必须一致
-│   └── check-ui-libs.mjs           # 构建前检查：PC 视图里没有 Vant，手机视图里没有 Element Plus
+│   └── check-ui-libs.mjs           # 构建前检查：PC 视图里没有 Vant，手机视图里没有 Element Plus，两端共用的组件不依赖组件库
 ├── index.html
 ├── vite.config.ts                  # 组件按需引入；资源输出到 static/assets/；开发代理 /api → 后端
 ├── tsconfig.json
@@ -469,11 +471,12 @@ export function useAppList() {
     reset,
   }
 }</code></pre>
-  <p>布局按同样的办法分：<code>admin/layouts/index.vue</code> 与 <code>portal/layouts/index.vue</code> 在 <code>AdminLayout.vue</code>（Element Plus）和 <code>MobileLayout.vue</code>（Vant）之间选一个，写法与上面的页面一致。布局互换时里面的页面会重新挂载，所以列表页把筛选条件与页码同步到地址栏，刷新或互换后能恢复。隔离靠工具保证：<code>scripts/check-ui-libs.mjs</code> 在构建的第一步检查 <code>Pc*.vue</code>、<code>pc/</code> 目录下没有 Vant，<code>Mobile*.vue</code>、<code>mobile/</code> 目录下没有 Element Plus，违反了构建失败。</p>
+  <p>布局按同样的办法分：<code>admin/layouts/index.vue</code> 与 <code>portal/layouts/index.vue</code> 在 <code>AdminLayout.vue</code>（Element Plus）和 <code>MobileLayout.vue</code>（Vant）之间选一个，写法与上面的页面一致。布局互换时里面的页面会重新挂载，所以列表页把筛选条件与页码同步到地址栏，刷新或互换后能恢复。隔离靠工具保证：<code>scripts/check-ui-libs.mjs</code> 在构建的第一步检查 <code>Pc*.vue</code>、<code>pc/</code> 目录下没有 Vant，<code>Mobile*.vue</code>、<code>mobile/</code> 目录下没有 Element Plus，<code>common/</code> 目录下不依赖任何一套（不出现两套组件，也不引用 <code>--el-*</code>、<code>--van-*</code>），违反了构建失败。</p>
 <pre><code>// file: uamp-web/scripts/check-ui-libs.mjs
 // 两套组件库的隔离检查（构建的第一步）：
 //   Pc*.vue 与 pc/ 目录下不能出现 Vant 组件（&lt;van-）、不能 import 'vant'；
-//   Mobile*.vue 与 mobile/ 目录下不能出现 Element Plus 组件（&lt;el-）、不能 import 'element-plus'。
+//   Mobile*.vue 与 mobile/ 目录下不能出现 Element Plus 组件（&lt;el-）、不能 import 'element-plus'；
+//   common/ 目录下是两端共用的组件，哪一套组件库都可能没加载：不能出现两套组件，也不能引用它们的变量（--el-、--van-）。
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -496,6 +499,10 @@ for (const file of files) {
     problems.push(`${file}：手机视图里用了 Element Plus`)
   }
   if (pc &amp;&amp; (/&lt;van-[\w-]/.test(code) || /from ['"]vant['"]/.test(code))) problems.push(`${file}：PC 视图里用了 Vant`)
+  const common = /(^|\/)common\//.test(file)
+  if (common &amp;&amp; (/&lt;(el|van)-[\w-]/.test(code) || /from ['"](element-plus|vant)['"]/.test(code) || /--(el|van)-/.test(code))) {
+    problems.push(`${file}：两端共用的组件依赖了组件库（组件或变量）`)
+  }
 }
 
 if (problems.length &gt; 0) {
@@ -986,6 +993,72 @@ export function useResponsive() {
   }
 }</code></pre>
   <p>判断档位一律用窗口宽度（媒体查询）。不用容器查询：它取决于容器自身的尺寸，同一个组件放进弹窗、抽屉后宽度不同，会得到错误的档位。</p>
+  <h3 id="tokens">主题变量</h3>
+  <p>颜色只定义一份：项目自己的变量 <code>--u-*</code> 放在 <code>styles/theme.scss</code> 里，两套组件库的语义色都指向这一组变量，两端因此是同一套色。<code>components/common/</code> 下的共用组件（页脚、应用图标、品牌区、状态标签）只引用项目变量，不引用组件库的变量：Element Plus 的样式只在 PC 视图里按需加载，手机上没有 <code>--el-*</code>；Vant 的 <code>--van-*</code> 在 PC 上同样不存在。引用一个不存在的变量不会报错，只会悄悄退回默认值，所以这条由 <code>pnpm ui:check</code> 在构建时检查（见上文<a href="#layout">布局方式与双端适配</a>）。</p>
+<pre><code>// file: uamp-web/src/styles/theme.scss
+// 颜色只定义一份。在 main.ts 里引入一次，两端共用。
+:root {
+  // 主色与状态色
+  --u-primary: #5b6cff;
+  --u-success: #16a34a;
+  --u-warning: #d97706;
+  --u-danger: #dc2626;
+  --u-info: #64748b;
+
+  // 文字、边框与底色
+  --u-text-1: #1f2437;               // 标题与正文
+  --u-text-2: #3f4756;               // 常规说明文字
+  --u-text-3: #6b7280;               // 次要文字：页脚、辅助说明
+  --u-border: #dfe3f0;
+  --u-bg-page: #f6f7fd;              // 页面底色
+  --u-bg-container: #fff;            // 卡片、面板、弹层的底色
+}
+
+// 两套组件库的语义色指向项目变量。写在 body 上而不是 :root 上，原因见下文。
+body {
+  // PC 与平板：Element Plus。浅色档是固定值，改主色时要一起改
+  --el-color-primary: var(--u-primary);
+  --el-color-primary-light-3: #8c98ff;  --el-color-primary-light-5: #adb6ff;  --el-color-primary-light-7: #ced3ff;
+  --el-color-primary-light-8: #dee2ff;  --el-color-primary-light-9: #eff0ff;  --el-color-primary-dark-2: #4956cc;
+  --el-color-success: var(--u-success);
+  --el-color-success-light-3: #5cbf80;  --el-color-success-light-5: #8ad1a4;  --el-color-success-light-7: #b9e3c9;
+  --el-color-success-light-8: #d0eddb;  --el-color-success-light-9: #e8f6ed;  --el-color-success-dark-2: #12823b;
+  --el-color-warning: var(--u-warning);
+  --el-color-warning-light-3: #e4a051;  --el-color-warning-light-5: #ecbb82;  --el-color-warning-light-7: #f4d6b4;
+  --el-color-warning-light-8: #f7e4cd;  --el-color-warning-light-9: #fbf1e6;  --el-color-warning-dark-2: #ae5f05;
+  --el-color-danger: var(--u-danger);
+  --el-color-danger-light-3: #e66767;  --el-color-danger-light-5: #ee9292;  --el-color-danger-light-7: #f4bebe;
+  --el-color-danger-light-8: #f8d4d4;  --el-color-danger-light-9: #fce9e9;  --el-color-danger-dark-2: #b01e1e;
+  --el-color-info: var(--u-info);
+  --el-color-info-light-3: #929eae;  --el-color-info-light-5: #b2bac5;  --el-color-info-light-7: #d0d5dc;
+  --el-color-info-light-8: #e0e3e8;  --el-color-info-light-9: #f0f1f3;  --el-color-info-dark-2: #505d6f;
+
+  // Element Plus 的文字、边框与底色
+  --el-text-color-primary: var(--u-text-1);
+  --el-text-color-regular: var(--u-text-2);
+  --el-text-color-secondary: var(--u-text-3);
+  --el-border-color: var(--u-border);
+  --el-bg-color-page: var(--u-bg-page);
+
+  // 手机：Vant。它的变量之间是运行时引用，改主色即可生效
+  --van-blue: var(--u-primary);
+  --van-primary-color: var(--u-primary);
+  --van-success-color: var(--u-success);
+  --van-warning-color: var(--u-warning);
+  --van-danger-color: var(--u-danger);
+  --van-text-color: var(--u-text-1);
+  --van-text-color-2: var(--u-text-2);
+  --van-text-color-3: var(--u-text-3);
+  --van-border-color: var(--u-border);
+  --van-background: var(--u-bg-container);
+  --van-background-2: var(--u-bg-page);
+}
+</code></pre>
+  <ul>
+    <li><strong>映射写在 <code>body</code> 上，不写在 <code>:root</code> 上</strong>：组件库自己的默认值定义在 <code>:root</code> 上，而按需引入的组件样式是后插入页面的，写在 <code>:root</code> 上要比先后顺序；写在 <code>body</code> 上则总是生效，挂在 <code>body</code> 下的弹窗、抽屉、下拉菜单也能拿到这些变量。两套映射同时存在、互不影响：哪一套组件库没有加载，它的变量就没人使用。</li>
+    <li><strong>浅色档要逐个覆盖</strong>：Element Plus 的 <code>light-3</code> … <code>light-9</code>、<code>dark-2</code> 是组件库构建时按它自己的默认色算好的固定值，不跟着 <code>--el-color-primary</code> 走，所以上面逐个列出；Vant 的变量之间是运行时引用，改主色即可。</li>
+    <li><strong>改主题色</strong>：只改 <code>--u-*</code> 的值，并同步改主色与四种状态色的浅色档（<code>light-N</code> 是与白色混合 N×10%，<code>dark-2</code> 是与黑色混合 20%），保持与页面原型一致。</li>
+  </ul>
   <h3>Grid 写法</h3>  <p>所有排版用 CSS Grid，项目代码里不写 <code>display: flex</code> 与 <code>flex-*</code>。固定下面几种写法：</p>
   <div class="table-wrap">
     <table>
@@ -1195,7 +1268,7 @@ export const elementLocale = computed(() =&gt; (currentLocale() === 'en-US' ? en
     <li>公安备案号前面带公安备案徽标图标。图标是公安部门提供的固定素材，放在 <code>src/assets/beian.png</code>，随前端一起构建，不做成系统参数。</li>
     <li>某一项的编号参数为空时，只隐藏那一项；版权始终显示。</li>
     <li>英文界面下在编号前加说明文字："ICP License"与"Public Security Record"。备案号本身是中文编号，原样显示。</li>
-    <li>页脚是一个三列的 Grid。放不下时版权占一行、两个备案号占一行；手机上三项上下排列，并留出屏幕底部的安全区。</li>
+    <li>页脚在 PC 上是一个三列的 Grid。放不下时版权占一行、两个备案号占一行。手机上固定两行：第一行版权，第二行两个备案号各占一半宽度；文字不换行，放不下以省略号结尾；底部留出屏幕的安全区。</li>
   </ul>
 <pre><code>&lt;!-- file: uamp-web/src/components/SiteFooter/SiteFooter.vue --&gt;
 &lt;template&gt;
@@ -1233,22 +1306,30 @@ const year = computed(() =&gt; new Date().getFullYear())
   gap: 4px 14px;
   padding: 9px 16px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--u-text-3);                   // 两端共用的组件只用项目变量（见"主题变量"），不用组件库的变量
 
   @include tablet-down {                     // 放不下三个：版权占一行，两个备案号占一行
     grid-template-columns: repeat(2, max-content);
     &gt; :first-child { grid-column: 1 / -1; }
   }
 
-  @include mobile {                          // 手机：上下排列，避开屏幕底部的安全区
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+  @include mobile {                          // 手机：固定两行——版权占满一行，两个备案号各占一半
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 12px;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }
-.site-footer a { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--el-border-color); }
+.site-footer a { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--u-border); }
 .site-footer__police { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 4px; border-bottom: 0; }
 .site-footer__police img { display: block; width: 14px; height: 16px; }
+
+@include mobile {                             // 手机上文字不换行，放不下以省略号结尾。写在基础规则之后，覆盖才生效
+  .site-footer &gt; :first-child,
+  .site-footer a { min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .site-footer a { border-bottom: 0; }
+  .site-footer .site-footer__police { display: block; }           // 从 inline-grid 改成普通块，省略号才作用于图标后面的一整段文字
+  .site-footer .site-footer__police img { display: inline-block; margin-right: 3px; vertical-align: -3px; }
+}
 &lt;/style&gt;</code></pre>
 
   <h2>类型定义</h2>
@@ -1380,7 +1461,7 @@ declare module 'element-plus/es/components/*/style/css'</code></pre>
         <tr><td>双端自测</td><td>需要真机调试时给 <code>pnpm dev</code> 加 <code>--host</code>，用手机经局域网访问；平时用 Chrome DevTools 的设备模拟，按 390、767、768、820、1024、1440 六种宽度逐页检查，重点看 767 / 768 两侧视图是否正确切换</td></tr>
         <tr><td>产物检查</td><td>构建后 <code>dist/static/assets/</code> 下应有 PC 视图与手机视图各自的分包：用手机打开页面，开发者工具的网络面板里不应出现 Element Plus 的文件；用 PC 打开，不应出现 Vant 的文件</td></tr>
         <tr><td>语言包检查</td><td><code>pnpm i18n:check</code>：两种语言包的键集合必须一致，构建的第一步执行</td></tr>
-        <tr><td>组件库隔离检查</td><td><code>pnpm ui:check</code>（<code>scripts/check-ui-libs.mjs</code>）：PC 视图里没有 Vant，手机视图里没有 Element Plus。构建的第一步执行，写在 <code>package.json</code> 的 <code>build</code> 脚本里（<code>ui:check</code> → <code>i18n:check</code> → <code>vite build</code>）</td></tr>
+        <tr><td>组件库隔离检查</td><td><code>pnpm ui:check</code>（<code>scripts/check-ui-libs.mjs</code>）：PC 视图里没有 Vant，手机视图里没有 Element Plus，两端共用的组件（<code>common/</code>）不出现组件、也不引用组件库的变量。构建的第一步执行，写在 <code>package.json</code> 的 <code>build</code> 脚本里（<code>ui:check</code> → <code>i18n:check</code> → <code>vite build</code>）</td></tr>
         <tr><td>单元测试</td><td>Vitest：工具函数（授权码规范化、回跳校验、请求层解包、语言探测）、选端判断（<code>useResponsive</code>，用 mock 的 <code>matchMedia</code> 让窗口跨过 768：视图互换、状态保留）、语言包键一致性、关键组件（PC 与手机各测各的）</td></tr>
         <tr><td>构建</td><td><code>pnpm build</code> → <code>dist/</code>（<code>index.html</code> 与 <code>static/assets/</code>）</td></tr>
         <tr><td>部署映射</td><td><code>dist/</code> 整体放入 <code>deploy/www/</code>，对应容器内 <code>/srv/uamp</code></td></tr>
