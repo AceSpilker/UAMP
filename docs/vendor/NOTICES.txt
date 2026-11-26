@@ -1,13 +1,22 @@
 docs/vendor —— 页面原型（ui-prototype.html）使用的第三方前端库，本地内置，离线与双击打开都能用。
 
-版本与来源（取自本机 BasicFramework/frontend 的依赖，发行文件未做任何修改）：
+版本与来源：
 
-  vue.global.prod.js              Vue 3.5.22                  vue/dist/vue.global.prod.js           MIT
-  element-plus/index.full.min.js   Element Plus 2.11.4          element-plus/dist/index.full.min.js   MIT
-  element-plus/index.css           Element Plus 2.11.4          element-plus/dist/index.css           MIT
-  element-plus/icons.iife.min.js   @element-plus/icons-vue 2.3.2  @element-plus/icons-vue/dist/index.iife.min.js   MIT
+  vue.global.prod.js              Vue 3.5.22                    vue/dist/vue.global.prod.js              未修改      MIT
+  element-plus/index.full.min.js   Element Plus 2.11.4            element-plus/dist/index.full.min.js    未修改      MIT
+  element-plus/index.css           Element Plus 2.11.4            element-plus/dist/index.css             未修改      MIT
+  element-plus/icons.iife.min.js   @element-plus/icons-vue 2.3.2  @element-plus/icons-vue/dist/index.iife.min.js  未修改  MIT
+  vant/vant.min.js                 Vant 4.10.2（npm 包名 vant）    vant/lib/vant.min.js                    未修改      MIT
+  vant/index.css                   Vant 4.10.2                    vant/lib/index.css                      加工后使用  MIT
 
-升级方法：用同名的 npm 包 dist 文件覆盖以上四个文件即可，原型页面不需要改。
+前四个文件取自本机 BasicFramework/frontend 的依赖，发行文件未做任何修改。
+Vant 取自 npm 包 vant@4.10.2：vant.min.js 未修改；index.css 由同目录的 scope-vant-css.py 加工——
+所有规则限定在原型画布（.proto）内，避免改掉文档中心正文的样式。加工后的文件请用脚本重新生成，不要手改。
+
+升级方法：
+  Vue、Element Plus：用同名的 npm 包 dist 文件覆盖以上四个文件即可，原型页面不需要改。
+  Vant：npm pack vant@<版本号>，用新包的 lib/vant.min.js 覆盖；lib/index.css 按 scope-vant-css.py
+  开头的说明重新生成 index.css；更新上面两行的版本号；把 ui-prototype.html 里 vendor/vant/index.css 的 ?v=N 加一。
 
 --------------------------------------------------------------------------
 The MIT License (MIT)
@@ -78,3 +87,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+--------------------------------------------------------------------------
+MIT License
+
+Copyright (c) Youzan
+Copyright (c) Chen Jiahan and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

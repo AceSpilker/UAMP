@@ -1,14 +1,30 @@
 /* ============================================================
    proto.js —— 页面原型（ui-prototype.html）的示例数据与挂载逻辑
-   依赖：vendor/ 下的 Vue、Element Plus、图标包（在 ui-prototype.html 末尾按顺序引入）
+   依赖：vendor/ 下的 Vue、Element Plus、图标包、Vant，以及 proto-pages.js（在 ui-prototype.html 末尾按顺序引入）
    组成：
    - D        示例数据。响应式，原型里的筛选、勾选、开关直接读写它
-   - PARTS    可复用组件（后台外壳等），模板写在文档的 <script type="text/x-template"> 里
-   - SCREENS  每张原型图对应的根组件，正文里用 data-proto 指定
+   - PARTS    手写的 PC 页面组件（后台外壳、应用列表、授权码等），模板写在文档的 <script type="text/x-template"> 里
+   - SCREENS  门户与登录页的 PC 组件；page 是每张原型图共用的根组件 PageRoot，正文里用 data-proto="page" 指定
+   PC（含平板）用 Element Plus，手机用 Vant：PageRoot 按画布宽度决定渲染哪一套实现，
+   页面清单与通用列表页的规格在 proto-pages.js，双端实现在本文件后半部分。
    改原型 = 改文档里的模板 + 改这里的示例数据，不需要构建
    ============================================================ */
 (function () {
   'use strict';
+
+  /* 排错用：地址带 ?debug=1 打开时，把渲染过程中的警告与错误收集到 window.__protoLog，方便逐张图核对 */
+  if (/[?&]debug=1/.test(location.search)) {
+    window.__protoLog = [];
+    ['warn', 'error'].forEach(function (k) {
+      var orig = console[k].bind(console);
+      console[k] = function () {
+        window.__protoLog.push(k + ': ' + Array.prototype.map.call(arguments, function (a) { return a && a.stack ? a.stack : String(a); }).join(' '));
+        orig.apply(null, arguments);
+      };
+    });
+    window.addEventListener('error', function (e) { window.__protoLog.push('uncaught: ' + e.message); });
+    window.addEventListener('unhandledrejection', function (e) { window.__protoLog.push('unhandled: ' + ((e.reason && e.reason.message) || e.reason)); });
+  }
 
   var Vue = window.Vue, EP = window.ElementPlus, Icons = window.ElementPlusIconsVue;
   if (!Vue || !EP || !Icons) {
@@ -431,7 +447,7 @@
     [/^连续输错 (\d+) 次将锁定 (\d+) 分钟$/, function (m, a, b) { return a + ' consecutive failures lock the account for ' + b + ' min'; }],
     /* 其它：带文件名行号的错误、"应用 → 目标" */
     [/^(.+) 第 (\d+) 行：(.+)$/, function (m, f, n, msg) { return f + ' line ' + n + ': ' + msg; }],
-    [/^(.+) → (.+)$/, function (m, a, b) { return tr(a) + ' → ' + b; }]
+    [/^(.+) → (.+)$/, function (m, a, b) { return (tr(a) || a) + ' → ' + b; }]
   ];
   var I18N_SKIP = '.lang-switch, .proto-url, .code-view pre, [data-i18n-skip]';   // 这些里面不翻译：语言开关本身、地址栏、Nginx 配置正文
   var I18N_SCOPE = '.proto, .el-popper, .el-message, .el-message-box, .el-overlay';
@@ -457,11 +473,14 @@
   function translateText(node) {
     if (!inScope(node)) return;
     var src = node.nodeValue, core = src.trim(), out = tr(src);
-    if (out == null) return;
+    if (out == null || out === core) return;
     ORIG_TEXT.set(node, src);
     /* "名称　值" 这种"标签 + 全角空格 + 值"的写法，英文里标签后面补一个冒号 */
     var labelled = /\u3000$/.test(src);
-    node.nodeValue = src.replace(core, out + (labelled ? ':' : '')).replace(/\u3000/g, ' ');
+    var next = src.replace(core, out + (labelled ? ':' : '')).replace(/\u3000/g, ' ');
+    /* 自己写回的内容记下来：MutationObserver 再次回调到同一节点、同一内容时直接跳过，不会反复触发 */
+    node.__i18nText = next;
+    if (next !== src) node.nodeValue = next;
   }
   function translateAttrs(el) {
     I18N_ATTRS.forEach(function (a) {
@@ -471,7 +490,11 @@
       if (out == null) return;
       if (!ORIG_ATTR.has(el)) ORIG_ATTR.set(el, {});
       ORIG_ATTR.get(el)[a] = v;
-      el.setAttribute(a, v.replace(v.trim(), out));
+      var next = v.replace(v.trim(), out);
+      if (next === v) return;
+      if (!el.__i18nAttrs) el.__i18nAttrs = {};
+      el.__i18nAttrs[a] = next;
+      el.setAttribute(a, next);
     });
   }
   function walk(root) {
@@ -491,6 +514,7 @@
   function setLang(lang) {
     if (lang !== 'en' && lang !== 'zh') return;
     LANG.now = lang;
+    vantLang();                                                     /* Vant 组件自带的取消、确定等文案 */
     try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* 隐私模式下忽略 */ }
     document.querySelectorAll('.proto').forEach(function (el) {
       el.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
@@ -507,8 +531,8 @@
   var langObserver = new MutationObserver(function (list) {
     if (LANG.now !== 'en') return;
     list.forEach(function (m) {
-      if (m.type === 'characterData') translateText(m.target);
-      else if (m.type === 'attributes') translateAttrs(m.target);
+      if (m.type === 'characterData') { if (m.target.__i18nText !== m.target.nodeValue) translateText(m.target); }
+      else if (m.type === 'attributes') { if (!(m.target.__i18nAttrs && m.target.__i18nAttrs[m.attributeName] === m.target.getAttribute(m.attributeName))) translateAttrs(m.target); }
       else m.addedNodes.forEach(function (n) { if (n.nodeType === 3) translateText(n); else if (n.nodeType === 1) walk(n); });
     });
   });
@@ -672,24 +696,17 @@
   /* ---------- 可复用组件 ---------- */
   var PARTS = {
 
-    /* 后台外壳：桌面 = 左侧导航 + 顶栏 + 内容区；平板 / 小窗口 = 导航收成一列图标；
-       手机 = 不显示左侧导航，顶栏只留菜单按钮、页面标题、通知与头像，导航收进左侧抽屉（navOpen = 默认打开抽屉） */
+    /* 后台外壳（PC 与平板）：左侧导航 + 顶栏 + 内容区，整体固定为一屏高，内容区 .af-main 自己滚动，
+       右下角是回到顶部（backtop = false 时不画：列表页有自己的回到顶部，跟随表体滚动）。
+       平板 / 小窗口时导航收成一列图标。手机端的外壳是 Vant 版的 m-frame */
     'admin-frame': {
       template: '#tpl-admin-frame',
-      props: { active: { type: String, required: true }, marks: { type: String, default: null }, navOpen: { type: Boolean, default: false } },
-      data: function () { return { nav: this.navOpen }; },
+      props: { active: { type: String, required: true }, marks: { type: String, default: null }, backtop: { type: Boolean, default: true } },
       computed: {
         openeds: function () { return [this.active.split('-')[0]]; },
-        collapsed: function () { return this.$view.compact && !this.$view.mobile; },
-        /* 手机顶栏显示当前页面名称 */
-        pageTitle: function () {
-          var titles = { dashboard: '工作台', 'app-list': '应用列表', 'auth-code': '授权码管理', 'auth-assign': '授权权限分配', 'proxy-nginx': 'Nginx 配置管理' };
-          return titles[this.active] || this.active;
-        },
-        mk: function () {
-          if (this.$view.mobile) return this.marks === 'm' && this.nav ? { nav: 1, tools: 2, user: 3 } : { menu: 1 };
-          return this.marks === 'shell' ? { side: 1, head: 2 } : {};
-        }
+        collapsed: function () { return this.$view.compact; },
+        /* 带圈序号：shell = 布局与列表骨架（1 左侧导航、2 顶栏；3–6 在应用列表页里） */
+        mk: function () { return this.marks === 'shell' ? { side: 1, head: 2 } : {}; }
       }
     },
 
@@ -708,24 +725,25 @@
         marks: { type: String, default: null }                 /* 'verify' = 授权验证页：给语言开关与备案号标序号 */
       },
       computed: {
-        /* 带圈序号：验证页 = 语言开关与备案号；手机图（验证页、登录页）= 标题区、表单、备案页脚 */
-        mk: function () { return this.$view.mobile ? { hero: 1, form: 2, beian: 3 } : (this.marks === 'verify' ? { lang: 5, beian: 6 } : {}); }
+        /* 带圈序号：验证页 = 语言开关与备案号（手机上的 Vant 版在 m-verify 里自己标） */
+        mk: function () { return this.marks === 'verify' ? { lang: 5, beian: 6 } : {}; }
       }
     },
 
     /* 语言开关（中文 / EN），门户顶栏、验证页、登录页、后台顶栏各放一个 */
     'lang-switch': { template: '#tpl-lang-switch' },
 
-    /* 应用列表（图 3、图 6 共用） */
+    /* 应用列表（PC 与平板）。marks：shell = 标布局与列表骨架，drawer = 标抽屉里的序号；
+       drawerOpen = 默认打开"新增应用"，editId = 打开该应用的"编辑应用"。手机端是 Vant 版的 m-page（规格在 proto-pages.js） */
     'app-list-page': {
       template: '#tpl-app-list-page',
-      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false }, noMarks: { type: Boolean, default: false } },
+      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false }, editId: { type: Number, default: 0 } },
       data: function () {
+        var id = this.editId;
+        var app = D.apps.filter(function (a) { return a.id === id; })[0] || null;
         return {
           q: '', group: '', state: '', page: 1, size: 5,
-          drawer: this.drawerOpen,
-          form: { name: '数据管理系统', code: 'DATA_SYS', group: '数据管理', desc: '业务数据的录入、查询与维护',
-                  path: '/data', target: 'http://10.0.0.11:8081', mode: 'strip', ws: false },
+          editing: app, drawer: this.drawerOpen || !!app, form: appForm(app),
           cfgText: CFG_TEXT, healthText: HEALTH_TEXT
         };
       },
@@ -735,12 +753,12 @@
         groups: function () { return Array.from(new Set(this.$d.apps.map(function (a) { return a.group; }))); },
         enabledCount: function () { return this.$d.apps.filter(function (a) { return a.enabled; }).length; },
         filtered: function () {
-          var q = this.q.trim().toLowerCase(), g = this.group, s = this.state;
+          var q = this.q.trim().toLowerCase(), g = this.group, st = this.state;
           return this.$d.apps.filter(function (a) {
             if (q && (a.name + a.code + a.path).toLowerCase().indexOf(q) < 0) return false;
             if (g && a.group !== g) return false;
-            if (s === 'on' && !a.enabled) return false;
-            if (s === 'off' && a.enabled) return false;
+            if (st === 'on' && !a.enabled) return false;
+            if (st === 'off' && a.enabled) return false;
             return true;
           });
         },
@@ -748,11 +766,9 @@
           var start = (this.page - 1) * this.size;
           return this.filtered.slice(start, start + this.size);
         },
-        /* 带圈序号：桌面图 shell = 布局与列表骨架，drawer = 新增应用抽屉；
-           手机图 m = 菜单按钮（在外壳上）、筛选区、应用卡片、行内操作 */
+        /* 带圈序号：shell = 检索区、工具栏、表格、分页（1、2 在外壳上）；drawer = 接入配置、预检、应用图标（1 是抽屉标题） */
         mk: function () {
-          if (this.$view.mobile) return this.noMarks ? {} : { search: 2, list: 3, actions: 4 };   /* noMarks：导航抽屉那张图只标抽屉 */
-          return { shell: { search: 3, toolbar: 4, table: 5, pager: 6 }, drawer: { cfg: 2, precheck: 3 } }[this.marks] || {};
+          return { shell: { search: 3, toolbar: 4, table: 5, pager: 6 }, drawer: { cfg: 2, precheck: 3, icon: 4 } }[this.marks] || {};
         }
       },
       watch: {
@@ -762,10 +778,25 @@
         }
       },
       methods: {
+        search: function () { this.page = 1; },
         reset: function () { this.q = ''; this.group = ''; this.state = ''; this.page = 1; },
+        create: function () { this.editing = null; this.form = appForm(null); this.drawer = true; },
+        edit: function (row) { this.editing = row; this.form = appForm(row); this.drawer = true; },
+        run: function (key, row) {
+          var name = row.name;
+          if (key === 'toggle') return ElMessage({ message: (row.enabled ? '已启用：' : '已停用：') + name, type: 'success' });
+          if (key === 'check') return ElMessage({ message: '原型示意：已触发健康检查，几秒后刷新结果', type: 'info' });
+          if (key === 'probe') return ElMessage({ message: '原型示意：重新探测' + name + '的图标', type: 'info' });
+          if (key === 'delete') {
+            return ElMessageBox.confirm('确定删除“' + name + '”吗？关联 2 个授权码与 1 条代理规则会一并停用，需要重新发布配置。', '删除应用', {
+              confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning'
+            }).catch(function () { /* 取消 */ });
+          }
+          return ElMessage({ message: '原型示意：打开' + name + '的代理规则', type: 'info' });
+        },
         save: function () {
           this.drawer = false;
-          ElMessage({ message: '已保存：应用已创建，主代理规则待发布', type: 'success' });
+          ElMessage({ message: this.editing ? '已保存：修改已生效' : '已保存：应用已创建，主代理规则待发布', type: 'success' });
         }
       }
     },
@@ -786,8 +817,8 @@
         };
       },
       computed: {
-        /* 带圈序号：桌面图 = 统计卡、Nginx 状态卡；手机图 = 菜单按钮（在外壳上）、统计卡、应用运行状态列表 */
-        mk: function () { return this.$view.mobile ? { stat: 2, health: 3 } : { stat: 1, nginx: 2 }; },
+        /* 带圈序号：统计卡、Nginx 状态卡 */
+        mk: function () { return { stat: 1, nginx: 2 }; },
         healthRows: function () {
           return this.$d.apps.filter(function (a) { return a.enabled; })
             .sort(function (a, b) { return (a.health === 'bad' ? 0 : 1) - (b.health === 'bad' ? 0 : 1); });
@@ -835,12 +866,8 @@
         },
         durationMinutes: function () { return this.form.duration || Math.round(this.form.customHours * 60); },
         durationLabel: function () { return durationLabel(this.durationMinutes); },
-        /* 带圈序号：桌面图 = 生成按钮、结果弹窗的提示与元信息、会话时长；
-           手机图 = 生成对话框里的生成方式与会话时长，或者列表页的菜单按钮（在外壳上）、筛选区、授权码卡片、行内操作 */
-        mk: function () {
-          if (this.$view.mobile) return this.gen ? { kind: 1, dur: 2 } : { search: 2, list: 3, actions: 4 };
-          return { gen: 1, tip: 2, dur: 3, meta: 3 };
-        }
+        /* 带圈序号：生成按钮、结果弹窗的提示与元信息、会话时长 */
+        mk: function () { return { gen: 1, tip: 2, dur: 3, meta: 3 }; }
       },
       watch: {
         filtered: function () {
@@ -955,7 +982,7 @@
   var SCREENS = {
 
     'portal-verify': {
-      template: '#scr-portal-verify',
+      template: '#tpl-portal-verify-pc',
       data: function () {
         return {
           code: 'UAMP-ABCDE-FGHIJ-KLMNP', loading: false,
@@ -977,26 +1004,24 @@
     },
 
     'portal-home': {
-      template: '#scr-portal-home',
-      props: { sheetOpen: { type: Boolean, default: false } },      /* 手机图：默认打开会话信息面板 */
-      data: function () { return { drawer: this.sheetOpen }; },
+      template: '#tpl-portal-home-pc',
+      data: function () { return { drawer: false }; },
       computed: {
-        /* 带圈序号：桌面图 = 顶栏、分组标题、应用卡片、语言开关、备案号；手机图 = 顶栏、应用卡片、备案号 */
-        /* 默认打开会话面板的那张手机图不标序号 */
-        mk: function () {
-          if (this.$view.mobile) return this.sheetOpen ? {} : { top: 1, cards: 2, beian: 3 };
-          return { top: 1, group: 2, cards: 3, lang: 4, beian: 5 };
-        },
+        /* 带圈序号：顶栏、分组标题、应用卡片、语言开关、备案号、进管理后台的入口 */
+        mk: function () { return { top: 1, group: 2, cards: 3, lang: 4, beian: 5, admin: 6 }; },
         groups: function () {
           return this.$d.portalGroups.map(function (g) {
             return { name: g.name, tone: g.tone, apps: g.ids.map(function (id) {
-              return D.apps.filter(function (a) { return a.id === id; })[0];
+              var a = D.apps.filter(function (x) { return x.id === id; })[0];
+              return Object.assign({}, a, { ico: appIco(id) });
             }) };
           });
         },
         appCount: function () { return this.$d.portalGroups.reduce(function (n, g) { return n + g.ids.length; }, 0); }
       },
       methods: {
+        /* 进管理后台：新标签页打开 /admin/login；已经登录过的管理员会直接进入工作台 */
+        goAdmin: function () { ElMessage({ message: '原型示意：在新标签页打开管理后台登录页', type: 'info' }); },
         logout: function () {
           ElMessageBox.confirm('退出后需要重新输入授权码才能进入，确定退出吗？', '退出登录', {
             confirmButtonText: '退出', cancelButtonText: '取消', type: 'warning'
@@ -1011,7 +1036,7 @@
     },
 
     'admin-login': {
-      template: '#scr-admin-login',
+      template: '#tpl-admin-login-pc',
       data: function () {
         return {
           user: 'admin', pwd: '', locked: true, err: '',
@@ -1048,10 +1073,886 @@
     'tag-mute': { template: '<el-tag class="st st-mute" effect="plain">未检测</el-tag>' }
   };
 
+  /* ============================================================
+     双端实现：PC 与平板用 Element Plus，手机用 Vant
+     ------------------------------------------------------------
+     每张后台与门户原型图的根组件都是 PageRoot，按画布宽度决定渲染哪一套实现：
+       宽 ≥ 768  PC（含平板）：PAGES[key].pc 指定的组件，默认是通用列表页 pc-page，外面套后台外壳 admin-frame
+       宽 < 768  手机：      PAGES[key].m 指定的组件，默认是通用列表页 m-page，外壳由组件自己带（m-frame）
+     通用列表页、表单、详情按 proto-pages.js 里的页面规格渲染：PC 与手机共用同一份规格、同一份示例数据和操作逻辑，
+     对应真实项目里"一份路由 / 接口 / 状态，两套视图"的做法（见前端工程结构）。
+     ============================================================ */
+  var Vant = window.vant;
+  var PP = window.PROTO_PAGES;
+  if (!Vant || !PP) console.error('[proto] vendor/vant 或 proto-pages.js 没有加载，通用页面无法渲染');
+  var MENU = PP ? PP.MENU : [], PAGES = PP ? PP.PAGES : {}, X = PP ? PP.X : {}, TAG = PP ? PP.TAG : {}, FAV = PP ? PP.FAV : {};
+  if (PP && PP.EN) Object.assign(EN, PP.EN);
+  EN_RULES.push(
+    [/^原型示意：(.+)$/, function (m, rest) { return 'Prototype demo: ' + tr(rest); }],
+    [/^(?:打开|进入)(.+)$/, function (m, name) { return 'open ' + tr(name); }],
+    [/^(.+) 上移一位$/, function (m, n) { return tr(n) + ' moved up'; }],
+    [/^(.+) 下移一位$/, function (m, n) { return tr(n) + ' moved down'; }],
+    [/^(已启用|已停用)：(.+)$/, function (m, a, n) { return (a === '已启用' ? 'Enabled: ' : 'Disabled: ') + tr(n); }],
+    [/^确定删除“(.+)”吗？(.*)$/, function (m, n, rest) { return 'Delete "' + tr(n) + '"?' + (rest ? ' ' + tr(rest) : ''); }],
+    [/^将把线上配置回滚到 (v\d+)（(.+)）。回滚后立即生效，并记入发布记录。$/,
+      function (m, v, t) { return 'This rolls the live config back to ' + v + ' (' + t + '). It takes effect immediately and is recorded in the publish log.'; }],
+    [/^有 (\d+) 项未保存$/, function (m, n) { return n + ' unsaved'; }],
+    [/^(.+) (\d+) 项$/, function (m, n, k) { return tr(n) + ' · ' + k + ' items'; }],
+    [/^(\d+) 行$/, function (m, n) { return n + ' lines'; }],
+    [/^最近 (\d+) 行 · 刷新于 (.+)$/, function (m, n, t) { return 'Last ' + n + ' lines · refreshed ' + t; }],
+    [/^启动于 (.+) · 已运行 (\d+) 天$/, function (m, t, n) { return 'started ' + t + ' · up ' + n + ' days'; }],
+    [/^累计重载 (\d+) 次 · 由配置发布触发$/, function (m, n) { return n + ' reloads in total · triggered by config publishing'; }],
+    [/^哈希 (.+) · 与当前版本一致$/, function (m, h) { return 'hash ' + h + ' · matches the live file'; }],
+    [/^启动 (.+) · 父进程 (\d+)$/, function (m, t, p) { return 'started ' + t + ' · parent ' + p; }],
+    [/^探测于 (.+)$/, function (m, t) { return 'probed ' + t; }],
+    [/^对比 v23 与 v22：修改 (\d+) 处、新增 (\d+) 处（橙色是修改，绿色是新增）$/,
+      function (m, a, b) { return 'v23 vs v22: ' + a + ' changed, ' + b + ' added (orange = changed, green = added)'; }],
+    [/^对比 v23 与 v22：修改 (\d+) 处、新增 (\d+) 处$/, function (m, a, b) { return 'v23 vs v22: ' + a + ' changed, ' + b + ' added'; }],
+    [/^(.+)的代理规则$/, function (m, n) { return tr(n) + ' proxy rules'; }],
+    [/^重新探测(.+)的图标$/, function (m, n) { return 'Re-probe ' + tr(n) + "'s icon"; }],
+    [/^(.+)的图标$/, function (m, n) { return tr(n) + "'s icon"; }],
+    [/^确定删除“(.+)”吗？关联 (\d+) 个授权码与 (\d+) 条代理规则会一并停用，需要重新发布配置。$/,
+      function (m, n, a, b) { return 'Delete "' + tr(n) + '"? ' + a + ' related codes and ' + b + ' proxy rule(s) will be disabled together, and the config must be published again.'; }],
+    [/^重载当前生效的配置 (v\d+)，不改变配置文件。确定继续吗？$/, function (m, v) { return 'Reload the live config ' + v + ' without changing the file. Continue?'; }],
+    [/^探测完成：(.+)$/, function (m, rest) { return 'Probe finished: ' + tr(rest); }],
+    [/^(已开启|已关闭)：(.+)$/, function (m, a, rest) { return (a === '已开启' ? 'On: ' : 'Off: ') + tr(rest); }],
+    [/^已保存 (\d+) 项参数，缓存已刷新$/, function (m, n) { return 'Saved ' + n + ' parameter(s); cache refreshed'; }],
+    /* EN_RULES:BEGIN */
+    [/^(\d+) 项$/, function (m, n) { return n + (n === '1' ? ' item' : ' items'); }],
+    [/^(\d+) 个$/, function (m) { return m[1]; }],
+    [/^共 (\d+) 条$/, function (m, n) { return 'Total ' + n; }],
+    [/^保存后立即影响 (\d+) 个在线会话$/, function (m, n) { return 'Saving affects ' + n + ' online session(s) immediately'; }],
+    [/^当前授权码可访问 (\d+) 个应用$/, function (m, n) { return 'This code can access ' + n + (n === '1' ? ' app' : ' apps'); }],
+    [/^累计重载 (\d+) 次$/, function (m, n) { return n + ' reloads in total'; }],
+    [/^哈希 (.+) · 与线上一致$/, function (m, h) { return 'hash ' + h + ' · matches the live config'; }],
+    [/^发布配置 (v\d+) · (\d+) 条规则$/, function (m, v, n) { return 'Published config ' + v + ' · ' + n + ' rules'; }],
+    [/^与线上不一致 (\d+) 处$/, function (m, n) { return 'differs from the live config in ' + n + ' place(s)'; }],
+    [/^响应 ([\d.]+ ms)$/, function (m, t) { return t; }],
+    [/^(修改|新增) · (.+)$/, function (m, a, x) { return (a === '修改' ? 'Changed' : 'New') + ' · ' + tr(x); }],
+    [/^生成授权码 (\d+) 个：(.+)$/, function (m, n, x) { return n + ' code(s) generated: ' + tr(x); }],
+    [/^登录失败：(.+)$/, function (m, x) { return 'Login failed: ' + tr(x); }],
+    [/^校验失败：(.+)$/, function (m, x) { return 'Validation failed: ' + tr(x); }],
+    [/^(.+) 第 (\d+) 行语法错误$/, function (m, f, n) { return f + ' line ' + n + ': syntax error'; }],
+    [/^编辑代理规则：(.+)$/, function (m, x) { return 'Edit proxy rule: ' + tr(x); }],
+    [/^读取超时 (.+)$/, function (m, x) { return 'read timeout ' + x; }],
+    [/^启动 (.+) · 父进程 (.+)$/, function (m, t, p) { return 'started ' + t + ' · parent ' + p; }],
+    [/^异常 (\d+)$/, function (m, n) { return tr('异常') + ' ' + n; }],
+    [/^重新探测图标：(.+)$/, function (m, x) { return 'Re-probe icon: ' + tr(x); }],
+    [/^停用管理员：(.+)$/, function (m, x) { return 'Administrator disabled: ' + tr(x); }],
+    [/^数据每 (\d+) 秒刷新 · (.+?) 星期(.)$/, function (m, n, t, w) { return 'Refreshes every ' + n + ' s · ' + t + ' ' + WEEKDAY['星期' + w]; }],
+    [/^最近一次异常：(.+)$/, function (m, x) { return 'Last error: ' + x; }],
+    [/^版本(内容|对比) · ?(v\d+)?$/, function (m, a, v) { return (a === '内容' ? 'Version' : 'Compare') + (v ? ' · ' + v : ''); }],
+    [/^最近 (\d+) 行$/, function (m, n) { return 'Last ' + n + ' lines'; }],
+    [/^已保存：(.+)$/, function (m, x) { return 'Saved. ' + tr(x); }],
+    [/^没有符合条件的(.+)$/, function (m, x) { var t = tr(x) || x; return 'No matching ' + t.charAt(0).toLowerCase() + t.slice(1); }],
+    /* EN_RULES:END */
+    /* 兜底："A · B" 两段各自翻译 */
+    /* 两段都还没译文时返回 null（保持原文），不要拼出 "null · xxx" */
+    [/^(.+?) · (.+)$/, function (m, a, b) { var ta = tr(a), tb = tr(b); return (ta || tb) ? (ta || a) + ' · ' + (tb || b) : null; }]
+  );
+
+  /* Vant 组件自带的文案（取消、确定、加载中等）跟着语言切换 */
+  var VANT_EN = { name: 'Name', tel: 'Phone', save: 'Save', clear: 'Clear', undo: 'Undo', cancel: 'Cancel', confirm: 'OK', delete: 'Delete', loading: 'Loading...', noData: 'No data' };
+  function vantLang() { if (Vant && Vant.Locale) Vant.Locale.use(LANG.now === 'en' ? 'en-US' : 'zh-CN', LANG.now === 'en' ? VANT_EN : {}); }
+
+  function findPage(key) { return PAGES[key] || {}; }
+  /* 某个应用在原型里的图标（data URL）；真实项目里是接口返回的 base64 图标 */
+  function appIco(id) { var r = X.appIcons && X.appIcons[id]; return r ? r.ico : ''; }
+  /* 应用表单的数据：a 为空是新增 */
+  function appForm(a) {
+    return a
+      ? { name: a.name, code: a.code, group: a.group, desc: a.desc, path: a.path, target: a.target, mode: 'strip', ws: false }
+      : { name: '数据管理系统', code: 'DATA_SYS', group: '数据管理', desc: '业务数据的录入、查询与维护', path: '/data', target: 'http://10.0.0.11:8081', mode: 'strip', ws: false };
+  }
+  function resolve(v) { return typeof v === 'function' ? v(D, X) : v; }
+  function valText(v) { return v == null || v === '' ? '—' : String(v); }
+  /* 轻提示与确认框：PC 用 Element Plus，手机用 Vant。Vant 的弹层挂到画布上，不会跑到整篇文档上 */
+  function toastIn(view, canvas, msg, type) {
+    if (Vant && view && view.mobile) {
+      return Vant.showToast({ message: msg, teleport: canvas, duration: 1800, type: type === 'success' ? 'success' : (type === 'error' ? 'fail' : 'text') });
+    }
+    return ElMessage({ message: msg, type: type === 'error' ? 'error' : (type === 'info' ? 'info' : (type || 'success')) });
+  }
+  function confirmIn(view, canvas, title, msg, okText, danger) {
+    if (Vant && view && view.mobile) {
+      return Vant.showConfirmDialog({
+        title: title, message: msg, teleport: canvas, confirmButtonText: okText || '确定', cancelButtonText: '取消',
+        confirmButtonColor: danger ? '#dc2626' : undefined
+      }).then(function () { return true; }, function () { return false; });
+    }
+    return ElMessageBox.confirm(msg, title, { confirmButtonText: okText || '确定', cancelButtonText: '取消', type: 'warning' })
+      .then(function () { return true; }, function () { return false; });
+  }
+  /* 状态标签的底色与文字色：与 proto.css 里 .st-* 一致，给 van-tag 用 */
+  var TAG_BG = { ok: '#e1f8e8', published: '#e1f8e8', bad: '#ffe3e7', mute: '#eef2f7', info: '#e4e7ff', warn: '#fff1cf', pending: '#fff1cf', soon: '#fff1cf', rolled: '#fff1cf' };
+  var TAG_FG = { ok: '#15803d', published: '#15803d', bad: '#be123c', mute: '#475569', info: '#4338ca', warn: '#b45309', pending: '#b45309', soon: '#b45309', rolled: '#b45309' };
+  function tagBg(tone) { return TAG_BG[tone] || TAG_BG.mute; }
+  function tagFg(tone) { return TAG_FG[tone] || TAG_FG.mute; }
+
+  /* ---------- Nginx 配置片段示例：版本内容与版本对比共用同一份行，标出改动 ---------- */
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function hlLine(text) {
+    if (/^\s*#/.test(text)) return '<span class="c">' + esc(text) + '</span>';
+    return esc(text)
+      .replace(/^(location|upstream|server)\b/, '<span class="k">$1</span>')
+      .replace(/\b(proxy_pass|proxy_set_header|proxy_read_timeout|proxy_send_timeout)\b/g, '<span class="k">$1</span>')
+      .replace(/(\b\d+s?\b)/g, '<span class="n">$1</span>')
+      .replace(/(\$\w+)/g, '<span class="s">$1</span>');
+  }
+  /* 每行：[内容, 在版本对比里的标记, 旧版本里的内容]，标记 chg = 修改，new = 新增 */
+  var NGX_LINES = [
+    ['# ===== UAMP 自动生成的代理片段 · 请勿手工修改', ''],
+    ['# 数据管理系统 DATA_SYS', ''],
+    ['location /data/ {', ''],
+    ['    proxy_pass http://$uamp_target;', ''],
+    ['    proxy_set_header Host $host;', ''],
+    ['    proxy_set_header X-Real-IP $remote_addr;', ''],
+    ['    proxy_set_header X-Forwarded-Proto https;', ''],
+    ['    proxy_read_timeout 60s;', ''],
+    ['}', ''],
+    ['# 质量追溯系统 TRACE_SYS', ''],
+    ['location /trace/ {', ''],
+    ['    proxy_pass http://$uamp_target;', ''],
+    ['    proxy_read_timeout 60s;', ''],
+    ['}', ''],
+    ['# 质量追溯系统 TRACE_SYS · 附件下载', 'new'],
+    ['location /trace-files/ {', 'new'],
+    ['    proxy_pass http://$uamp_target;', 'new'],
+    ['    proxy_read_timeout 60s;', 'new'],
+    ['}', 'new'],
+    ['# 任务管理系统 TASK_SYS', ''],
+    ['location /task/ {', ''],
+    ['    proxy_pass http://$uamp_target;', ''],
+    ['    proxy_read_timeout 120s;', 'chg', '    proxy_read_timeout 60s;'],
+    ['}', '']
+  ];
+  /* mode：cur = 当前版本的内容；old = 对比的基准版本（去掉新增的行，修改的行用旧值）；diff = 当前版本并标出新旧 */
+  function ngxHtml(mode) {
+    return NGX_LINES.filter(function (l) { return mode === 'diff' || l[1] !== 'new'; }).map(function (l) {
+      var t = hlLine(mode === 'old' && l[2] ? l[2] : l[0]);
+      return mode === 'diff' && l[1] ? '<span class="' + l[1] + '">' + t + '</span>' : t;
+    }).join('\n');
+  }
+  var NGX_CODE = ngxHtml('cur'), NGX_OLD = ngxHtml('old'), NGX_DIFF = ngxHtml('diff');
+
+  /* ---------- 页面规格的公共逻辑：PC 的 pc-page 与手机的 m-page 共用 ---------- */
+  var RANGE_LABEL = { 1: '最近 1 小时', 24: '最近 24 小时', 168: '最近 7 天', 720: '最近 30 天' };
+  var PageMixin = {
+    props: {
+      page: { type: String, default: null }, marks: { type: String, default: null },
+      open: { type: String, default: null }, rowId: { type: Number, default: 0 },   /* 原型图：默认打开哪个弹层（form / form-edit / detail / code / diff） */
+      navOpen: { type: Boolean, default: false }                                     /* 原型图：默认打开导航弹层 */
+    },
+    data: function () {
+      var s = findPage(this.page), q = {}, search = s.search || {};
+      if (search.kw) q.kw = '';
+      (search.fields || []).forEach(function (f) { q[f.key] = ''; });
+      return {
+        cid: this.$cid, ngxCode: NGX_CODE, ngxOld: NGX_OLD, ngxDiff: NGX_DIFF, query: q, pageNo: 1, pageSize: 10, overrides: {},
+        formOpen: false, editing: null, form: {}, detailOpen: false, detailRow: null,
+        sheetOpen: false, sheetRow: null, rangeOpen: false, range: 0,
+        refreshing: false, loading: false, limit: 6, scrollEl: null,
+        codeOpen: false, codeRow: null, codeDiff: false, diffAgainst: 'v22'
+      };
+    },
+    computed: {
+      spec: function () { return findPage(this.page); },
+      kw: function () { var s = this.spec.search; return s && s.kw ? s.kw : null; },
+      searchItems: function () {
+        var s = this.spec.search || {}, out = [];
+        if (s.kw) out.push({ key: 'kw', placeholder: s.kw.placeholder });
+        /* 下拉筛选：规格里的选项写成 { label, value }（与 Element Plus 一致），Vant 的 DropdownItem 认的是 { text, value }，这里补一份 */
+        (s.fields || []).forEach(function (f) {
+          out.push(Object.assign({}, f, { options: (resolve(f.options) || []).map(function (o) { return Object.assign({}, o, { text: o.text || o.label }); }) }));
+        });
+        return out;
+      },
+      selects: function () { return this.searchItems.filter(function (f) { return f.type === 'select'; }); },
+      hasSearch: function () { return this.searchItems.length > 0; },
+      rangeRequired: function () { return this.searchItems.some(function (f) { return f.type === 'range' && f.required; }); },
+      rangeText: function () { return this.range ? RANGE_LABEL[this.range] : '时间范围：请选择'; },
+      rangeActions: function () { return Object.keys(RANGE_LABEL).map(function (k) { return { name: RANGE_LABEL[k], value: Number(k) }; }); },
+      /* 英文表头与标签更长：定宽列按英文文字长度放宽（放不下时表格横向滚动，操作列仍固定在右侧） */
+      columns: function () {
+        var cols = resolve(this.spec.columns) || [];
+        if (this.$lang.now !== 'en') return cols;
+        return cols.map(function (c) {
+          if (!c.width) return c;
+          var need = 30 + String(c.label || '').length * 7.6;
+          if (c.map) Object.keys(c.map).forEach(function (k) { var t = c.map[k] && c.map[k].text; if (t) need = Math.max(need, 30 + (tr(t) || t).length * 7.6); });
+          return need > c.width ? Object.assign({}, c, { width: need }) : c;
+        });
+      },
+      rowActions: function () { return resolve(this.spec.rowActions) || []; },
+      actions: function () { return this.rowActions.filter(function (a) { return !a.items; }); },
+      moreActs: function () {
+        var out = [];
+        this.rowActions.forEach(function (a) { if (a.items) out = out.concat(a.items); });
+        return out;
+      },
+      acts: function () { return this.actions.slice(0, 2); },
+      toolbar: function () { return resolve(this.spec.toolbar) || []; },
+      listTitle: function () { return this.spec.listTitle || this.spec.title; },
+      summary: function () { return resolve(this.spec.summary) || []; },
+      card: function () { return this.spec.card || {}; },
+      emptyText: function () { return '没有符合条件的' + String(this.spec.title || '').replace(/管理|记录$/, ''); },
+      formSpec: function () {
+        var s = this.spec.form;
+        if (!s) return null;
+        return { title: s.title, editTitle: s.editTitle, sections: (s.sections || []).map(function (sec) {
+          return { title: sec.title, fields: sec.fields.map(function (f) { return Object.assign({}, f, { options: resolve(f.options) || [] }); }) };
+        }) };
+      },
+      formTitle: function () {
+        if (!this.formSpec) return '';
+        return this.editing ? (this.formSpec.editTitle || this.formSpec.title) : this.formSpec.title;
+      },
+      detailSpec: function () { return this.spec.detail || null; },
+      opsWidth: function () {
+        var w = 0;
+        this.actions.forEach(function (a) { w += a.label.length * 13 + 22; });
+        if (this.moreActs.length) w += 56;
+        return Math.max(96, w);
+      },
+      rows: function () {
+        var ov = this.overrides;
+        return (resolve(this.spec.rows) || []).filter(function (r) { return !(ov[r.id] && ov[r.id].deleted); })
+          .map(function (r) { return ov[r.id] ? Object.assign({}, r, ov[r.id]) : r; });
+      },
+      filtered: function () {
+        var q = this.query, self = this;
+        return this.rows.filter(function (r) {
+          var kw = (q.kw || '').trim().toLowerCase();
+          if (kw && !Object.keys(r).some(function (k) { return typeof r[k] === 'string' && r[k].toLowerCase().indexOf(kw) >= 0; })) return false;
+          return self.selects.every(function (f) { return !q[f.key] || String(r[f.key]) === String(q[f.key]); });
+        });
+      },
+      paged: function () {
+        var start = (this.pageNo - 1) * this.pageSize;
+        return this.filtered.slice(start, start + this.pageSize);
+      },
+      shown: function () { return this.filtered.slice(0, this.limit); },
+      finished: function () { return this.limit >= this.filtered.length; },
+      countText: function () { return this.filtered.length ? '共 ' + this.filtered.length + ' 条' : ''; },
+      sheetActions: function () {
+        var row = this.sheetRow, self = this;
+        return this.moreActs.map(function (a) {
+          return { name: a.label, key: a.key, color: a.danger ? '#dc2626' : undefined, disabled: row ? self.isDisabled(a, row) : false };
+        });
+      },
+      defaultTime: function () { return [new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]; },
+      codeTitle: function () { return (this.codeDiff ? '版本对比' : '版本内容') + ' · ' + (this.codeRow ? this.codeRow.ver : ''); },
+      /* 版本对比：左边是被对比的旧版本（可切换），右边是要看的版本，绿色是新增的行，橙色是修改的行 */
+      codeLeftMeta: function () {
+        if (!this.codeDiff) return this.codeRow ? this.codeRow.time : '';
+        var self = this, v = (D.versions || []).filter(function (x) { return x.ver === self.diffAgainst; })[0];
+        return v ? v.time : '';
+      },
+      codeRightMeta: function () { return this.codeDiff ? (this.codeRow ? this.codeRow.time : '') : ''; },
+      diffOptions: function () { return (D.versions || []).filter(function (v) { return !v.current; }).map(function (v) { return v.ver; }); }
+    },
+    watch: {
+      filtered: function () {
+        var last = Math.max(1, Math.ceil(this.filtered.length / this.pageSize));
+        if (this.pageNo > last) this.pageNo = 1;
+      }
+    },
+    methods: {
+      noTip: function (c) { return ['app', 'bar', 'spark', 'switch', 'sub', 'user', 'tags'].indexOf(c.type) >= 0; },
+      tagOf: function (row) {
+        var t = this.card.tag;
+        if (!t || row[t.key] == null || row[t.key] === '') return null;
+        return t.map[row[t.key]] || null;
+      },
+      tagBg: tagBg, tagFg: tagFg,
+      cellText: function (row, f) {
+        if (!f || !f.key) return '';
+        var v = f.fmt ? f.fmt(row, D, X) : row[f.key];
+        if (f.map) { var t = f.map[v]; return t ? t.text : valText(v); }
+        return valText(v);
+      },
+      initial: function (row) { return String(row.name || row.title || row.username || row.ver || '?').charAt(0); },
+      nameOf: function (row) { return row.name || row.title || row.username || row.ver || ''; },
+      labelOf: function (key) {
+        var hit = null;
+        this.rowActions.concat(this.toolbar).forEach(function (a) {
+          if (a.key === key) hit = a;
+          (a.items || []).forEach(function (it) { if (it.key === key) hit = it; });
+        });
+        return hit ? hit.label : key;
+      },
+      isDisabled: function (a, row) { return typeof a.disabled === 'function' ? !!a.disabled(row) : !!a.disabled; },
+      setOverride: function (row, k, v) {
+        var o = Object.assign({}, this.overrides[row.id]);
+        o[k] = v;
+        this.overrides[row.id] = o;
+      },
+      doSearch: function () { this.pageNo = 1; this.limit = 6; },
+      reset: function () { var self = this; Object.keys(this.query).forEach(function (k) { self.query[k] = ''; }); this.range = 0; this.doSearch(); },
+      sparkH: function (n) { return Math.max(4, Math.min(40, Math.round(n / 1.6))) + 'px'; },
+      prettyJson: function (v) { return JSON.stringify(v, null, 2); },
+      run: function (key, row) {
+        var label = this.labelOf(key), k;
+        switch (key) {
+          case 'edit': return this.openForm(row);
+          case 'delete': return this.remove(row);
+          case 'toggle':
+            if (!row) return this.$toast('原型示意：' + label);
+            k = this.spec.toggleKey || 'active';
+            this.setOverride(row, k, !row[k]);
+            return this.$toast((row[k] ? '已停用：' : '已启用：') + this.nameOf(row), 'success');
+          case 'detail': case 'records': return this.openDetail(row);
+          case 'content': return this.openCode(row, false);
+          case 'diff': return this.openCode(row, true);
+          case 'rollback': return this.rollback(row);
+          case 'up': case 'down': return this.$toast('原型示意：' + this.nameOf(row) + (key === 'up' ? ' 上移一位' : ' 下移一位'), 'success');
+          case 'check': case 'recheck': return this.$toast('原型示意：已触发健康检查，几秒后刷新结果', 'info');
+          default: return this.$toast('原型示意：' + label);
+        }
+      },
+      openForm: function (row) {
+        var s = this.formSpec, self = this;
+        if (!s) return this.$toast('原型示意：' + (row ? '编辑' : '新增'));
+        this.editing = row || null;
+        var f = {}, init = row ? (this.spec.formMap ? this.spec.formMap(row) : null) : (this.spec.formInit ? this.spec.formInit() : {});
+        s.sections.forEach(function (sec) {
+          sec.fields.forEach(function (fd) {
+            f[fd.key] = fd.type === 'icon-probe' ? (row ? row.id : 0)
+              : (row ? (init && init[fd.key] != null ? init[fd.key] : row[fd.key]) : (init && init[fd.key] != null ? init[fd.key] : fd.value));
+            if ((fd.type === 'multiselect' || fd.type === 'perm-tree') && !Array.isArray(f[fd.key])) f[fd.key] = f[fd.key] ? [f[fd.key]] : [];
+            if (fd.type === 'number' && typeof f[fd.key] !== 'number') f[fd.key] = Number(f[fd.key] || 0);
+            if (f[fd.key] == null) f[fd.key] = fd.type === 'switch' ? false : '';
+          });
+        });
+        this.form = f;
+        this.formOpen = true;
+      },
+      saveForm: function () { this.formOpen = false; this.$toast(this.editing ? '已保存：修改已生效' : '已保存：新增成功', 'success'); },
+      remove: function (row) {
+        var self = this;
+        this.$confirm('删除确认', '确定删除“' + this.nameOf(row) + '”吗？' + (this.spec.deleteHint || ''), '删除', true).then(function (ok) {
+          if (!ok) return;
+          self.setOverride(row, 'deleted', true);
+          self.$toast('已删除（逻辑删除，历史记录仍可追溯）', 'success');
+        });
+      },
+      openDetail: function (row) { this.detailRow = row; this.detailOpen = true; },
+      openCode: function (row, diff) { this.codeRow = row; this.codeDiff = diff; this.codeOpen = true; },
+      rollback: function (row) {
+        this.$confirm('回滚确认', '将把线上配置回滚到 ' + row.ver + '（' + row.time + '）。回滚后立即生效，并记入发布记录。', '回滚', true);
+      },
+      /* 手机列表 */
+      onRefresh: function () { var self = this; setTimeout(function () { self.refreshing = false; }, 700); },
+      onLoad: function () { var self = this; setTimeout(function () { self.limit += 6; self.loading = false; }, 400); },
+      openSheet: function (row) { this.sheetRow = row; this.sheetOpen = true; },
+      pickAction: function (item) { this.sheetOpen = false; this.run(item.key, this.sheetRow); },
+      pickRange: function (item) { this.range = item.value; this.rangeOpen = false; this.doSearch(); },
+      autoOpen: function () {
+        var id = this.rowId;
+        var row = this.rows.filter(function (r) { return r.id === id; })[0] || this.rows[0];
+        if (this.open === 'form') this.openForm(null);
+        else if (this.open === 'form-edit') this.openForm(row);
+        else if (this.open === 'detail') this.openDetail(row);
+        else if (this.open === 'code') this.openCode(row, false);
+        else if (this.open === 'diff') this.openCode(row, true);
+      }
+    },
+    mounted: function () {
+      this.scrollEl = this.$refs.scroll || null;
+      if (this.open) this.$nextTick(this.autoOpen);
+    }
+  };
+
+  /* PC 表格单元格：按列的 type 渲染 */
+  var PcCell = {
+    props: { row: { type: Object, required: true }, col: { type: Object, required: true } },
+    computed: {
+      v: function () { return this.row[this.col.key]; },
+      txt: function () {
+        var c = this.col, t;
+        if (c.fmt) return c.fmt(this.row, D, X);
+        if (c.map) { t = c.map[this.v]; return t ? t.text : valText(this.v); }
+        return valText(this.v);
+      },
+      tag: function () { return this.col.map ? (this.col.map[this.v] || { text: String(this.v), tone: 'mute' }) : null; },
+      mainKey: function () { return (this.col.keys && this.col.keys.main) || this.col.key; },
+      sub: function () { var k = this.col.keys && this.col.keys.sub; return k ? this.row[k] : ''; },
+      initial: function () { return String(this.row[this.mainKey] || '?').charAt(0); },
+      pct: function () { return Math.max(0, Math.min(100, Number(this.v) || 0)); },
+      barColor: function () { return this.pct > 60 ? '#f59e0b' : '#22c55e'; },
+      barText: function () { return this.col.unit === 'latency' ? (this.row.latency || '—') : (this.v + ' ms'); }
+    },
+    methods: { sparkH: function (n) { return Math.max(4, Math.min(26, Math.round(n / 2))) + 'px'; } },
+    template: [
+      '<div v-if="col.type === \'app\'" class="app-cell">',
+      '  <span class="tile sm app-tile" :class="\'t-\' + (row.tone || \'slate\')"><img v-if="row.ico" :src="row.ico" alt=""><b v-else v-text="initial"></b></span>',
+      '  <div class="app-cell-text"><b v-text="row[mainKey]"></b><i v-if="col.keys && col.keys.sub" v-text="sub"></i></div>',
+      '</div>',
+      '<div v-else-if="col.type === \'user\'" class="app-cell"><span class="avatar-grad" v-text="initial"></span><div class="app-cell-text"><b v-text="row[mainKey]"></b><i v-if="col.keys && col.keys.sub" v-text="sub"></i></div></div>',
+      '<div v-else-if="col.type === \'sub\'" class="app-cell-text"><b v-text="row[mainKey]"></b><i v-if="col.keys && col.keys.sub" v-text="sub"></i></div>',
+      '<span v-else-if="col.type === \'main\'" class="cell-main" v-text="txt"></span>',
+      '<code v-else-if="col.type === \'mono\'" v-text="txt"></code>',
+      '<el-tag v-else-if="col.type === \'tag\'" class="st" :class="\'st-\' + tag.tone" effect="plain" size="small" v-text="tag.text" :title="col.tipKey ? (row[col.tipKey] || \'\') : null"></el-tag>',
+      '<span v-else-if="col.type === \'tags\'" class="tag-row"><el-tag v-for="t in v" :key="t" size="small" effect="light" round v-text="t"></el-tag></span>',
+      '<span v-else-if="col.type === \'bar\'" class="lat"><el-progress :percentage="pct" :stroke-width="6" :show-text="false" :color="barColor"></el-progress><span class="num-inline" v-text="barText"></span></span>',
+      '<span v-else-if="col.type === \'spark\'" class="spark"><i v-for="(n, i) in v" :key="i" :class="{ bad: !n }" :style="{ height: sparkH(n) }"></i></span>',
+      '<el-switch v-else-if="col.type === \'switch\'" :model-value="!!v" @change="$emit(\'toggle\', row)"></el-switch>',
+      '<span v-else class="num-inline" v-text="txt"></span>'
+    ].join('\n')
+  };
+
+  var PcPage = { template: '#tpl-pc-page', mixins: [PageMixin], methods: { toggle: function (row) { this.run('toggle', row); } } };
+  var MPage = {
+    template: '#tpl-m-page', mixins: [PageMixin],
+    computed: {
+      /* 带圈序号（手机图 marks = m）：外壳占 1、2，这里从 3 开始 */
+      mk: function () { return this.marks === 'm' ? { search: 3, list: 4, actions: 5 } : {}; }
+    }
+  };
+
+  /* ---------- 应用图标：自动探测 / 重新探测。PC 与手机同一个组件，按端换控件 ---------- */
+  var IconProbe = {
+    props: { appId: { type: Number, default: 0 } },
+    data: function () {
+      var r = X.appIcons && X.appIcons[this.appId];
+      return { ico: r ? r.ico : '', src: r ? r.src : 'none', at: r ? r.at : '', auto: r ? !!r.auto : true, probing: false };
+    },
+    computed: {
+      srcText: function () { return { auto: '自动探测', manual: '手动上传', none: '尚未获取' }[this.src]; },
+      srcTone: function () { return { auto: 'ok', manual: 'info', none: 'mute' }[this.src]; },
+      atText: function () { return this.at ? '探测于 ' + this.at : '应用保存后开始探测'; }
+    },
+    methods: {
+      probe: function () {
+        var self = this;
+        if (this.probing) return;
+        if (!this.appId) return this.$toast('原型示意：应用保存后才能探测图标', 'info');
+        this.probing = true;
+        setTimeout(function () {
+          var had = !!self.ico, manual = self.src === 'manual';
+          self.probing = false;
+          if (self.appId === 6) return self.$toast('未在该应用的页面里找到图标，可以手工上传', 'error');
+          self.ico = FAV.alt;
+          self.src = 'auto';
+          self.at = '2026-11-26 09:42:10';
+          self.$toast(!had ? '探测完成：已获取到应用的图标' : (manual ? '探测完成：已用探测到的图标替换手工上传的图标' : '探测完成：应用换了图标，已自动更新'), 'success');
+        }, 1200);
+      },
+      upload: function () { this.$toast('原型示意：上传图片（自动裁成方形，缩到 96×96 以内）', 'info'); },
+      tagBg: tagBg, tagFg: tagFg,
+      toggleAuto: function () { this.$toast(this.auto ? '已开启：图标变化时自动更新' : '已关闭：探测到变化后只在列表里提示', 'info'); }
+    },
+    template: [
+      '<div class="icon-probe">',
+      '  <span class="tile lg app-tile" :class="{ \'is-empty\': !ico }"><img v-if="ico" :src="ico" alt=""><b v-else>?</b></span>',
+      '  <div class="icon-probe-body">',
+      '    <b class="icon-probe-title" v-text="ico ? \'已有图标\' : \'还没有图标\'"></b>',
+      '    <span class="icon-probe-meta">',
+      '      <el-tag v-if="!$view.mobile" class="st" :class="\'st-\' + srcTone" size="small" effect="plain" v-text="srcText"></el-tag>',
+      '      <van-tag v-else :color="tagBg(srcTone)" :text-color="tagFg(srcTone)" v-text="srcText"></van-tag>',
+      '      <i v-text="atText"></i>',
+      '    </span>',
+      '    <div v-if="!$view.mobile" class="icon-probe-acts">',
+      '      <el-button size="small" icon="Refresh" :loading="probing" @click="probe"><span v-text="ico ? \'重新探测\' : \'自动探测\'"></span></el-button>',
+      '      <el-button size="small" icon="Upload" @click="upload">上传图片</el-button>',
+      '      <el-checkbox v-model="auto" :disabled="!ico" @change="toggleAuto">图标变化时自动更新</el-checkbox>',
+      '    </div>',
+      '    <div v-else class="icon-probe-acts">',
+      '      <van-button size="small" plain type="primary" icon="replay" :loading="probing" @click="probe"><span v-text="ico ? \'重新探测\' : \'自动探测\'"></span></van-button>',
+      '      <van-button size="small" plain icon="photo-o" @click="upload">上传图片</van-button>',
+      '      <label class="icon-probe-switch"><span>图标变化时自动更新</span><van-switch v-model="auto" size="20" :disabled="!ico" @change="toggleAuto"></van-switch></label>',
+      '    </div>',
+      '    <p class="icon-probe-tip">图标从应用的访问页面读取，转存到平台数据库；应用以后改了图标，重新探测就会跟着更新。</p>',
+      '  </div>',
+      '</div>'
+    ].join('\n')
+  };
+
+  /* ---------- 表单里的权限点选择（角色编辑）：PC 与手机共用判断逻辑 ---------- */
+  var PermMixin = {
+    computed: {
+      perms: function () { return X.perms || []; },
+      permKey: function () {
+        var key = null;
+        ((this.spec && this.spec.sections) || []).forEach(function (s) { s.fields.forEach(function (f) { if (f.type === 'perm-tree') key = f.key; }); });
+        return key;
+      }
+    },
+    methods: {
+      codesOf: function (mod) { var out = []; mod.groups.forEach(function (g) { g.items.forEach(function (p) { out.push(p.c); }); }); return out; },
+      allOn: function (mod) { var arr = this.form[this.permKey] || []; return this.codesOf(mod).every(function (c) { return arr.indexOf(c) >= 0; }); },
+      someOn: function (mod) { var arr = this.form[this.permKey] || []; return this.codesOf(mod).some(function (c) { return arr.indexOf(c) >= 0; }); },
+      toggleMod: function (mod, on) { var self = this; this.codesOf(mod).forEach(function (c) { self.togglePerm(null, c, on); }); },
+      togglePerm: function (key, code, on) {
+        var arr = this.form[this.permKey], i = arr.indexOf(code);
+        if (on && i < 0) arr.push(code);
+        if (!on && i >= 0) arr.splice(i, 1);
+      }
+    }
+  };
+
+  var FormProps = { open: Boolean, title: String, spec: Object, form: Object, editing: Boolean };
+  var PcForm = {
+    template: '#tpl-pc-form', mixins: [PermMixin], props: FormProps, emits: ['update:open', 'save'],
+    computed: { sections: function () { return (this.spec && this.spec.sections) || []; } },
+    methods: { locked: function (f) { return this.editing && !!f.createOnly; } }
+  };
+  var MForm = {
+    template: '#tpl-m-form', mixins: [PermMixin], props: FormProps, emits: ['update:open', 'save'],
+    data: function () { return { picker: null, checks: null, dateField: null, dateParts: [], minDate: new Date(2020, 0, 1), maxDate: new Date(2035, 11, 31) }; },
+    computed: {
+      sections: function () { return (this.spec && this.spec.sections) || []; },
+      tall: function () { return this.sections.reduce(function (n, s) { return n + s.fields.length; }, 0) > 5; },
+      pickerCols: function () { return this.picker ? this.picker.options.map(function (o) { return o.label; }) : []; },
+      canvasSel: function () { return '#' + this.$cid; }
+    },
+    methods: {
+      locked: function (f) { return this.editing && !!f.createOnly; },
+      optLabel: function (f, v) { var hit = null; f.options.forEach(function (o) { if (String(o.value) === String(v)) hit = o; }); return hit ? hit.label : (v || ''); },
+      selText: function (f) { return this.optLabel(f, this.form[f.key]); },
+      dateText: function (f) { return this.form[f.key] || ''; },
+      multiText: function (f) { var self = this; return (this.form[f.key] || []).map(function (v) { return self.optLabel(f, v); }).join('、'); },
+      openPicker: function (f) { this.picker = f; },
+      pick: function (e) { if (this.picker) this.form[this.picker.key] = this.picker.options[e.selectedIndexes[0]].value; this.picker = null; },
+      openChecks: function (f) { this.checks = f; },
+      toggleCheck: function (v) {
+        var arr = this.form[this.checks.key], i = arr.indexOf(v);
+        if (i >= 0) arr.splice(i, 1); else arr.push(v);
+      },
+      openDate: function (f) { this.dateField = f; this.dateParts = String(this.form[f.key] || '2026-12-27 09:00').split(/[- :]/); },
+      pickDate: function (e) { if (this.dateField) this.form[this.dateField.key] = e.selectedValues.slice(0, 3).join('-') + ' ' + e.selectedValues.slice(3).join(':'); this.dateField = null; }
+    }
+  };
+
+  /* ---------- 手机外壳（Vant）：顶部导航栏固定，内容区自己滚动；导航收在左侧弹层里 ---------- */
+  var MFrame = {
+    template: '#tpl-m-frame',
+    props: {
+      page: { type: String, default: null }, title: { type: String, default: null }, back: { type: Boolean, default: false },
+      marks: { type: String, default: null }, navOpen: { type: Boolean, default: false }
+    },
+    data: function () { return { nav: this.navOpen }; },
+    computed: {
+      menu: function () { return MENU; },
+      headTitle: function () { return this.title || findPage(this.page).title || ''; },
+      /* 带圈序号：m = 菜单按钮、头像；导航弹出后 = 品牌与关闭、语言与待发布、管理员菜单 */
+      mk: function () {
+        if (this.marks !== 'm') return {};
+        return this.nav ? { navp: 1, tools: 2, userp: 3 } : { menu: 1, user: 2 };
+      }
+    },
+    methods: {
+      go: function (it) { this.nav = false; this.$toast('原型示意：进入' + it.title); },
+      goBack: function () { this.$toast('原型示意：返回上一页'); }
+    }
+  };
+
+  /* ---------- 门户菜单编辑：PC 与手机共用编辑逻辑 ---------- */
+  var MenuEditMixin = {
+    data: function () { return { dirty: false, editGroups: [] }; },
+    computed: {
+      previewGroups: function () {
+        return this.editGroups.map(function (g) {
+          return { id: g.id, name: g.name, apps: g.apps.filter(function (a) { return a.show && a.inPortal; }) };
+        }).filter(function (g) { return g.apps.length; });
+      },
+      previewApps: function () { return this.previewGroups.reduce(function (n, g) { return n + g.apps.length; }, 0); },
+      groupCols: function () { return this.editGroups.map(function (g) { return g.name; }); }
+    },
+    methods: {
+      loadEdit: function () {
+        var portal = {};
+        D.portalGroups.forEach(function (g) { g.ids.forEach(function (id) { portal[id] = true; }); });
+        this.editGroups = X.groups.slice().sort(function (a, b) { return a.sort - b.sort; }).map(function (g) {
+          return { id: g.id, name: g.name, ico: g.ico, apps: D.apps.filter(function (a) { return a.group === g.name; }).map(function (a) {
+            return { id: a.id, name: a.name, code: a.code, path: a.path, desc: a.desc, tone: a.tone, ico: X.appIcons[a.id].ico, show: true, inPortal: !!portal[a.id], groupId: g.id, groupName: g.name };
+          }) };
+        });
+        this.dirty = false;
+      },
+      moveGroup: function (gi, dir) {
+        var g = this.editGroups, j = gi + dir, t;
+        if (j < 0 || j >= g.length) return;
+        t = g[gi];
+        g.splice(gi, 1);
+        g.splice(j, 0, t);
+        this.dirty = true;
+      },
+      moveApp: function (gi, ai, dir) {
+        var apps = this.editGroups[gi].apps, j = ai + dir, a;
+        if (j < 0 || j >= apps.length) return;
+        a = apps.splice(ai, 1)[0];
+        apps.splice(j, 0, a);
+        this.dirty = true;
+      },
+      moveToGroup: function (a) {
+        this.editGroups.forEach(function (g) {
+          var i = g.apps.indexOf(a);
+          if (i >= 0) g.apps.splice(i, 1);
+          if (g.id === a.groupId) { g.apps.push(a); a.groupName = g.name; }
+        });
+        this.dirty = true;
+      },
+      resetEdit: function () { this.loadEdit(); this.$toast('已撤销未保存的修改', 'info'); },
+      saveEdit: function () { this.dirty = false; this.$toast('已保存：门户菜单已更新', 'success'); }
+    },
+    mounted: function () { this.loadEdit(); }
+  };
+  var PcMenu = {
+    template: '#tpl-pc-menu', mixins: [MenuEditMixin],
+    methods: { save: function () { this.saveEdit(); }, resetEdit: function () { this.resetEdit(); } }
+  };
+  var MMenu = {
+    template: '#tpl-m-menu', mixins: [MenuEditMixin], props: { navOpen: Boolean },
+    data: function () { return { moving: null, scrollEl: null }; },
+    computed: { canvasSel: function () { return '#' + this.$cid; } },
+    methods: {
+      openMove: function (a) { this.moving = a; },
+      doMove: function (e) { var g = this.editGroups[e.selectedIndexes[0]]; if (this.moving && g) { this.moving.groupId = g.id; this.moveToGroup(this.moving); } this.moving = null; },
+      save: function () { this.saveEdit(); }, resetEdit: function () { this.resetEdit(); }
+    },
+    mounted: function () { this.loadEdit(); this.scrollEl = this.$refs.scroll || null; }
+  };
+
+  /* ---------- 系统参数：PC 与手机共用编辑逻辑 ---------- */
+  var ConfigMixin = {
+    data: function () { return { current: 'platform', draft: {}, changed: {}, opened: 'platform', editing: null, editVal: '', scrollEl: null }; },
+    computed: {
+      groups: function () { return X.configs || []; },
+      group: function () { var k = this.current; return this.groups.filter(function (g) { return g.key === k; })[0] || this.groups[0]; },
+      changedKeys: function () { var self = this; return Object.keys(this.changed).filter(function (k) { return self.changed[k]; }); },
+      canvasSel: function () { return '#' + this.$cid; }
+    },
+    methods: {
+      loadDraft: function () {
+        var d = {};
+        this.groups.forEach(function (g) { g.items.forEach(function (it) { d[it.key] = it.value; }); });
+        this.draft = d;
+      },
+      original: function (key) {
+        var hit = '';
+        this.groups.forEach(function (g) { g.items.forEach(function (it) { if (it.key === key) hit = it.value; }); });
+        return hit;
+      },
+      isChanged: function (key) { return this.draft[key] !== this.original(key); },
+      mark: function (key) { this.changed[key] = this.isChanged(key); },
+      discard: function () { this.loadDraft(); this.changed = {}; this.$toast('已放弃未保存的修改', 'info'); },
+      save: function () {
+        var n = this.changedKeys.length, self = this;
+        this.groups.forEach(function (g) { g.items.forEach(function (it) { if (self.changed[it.key]) it.value = self.draft[it.key]; }); });
+        this.changed = {};
+        this.$toast('已保存 ' + n + ' 项参数，缓存已刷新', 'success');
+      },
+      edit: function (row) { this.editing = row; this.editVal = this.draft[row.key]; },
+      onEditClose: function (action, done) {
+        if (action === 'confirm' && this.editing) { this.draft[this.editing.key] = this.editVal.trim(); this.mark(this.editing.key); }
+        this.editing = null;
+        done();
+      }
+    },
+    mounted: function () { this.loadDraft(); this.scrollEl = this.$refs.scroll || null; }
+  };
+  var PcConfig = { template: '#tpl-pc-config', mixins: [ConfigMixin] };
+  var MConfig = { template: '#tpl-m-config', mixins: [ConfigMixin], props: { navOpen: Boolean } };
+
+  /* ---------- Nginx 服务状态 ---------- */
+  var NgxMixin = {
+    data: function () { return { lines: 50, scrollEl: null }; },
+    computed: {
+      ngx: function () { return X.ngx; },
+      shownLog: function () { return X.ngx.errlog.slice(-Math.min(this.lines, 1000)); }
+    },
+    methods: { level: function (l) { var m = /\[(\w+)\]/.exec(l); return m ? m[1] : 'info'; } },
+    mounted: function () { this.scrollEl = this.$refs.scroll || null; }
+  };
+  var PcNgx = { template: '#tpl-pc-ngx', mixins: [NgxMixin] };
+  var MNgx = { template: '#tpl-m-ngx', mixins: [NgxMixin], props: { navOpen: Boolean } };
+
+  /* ---------- 工作台（手机） ---------- */
+  var MDashboard = {
+    template: '#tpl-m-dashboard', props: { navOpen: Boolean },
+    data: function () {
+      return {
+        scrollEl: null,
+        stats: [
+          { key: 'apps', label: '应用总数', value: 6, tone: 'indigo', vicon: 'apps-o', note: '启用 5' },
+          { key: 'on', label: '启用中', value: 5, tone: 'cyan', vicon: 'passed', note: '停用 1' },
+          { key: 'bad', label: '异常应用', value: 1, tone: 'rose', vicon: 'warning-o', note: '需要处理' },
+          { key: 'codes', label: '正常授权码', value: 9, tone: 'violet', vicon: 'lock', note: '共 13 个' },
+          { key: 'soon', label: '7 天内过期', value: 2, tone: 'amber', vicon: 'clock-o', note: '全部授权码' },
+          { key: 'ngx', label: '待发布变更', value: 2, tone: 'teal', vicon: 'upgrade', note: '需要发布' }
+        ],
+        quick: [
+          { icon: 'plus', text: '新增应用' }, { icon: 'lock', text: '生成授权码' },
+          { icon: 'upgrade', text: '发布配置' }, { icon: 'replay', text: '查看日志' }
+        ]
+      };
+    },
+    computed: {
+      healthRows: function () {
+        return D.apps.filter(function (a) { return a.enabled; })
+          .sort(function (a, b) { return (a.health === 'bad' ? 0 : 1) - (b.health === 'bad' ? 0 : 1); })
+          .map(function (a) { return Object.assign({}, a, { ico: X.appIcons[a.id].ico }); });
+      }
+    },
+    methods: { go: function (name) { this.$toast('原型示意：进入' + name); } },
+    mounted: function () { this.scrollEl = this.$refs.scroll; }
+  };
+
+  /* ---------- 授权权限分配（手机） ---------- */
+  var MAssign = {
+    template: '#tpl-m-assign', props: { navOpen: Boolean },
+    data: function () { return { mode: 'code', current: 'c1', checked: ['a1', 'a2'], pickOpen: false, kw: '' }; },
+    computed: {
+      modeOptions: function () { return [{ text: '按授权码', value: 'code' }, { text: '按应用', value: 'app' }]; },
+      leftList: function () {
+        var kw = this.kw.trim().toLowerCase();
+        var rows = this.mode === 'code'
+          ? D.codes.slice(0, 6).map(function (c) { return { id: 'c' + c.id, name: c.name, sub: c.mask }; })
+          : D.apps.map(function (a) { return { id: 'a' + a.id, name: a.name, sub: a.path }; });
+        return kw ? rows.filter(function (r) { return (r.name + r.sub).toLowerCase().indexOf(kw) >= 0; }) : rows;
+      },
+      tree: function () {
+        var src = this.mode === 'code' ? D.treeApps : D.treeCodes;
+        var out = [];
+        src.forEach(function (g) { out = out.concat(g.children); });
+        return out.map(function (n) { return Object.assign({}, n); });
+      },
+      currentRow: function () { var id = this.current, hit = null; this.leftList.forEach(function (r) { if (r.id === id) hit = r; }); return hit; },
+      currentName: function () { return this.currentRow ? this.currentRow.name : ''; },
+      currentSub: function () { return this.currentRow ? this.currentRow.sub : ''; }
+    },
+    watch: {
+      mode: function () { this.current = this.mode === 'code' ? 'c1' : 'a1'; this.checked = this.mode === 'code' ? ['a1', 'a2'] : ['c1', 'c2']; this.kw = ''; }
+    },
+    methods: {
+      toggle: function (id) { var i = this.checked.indexOf(id); if (i >= 0) this.checked.splice(i, 1); else this.checked.push(id); },
+      pick: function (r) { this.current = r.id; this.pickOpen = false; },
+      save: function () { this.$toast('原型示意：授权已更新，在线会话下次请求即按新权限判断', 'success'); }
+    }
+  };
+
+  /* ---------- Nginx 配置管理（手机） ---------- */
+  var MNginx = {
+    template: '#tpl-m-nginx',
+    props: { publishOpen: { type: Boolean, default: false }, navOpen: Boolean },
+    data: function () { return { publish: this.publishOpen, ack: false, ngxDiff: NGX_DIFF, scrollEl: null }; },
+    methods: {
+      openPublish: function () { this.ack = false; this.publish = true; },
+      reload: function () { this.$confirm('重载配置', '重载当前生效的配置 v23，不改变配置文件。确定继续吗？', '重载'); },
+      doPublish: function () { this.publish = false; this.$toast('原型示意：校验 → 发布 → 验证，完成后以通知报告结果', 'success'); }
+    },
+    mounted: function () { this.scrollEl = this.$refs.scroll || null; }
+  };
+
+  /* ---------- 错误页 ---------- */
+  var PcError = { template: '#tpl-pc-error', props: { code: { type: Number, default: 404 } } };
+  var MError = { template: '#tpl-m-error', props: { code: { type: Number, default: 404 } } };
+
+  /* ---------- 手机：门户与登录 ---------- */
+  var MVerify = {
+    template: '#tpl-m-verify', props: { marks: { type: String, default: null } },
+    data: function () { return { code: 'UAMP-ABCDE-FGHIJ-KLMNP', loading: false, err: '' }; },
+    computed: { mk: function () { return this.marks === 'm' ? { hero: 1, form: 2, beian: 3 } : {}; } },
+    methods: {
+      submit: function () {
+        var self = this;
+        if (this.loading) return;
+        this.err = '';
+        this.loading = true;
+        setTimeout(function () { self.loading = false; self.err = '授权码已过期，请联系管理员延期'; }, 900);
+      }
+    }
+  };
+  var MLogin = {
+    template: '#tpl-m-login',
+    data: function () { return { user: 'admin', pwd: '', loading: false, err: '' }; },
+    methods: {
+      doLogin: function () {
+        var self = this;
+        if (this.loading) return;
+        this.loading = true;
+        setTimeout(function () { self.loading = false; self.err = '用户名或密码错误，还可尝试 4 次'; }, 700);
+      }
+    }
+  };
+  var MPortal = {
+    template: '#tpl-m-portal',
+    props: { sheetOpen: { type: Boolean, default: false }, marks: { type: String, default: null } },
+    data: function () { return { sheet: this.sheetOpen, q: '', scrollEl: null }; },
+    computed: {
+      mk: function () { return this.marks === 'm' && !this.sheet ? { top: 1, admin: 2, search: 3, cards: 4, beian: 5 } : {}; },
+      groups: function () {
+        var kw = this.q.trim().toLowerCase();
+        return D.portalGroups.map(function (g) {
+          return { name: g.name, tone: g.tone, apps: g.ids.map(function (id) {
+            var a = D.apps.filter(function (x) { return x.id === id; })[0];
+            return Object.assign({}, a, { ico: X.appIcons[a.id].ico });
+          }) };
+        }).map(function (g) {
+          return Object.assign({}, g, { apps: g.apps.filter(function (a) { return !kw || a.name.toLowerCase().indexOf(kw) >= 0 || a.desc.indexOf(kw) >= 0; }) });
+        }).filter(function (g) { return g.apps.length; });
+      },
+      appCount: function () { return this.groups.reduce(function (n, g) { return n + g.apps.length; }, 0); }
+    },
+    methods: {
+      goAdmin: function () { this.$toast('原型示意：在新标签页打开管理后台登录页', 'info'); },
+      logout: function () {
+        var self = this;
+        this.$confirm('退出登录', '退出后需要重新输入授权码才能进入，确定退出吗？', '退出', true).then(function (ok) { if (ok) self.sheet = false; });
+      }
+    },
+    mounted: function () { this.scrollEl = this.$refs.scroll; }
+  };
+
+  /* ---------- 根组件：按画布宽度选择 PC 或手机实现 ---------- */
+  var FRAMELESS = ['portal-verify-pc', 'portal-home-pc', 'admin-login-pc'];          /* 这些页面不套后台外壳 */
+  var PageRoot = {
+    inheritAttrs: false,
+    props: { page: { type: String, required: true }, marks: { type: String, default: null } },
+    computed: {
+      spec: function () { return findPage(this.page); },
+      pcView: function () { return this.spec.pc || 'pc-page'; },
+      mView: function () { return this.spec.m || 'm-page'; },
+      framed: function () { return FRAMELESS.indexOf(this.pcView) < 0; },
+      pass: function () { return Object.assign({ page: this.page, marks: this.marks }, this.$attrs); },
+      crumbs: function () {
+        var out = [], self = this;
+        if (this.page === 'error') return out;                                          /* 403 / 404 在外壳里显示，面包屑留空 */
+        MENU.forEach(function (g) { g.items.forEach(function (it) { if (it.key === self.page) { out.push(g.title); out.push(it.title); } }); });
+        return out;
+      }
+    },
+    template: [
+      '<div class="pg" :class="{ \'pg-fit\': framed }">',
+      '  <component v-if="$view.mobile" :is="mView" v-bind="pass"></component>',
+      '  <admin-frame v-else-if="framed" :active="page" :marks="marks">',
+      '    <template #crumb><el-breadcrumb-item v-for="(c, i) in crumbs" :key="i"><span v-text="c"></span></el-breadcrumb-item></template>',
+      '    <component :is="pcView" v-bind="pass"></component>',
+      '  </admin-frame>',
+      '  <component v-else :is="pcView" v-bind="pass"></component>',
+      '</div>'
+    ].join('\n')
+  };
+
+  /* 原来手写的 PC 页面登记成组件，由 PageRoot 选用 */
+  var PC_LEGACY = {
+    'portal-verify-pc': SCREENS['portal-verify'], 'portal-home-pc': SCREENS['portal-home'], 'admin-login-pc': SCREENS['admin-login'],
+    'dashboard-page': PARTS['dashboard-page'], 'app-list-page': PARTS['app-list-page'], 'auth-code-page': PARTS['auth-code-page'],
+    'assign-page': PARTS['assign-page'], 'nginx-page': PARTS['nginx-page']
+  };
+  var NEW_PARTS = {
+    'pc-page': PcPage, 'm-page': MPage, 'pc-cell': PcCell, 'pc-form': PcForm, 'm-form': MForm, 'm-frame': MFrame, 'icon-probe': IconProbe,
+    'pc-menu': PcMenu, 'm-menu': MMenu, 'pc-config': PcConfig, 'm-config': MConfig, 'pc-ngx': PcNgx, 'm-ngx': MNgx,
+    'm-dashboard': MDashboard, 'm-assign': MAssign, 'm-nginx': MNginx, 'pc-error': PcError, 'm-error': MError,
+    'm-verify': MVerify, 'm-login': MLogin, 'm-portal': MPortal
+  };
+  SCREENS.page = PageRoot;
+
   /* ---------- 手机原型图 ----------
      文档里写成 <figure class="proto-fig phone" data-url="地址栏文字">，里面照常放 .proto-scroll 与 .proto。
      这里给画布包一层手机机身：状态栏、地址栏、Home 条。屏幕宽 390px，画布按宽度落在"手机"断点上，
-     页面自动变成手机布局，与桌面图共用同一套模板。 */
+     画布按宽度落到"手机"一档，PageRoot 渲染的就是 Vant 版的页面。 */
   var PHONE_SYS =
     '<svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/>' +
     '<rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>' +
@@ -1083,7 +1984,7 @@
   });
 
   /* ---------- 挂载 ---------- */
-  var BP_MOBILE = 768, BP_COMPACT = 960;   /* 与 proto.css "十三" 里的断点一致：< 768 手机，768–959 平板 / 小窗口，≥ 960 桌面 */
+  var BP_MOBILE = 768, BP_COMPACT = 960, canvasSeq = 0;   /* 与 proto.css "十三" 里的断点一致：< 768 手机，768–959 平板 / 小窗口，≥ 960 桌面 */
   document.querySelectorAll('[data-proto]').forEach(function (el) {
     var name = el.getAttribute('data-proto');
     var options = SCREENS[name];
@@ -1095,8 +1996,8 @@
       try { props = JSON.parse(raw); } catch (e) { console.error('[proto] data-props 不是合法 JSON：' + name); }
     }
 
-    /* 视图状态：按画布宽度判断是不是手机 / 要不要收起导航。模板里用 $view.mobile 切换结构（表格换成卡片、导航换成抽屉），
-       纯排布的变化由 proto.css 里的容器查询完成，两边用同一组断点。 */
+    /* 视图状态：按画布宽度判断是不是手机 / 要不要收起导航。$view.mobile 决定 PageRoot 渲染哪一套实现（手机 = Vant），
+       $view.compact 收起左侧导航（平板）；纯排布的变化由 proto.css 里的容器查询完成，两边用同一组断点。 */
     var view = reactive({ mobile: false, compact: false });
     function fit() {
       var w = el.clientWidth;
@@ -1112,16 +2013,26 @@
       computed: { epLocale: function () { return LANG.now === 'en' ? enUs : zhCn; } }
     };
 
+    /* 每张画布一个 id：回到顶部的 target 是选择器，要能在整篇文档里唯一找到这张画布里的滚动容器 */
+    var cid = el.id || (el.id = 'proto-' + (++canvasSeq));
+
     var app = Vue.createApp(wrap);
     app.use(EP, { locale: zhCn });
+    if (Vant) { app.use(Vant); vantLang(); }
     Object.keys(Icons).forEach(function (k) { app.component(k, Icons[k]); });
     Object.keys(PARTS).forEach(function (k) { app.component(k, PARTS[k]); });
+    Object.keys(NEW_PARTS).forEach(function (k) { app.component(k, NEW_PARTS[k]); });
+    Object.keys(PC_LEGACY).forEach(function (k) { app.component(k, PC_LEGACY[k]); });
     app.mixin(MarkMixin);
     app.config.globalProperties.$d = D;
     app.config.globalProperties.$lang = LANG;
     app.config.globalProperties.$setLang = setLang;
     app.config.globalProperties.$tt = sampleText;
     app.config.globalProperties.$view = view;
+    app.config.globalProperties.$cid = cid;
+    app.config.globalProperties.$ico = appIco;
+    app.config.globalProperties.$toast = function (msg, type) { return toastIn(view, el, msg, type); };
+    app.config.globalProperties.$confirm = function (title, msg, okText, danger) { return confirmIn(view, el, title, msg, okText, danger); };
     app.config.errorHandler = function (err) { console.error('[proto] ' + name + ' 渲染出错', err); };
     app.mount(el);
     fit();

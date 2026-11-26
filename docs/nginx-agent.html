@@ -44,6 +44,7 @@
     depends_on: [nginx]
     environment:
       UAMP_AGENT_TOKEN: "${AGENT_TOKEN}"
+      TZ: "${TZ}"                       # 审计日志的时间按北京时间记录
       UAMP_AGENT_SOCKET: /run/uamp-agent/agent.sock
       UAMP_AGENT_SOCKET_GID: "1000"     # 允许连接 socket 的用户组（web / worker 容器的属组）
       UAMP_UPSTREAM_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8"
@@ -88,6 +89,7 @@
         <tr><td><code>UAMP_UPSTREAM_DOMAIN_ALLOWLIST</code></td><td>空</td><td>允许作为代理目标的域名后缀（逗号分隔，支持不带点的容器名，<code>a.b</code> 同时匹配 <code>a.b</code> 与 <code>*.a.b</code>）。Agent 不接入网络，无法解析域名，只按后缀判断；为空表示不允许域名目标</td></tr>
         <tr><td><code>UAMP_MAX_CONTENT_BYTES</code></td><td><code>1048576</code></td><td>配置内容大小上限</td></tr>
         <tr><td><code>UAMP_HISTORY_KEEP</code></td><td><code>50</code></td><td>本机保留的历史文件个数</td></tr>
+        <tr><td><code>TZ</code></td><td><code>Asia/Shanghai</code></td><td>容器时区，由编排文件传入。审计日志里的时间、状态接口返回的启动时间与重载时间都按它显示；主机部署时取操作系统的时区</td></tr>
       </tbody>
   </table>
   </div>

@@ -173,7 +173,8 @@ ALLOWED_DIRECTIVES = {
 STRICT_LINE = {
     "location": r"^location \^~ /[a-z0-9-]+/ \{$",
     "set": r'^set \$uamp_target "(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+):\d{1,5}";$',
-    "rewrite": r"^rewrite \^/[a-z0-9-]+/\(\.\*\)\$ /[A-Za-z0-9/_-]*/\$1 break;$",
+    # 目标路径是"零个或多个以 / 结尾的目录名"：根路径是 /$1，子路径是 /app/$1；不能为空段，结尾必须带 /
+    "rewrite": r"^rewrite \^/[a-z0-9-]+/\(\.\*\)\$ /(?:[A-Za-z0-9_-]+/)*\$1 break;$",
 }
 # 片段里绝不允许出现鉴权指令：鉴权由站点配置统一提供，片段若能写 auth_request off 就等于能关掉某个应用的鉴权
 FORBIDDEN = ("include", "load_module", "ssl_certificate", "auth_request",
@@ -329,7 +330,8 @@ http {
 resolver  127.0.0.11 valid=10s ipv6=off;
 resolver_timeout  3s;
 
-# 应用访问日志：一行一条 JSON，由平台定时采集入库
+# 应用访问日志：一行一条 JSON，由平台定时采集入库。
+# time 取 $time_iso8601，带时区偏移（容器时区为 Asia/Shanghai 时是 +08:00），采集任务按这个偏移换算成北京时间
 log_format uamp_json escape=json
     '{"time":"$time_iso8601","sid":"$uamp_sid","code":"$uamp_code","app":"$uamp_app",'
     '"method":"$request_method","uri":"$request_uri","status":$status,'
@@ -372,7 +374,7 @@ upstream uamp_backend {
 </code></pre>
   <h3>站点配置</h3>
 <pre><code># file: deploy/nginx/conf.d/uamp-platform.conf
-# HTTP 全部跳转 HTTPS
+# HTTP 只做一件事：跳转到 HTTPS。这里不提供任何内容，页面、接口与应用都不回源
 server {
     listen      80;
     server_name uamp.example.com;
@@ -391,6 +393,12 @@ server {
     ssl_protocols        TLSv1.2 TLSv1.3;
     ssl_session_cache    shared:SSL:10m;
     ssl_session_timeout  1d;
+
+    # HSTS：浏览器记住"这个域名只能用 HTTPS 访问"，之后即使输入 http:// 也会在本地直接改写成 https://，不再发出 HTTP 请求。
+    # 不带 includeSubDomains：同一域名的其他子域上运行着别的服务，不受本平台约束。
+    # always：错误响应（4xx、5xx）也带。nginx 的 add_header 只在当前层级一条都没写时才会被继承，
+    # 所以下面 location / 与 /static/ 里各自带有 add_header 的，要在里面再写一遍
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     # 跳转一律返回相对地址：平台可能位于端口映射或负载均衡之后
     absolute_redirect off;
@@ -411,6 +419,8 @@ server {
         root    /srv/uamp;
         try_files $uri =404;
         add_header Cache-Control "public, max-age=31536000, immutable";
+        add_header X-Content-Type-Options nosniff always;
+        add_header Strict-Transport-Security "max-age=31536000" always;      # 本 location 有自己的 add_header，不继承 server 级的
     }
     location / {
         auth_request off;
@@ -418,8 +428,10 @@ server {
         index   index.html;
         try_files $uri $uri/ /index.html;  # 门户与后台的路由都回退到同一个 index.html
         add_header Cache-Control "no-cache";
-        add_header X-Content-Type-Options nosniff;
+        add_header X-Content-Type-Options nosniff always;
         add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;      # 本 location 有自己的 add_header，不继承 server 级的
     }
 
     # ---------- 平台接口（关闭鉴权，由 Django 自行认证） ----------
@@ -495,7 +507,7 @@ server {
     include /etc/nginx/uamp/uamp.conf;
 }
 </code></pre>
-  <p>开发环境可以使用只监听 80、不带证书的简化版本（<code>deploy/nginx/conf.d/uamp-platform.dev.conf</code>），其余内容相同。</p>
+  <p>开发环境可以使用只监听 80、不带证书的简化版本（<code>deploy/nginx/conf.d/uamp-platform.dev.conf</code>），其余内容相同。生产环境不要用这个文件：平台的 Cookie 都带 <code>Secure</code>，在它上面登录不会成功，部署自检与验收也要求 HTTP 访问返回 301。</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -514,10 +526,40 @@ server {
         <tr><td><code>absolute_redirect off</code></td><td>自动跳转（如 <code>/admin</code> → <code>/admin/</code>、<code>/data</code> → <code>/data/</code>）返回相对地址</td></tr>
         <tr><td><code>$uamp_https_origin</code></td><td>HTTP → HTTPS 跳转的目标。默认是请求中的主机名，标准端口下不用改；平台映射到非标准端口时必须在部署时写成带端口的地址，因为 <code>$host</code> 不含端口、<code>$http_host</code> 带的是 HTTP 那个端口，都不能直接用</td></tr>
         <tr><td>转给后端的 <code>Host</code> 用 <code>$http_host</code></td><td>Django 拿到的主机名带端口（如 <code>192.168.5.88:18443</code>），CSRF 的来源校验、拼绝对地址时与浏览器地址栏一致。非标准端口下还要把 <code>PLATFORM_ORIGIN</code> 配成同样的地址</td></tr>
-        <tr><td>安全响应头只写在平台页面的 location 里</td><td>不写在 <code>server</code> 级，避免被应用 location 继承而影响应用自身的嵌入策略</td></tr>
+        <tr><td>安全响应头的位置</td><td><code>X-Frame-Options</code>、<code>X-Content-Type-Options</code>、<code>Referrer-Policy</code> 只写在平台页面的 location 里，不写在 <code>server</code> 级，避免被应用 location 继承而影响应用自身的嵌入策略。HSTS 是例外：它针对整个域名、与路径无关，写在 <code>server</code> 级，应用响应也带上；<code>location /</code> 与 <code>/static/</code> 里有自己的 <code>add_header</code>，不再继承上一级，所以各写了一遍</td></tr>
+        <tr><td><code>add_header Strict-Transport-Security</code></td><td>有效期一年，不带 <code>includeSubDomains</code>：同一域名的其他子域上运行着别的服务，不受本平台约束。按 IP 访问时浏览器会忽略这个头。HSTS 生效后，证书失效时浏览器没有"继续访问"的入口，所以证书续期必须提前完成，见<a href="ops.html#cert">运维文档</a></td></tr>
+        <tr><td>HTTP 端口的 <code>server</code></td><td>只有一条 <code>return 301</code>：HTTP 端口上没有页面、接口与应用，任何地址（包括不存在的）都跳到同一地址的 HTTPS</td></tr>
         <tr><td>应用 location 一律 <code>^~</code></td><td>前缀匹配且不再检查正则，保证平台配置中将来新增正则也不会抢走应用请求</td></tr>
       </tbody>
   </table>
+  </div>
+
+  <h3 id="gate">未授权访问的结果</h3>
+  <p>平台的访问控制只有一条规则：<strong>应用路径上的每一个请求，先鉴权，后转发</strong>。鉴权挂在 <code>server</code> 级，Nginx 必须先拿到后端的放行才会把请求交给应用；知道访问路径、猜到规则名、伪造请求头，都改变不了这个顺序。下表是没有通过授权时各类访问的结果（"应用后端未收到请求"指接入应用自己的后端）：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>访问方式</th><th>结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>浏览器直接打开应用路径（如 <code>/data/list</code>），没有会话</td><td>302 到门户验证页，地址里带着 <code>redirect</code> 参数，验证通过后回到原来的地址；应用后端未收到请求</td></tr>
+        <tr><td>用脚本或页面里的接口请求访问应用路径，没有会话</td><td>401，响应体是 JSON；应用后端未收到请求</td></tr>
+        <tr><td>有会话，但授权码没有分配这个应用</td><td>页面导航 302 到门户并提示无权限；接口请求 403；应用后端未收到请求</td></tr>
+        <tr><td>应用已停用</td><td>403，不需要重新发布配置。授权码到期或被吊销后，它的会话随之失效，按"没有会话"处理</td></tr>
+        <tr><td>伪造 <code>uamp_session</code> Cookie，或伪造 <code>X-Original-URI</code> 这类请求头</td><td>与没有会话相同。会话标识是服务端签发的随机值，伪造的值通不过校验；<code>X-Original-URI</code> 由 Nginx 在鉴权子请求里设置，客户端传的不起作用</td></tr>
+        <tr><td>WebSocket 握手、POST、HEAD、深层路径、应用自己的静态资源</td><td>与普通请求相同，全部先鉴权：一条规则下的所有请求走同一个 <code>location</code></td></tr>
+        <tr><td>新接入的应用，配置刚发布</td><td>立即受保护。生成的 <code>location</code> 不含鉴权指令，鉴权是从 <code>server</code> 级继承来的</td></tr>
+        <tr><td>大小写或前缀不同的变体：<code>/DATA/x</code>、<code>/datax/</code></td><td>匹配不到应用的 location，落到门户页面的回退，返回门户的 <code>index.html</code>，不经过应用</td></tr>
+        <tr><td>写法不同、归一化后相同的变体：<code>/data%2Fx</code>、<code>//data/x</code>、<code>/./data/x</code></td><td>Nginx 先把请求路径归一化，再匹配 location：三者都等同于 <code>/data/x</code>，照样先鉴权</td></tr>
+        <tr><td>带 <code>..</code> 的路径：<code>/data/../api/v1/x</code></td><td>归一化成 <code>/api/v1/x</code>，按平台接口处理，不经过应用</td></tr>
+        <tr><td>内部接口 <code>/_uamp/auth</code>、<code>/api/v1/internal/…</code></td><td>404。内部接口只供 Nginx 在内部调用，并且只接受来自 Nginx 所在网段的请求</td></tr>
+        <tr><td>管理后台的接口 <code>/api/v1/manage/…</code>，未登录</td><td>401（Django 的会话认证）。后台页面 <code>/admin/</code> 本身可以打开，看到的是登录页，拿不到任何数据</td></tr>
+        <tr><td>用 HTTP 访问任意地址</td><td>301 到同一地址的 HTTPS。HTTP 端口上没有任何内容</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <strong>平台只能管到经由统一入口的请求</strong>接入的应用如果自己的地址也能被用户直接访问（例如应用的端口在主机上对内网开放），用户就可以绕开平台，上面的规则都不起作用。接入应用时必须确认：应用的端口只对 Nginx 容器开放——应用加入 <code>apps</code> 网络后用容器名访问，或把端口绑定在回环地址上——不对用户网段开放，防火墙要求见<a href="ops.html">运维文档</a>。另外，路径本身不做保密：未登录访问 <code>/data</code>（不带末尾斜杠）会得到一个到 <code>/data/</code> 的 301，由此可以知道某个路径是否存在。安全性不依赖路径的隐蔽。
   </div>
 
   <h2>前端兼容性</h2>
@@ -589,6 +631,10 @@ server {
         <tr><td>WebSocket 头</td><td>开启的规则上游收到 <code>Upgrade: websocket</code> 与 <code>Connection: upgrade</code>；未开启的规则两者都不转发</td></tr>
         <tr><td>访问 <code>/data</code>（无末尾斜杠）</td><td>Nginx 自动 301 到 <code>/data/</code>，且发生在鉴权之前；未登录用户因此可以探测到某路径是否存在。应用路径不做保密，安全性不依赖路径隐藏</td></tr>
         <tr><td>外部访问 <code>/_uamp/auth</code> 与 <code>/api/v1/internal/</code></td><td>均返回 404</td></tr>
+        <tr><td>安全响应头与 HSTS 的覆盖范围</td><td>用与本文一致的站点配置实测（nginx 1.30.8，后端与各接口用替身）：<code>Strict-Transport-Security</code> 出现在全部 HTTPS 响应上——门户页面、<code>/static/</code> 下的资源（200 与 404）、<code>/healthz</code>、平台接口、鉴权失败的 302 / 401 / 403、应用代理的响应、404；门户页面带 <code>X-Frame-Options: DENY</code>、<code>X-Content-Type-Options: nosniff</code>、<code>Referrer-Policy</code>，应用代理的响应没有这三个头；HTTP 端口的 301 响应不带 HSTS。把 <code>location /</code> 与 <code>/static/</code> 里的 HSTS 那一行去掉后，这两处的响应就没有这个头，<code>/healthz</code> 仍然有：add_header 不会跨过"自己声明了 add_header"的层级往下传</td></tr>
+        <tr><td>未授权访问的各类结果</td><td>同上实测：应用路径没有会话时，页面导航 302 到验证页，接口请求 401 JSON；没有权限时为 302 / 403；伪造的会话 Cookie 与 <code>X-Original-URI</code> 请求头不改变结果；<code>/data%2Fx</code>、<code>//data/x</code>、<code>/./data/x</code> 都被归一化成 <code>/data/x</code>，照样先鉴权，<code>/DATA/x</code> 与 <code>/datax/</code> 落到门户页面。逐项结果见<a href="#gate">未授权访问的结果</a></td></tr>
+        <tr><td>发布自检的正则与三种转发模式</td><td>用本文 <code>STRICT_LINE</code> 里的正则逐条判断生成结果：剥离到根路径的默认写法 <code>rewrite ^/data/(.*)$ /$1 break;</code> 与映射到子路径的 <code>/app/$1</code> 通过；目标路径缺少首尾斜杠（<code>… (.*)$ $1</code>、<code>/app$1</code>）、空目录（<code>//$1</code>）、用 <code>last</code> 代替 <code>break</code>、目标带协议的写法都被拒绝，返回 30006。<code>location</code> 只接受 <code>location ^~ /单段小写路径/ {</code></td></tr>
+        <tr><td>TLS 版本</td><td><code>ssl_protocols TLSv1.2 TLSv1.3</code> 下，TLS 1.0 与 1.1 握手失败，TLS 1.2 与 1.3 握手成功，浏览器经 ALPN 协商到 HTTP/2</td></tr>
         <tr><td>平台 Cookie 剥离</td><td>会话 Cookie 位于首、中、尾任意位置都能摘除且不残留分隔符；同名 Cookie 两个以内全部摘除；三个及以上时整个 Cookie 头不转发</td></tr>
         <tr><td>JSON 访问日志</td><td>鉴权通过后日志行包含会话标识、授权码标识、应用编码；鉴权未通过的请求这三个字段为空字符串</td></tr>
         <tr><td>后端在多个网络上时的名字解析</td><td>后端容器同时接入 edge 与 apps 时，<code>server web:8000 resolve</code> 解析到的是 apps 地址，后端看到的鉴权子请求来源是 nginx 的 apps 地址（10.254.1.5）；改用只在 edge 上声明的别名 <code>uamp-web</code> 后，来源是 edge 地址（10.254.0.3）。Docker 28.5.2 上实测，两种写法下接口都能访问，区别只在来源网段</td></tr>

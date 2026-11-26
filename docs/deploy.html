@@ -45,7 +45,7 @@
       <div class="dg-layer-body">
         <div class="dg-v"><i>web / worker / beat 经内网访问 · 不经过 Nginx</i></div>
         <div class="dg-row">
-          <div class="dg-box dg-c-green"><b>MySQL 8</b><span>平台专用的库与账号</span></div>
+          <div class="dg-box dg-c-green"><b>MySQL 8</b><span>平台专用的库 · 运行账号与发布账号</span></div>
           <div class="dg-box dg-c-green"><b>Redis</b><span>平台专用的 DB 号</span></div>
         </div>
       </div>
@@ -112,9 +112,9 @@
         <tr><td>Docker</td><td>Docker Engine 24 及以上，含 Compose v2 插件（<code>docker compose version</code> 可执行）；已在 Docker 28.5.2 + Compose v2.40.3 上验证</td></tr>
         <tr><td>规格</td><td>起步 2 核 4 GB；数据盘单独挂载给 <code>/var/lib/docker</code>。数据库与缓存在外部实例上，容量规划见<a href="database-design.html">数据库设计</a></td></tr>
         <tr><td>端口</td><td>入方向开放 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code>（默认 80、443）；出方向可访问 MySQL、Redis、各接入应用与 DNS</td></tr>
-        <tr><td>MySQL</td><td>MySQL 8.0 及以上（已在 8.4.13 上验证）。为平台建<strong>专用的库与账号</strong>：账号对本库有全部权限、对其他库没有任何权限；库的字符集与排序规则为 utf8mb4 / utf8mb4_0900_ai_ci</td></tr>
+        <tr><td>MySQL</td><td>MySQL 8.0 及以上（已在 8.4.13 上验证）。为平台建<strong>专用的库与两个账号</strong>：运行账号（web、worker、beat 使用）对本库只有 <code>SELECT</code>、<code>INSERT</code>、<code>UPDATE</code>、<code>ALTER</code>，没有 <code>DELETE</code>、<code>DROP</code>、<code>CREATE</code>；发布账号对本库与测试库 <code>test_&lt;库名&gt;</code> 有全部权限，只在部署、升级与恢复备份时使用。两个账号对其他库都没有任何权限；库的字符集与排序规则为 utf8mb4 / utf8mb4_0900_ai_ci</td></tr>
         <tr><td>Redis</td><td>Redis 7 及以上（Celery、缓存与会话类读写已在 8.8.4 上验证）。为平台分配<strong>专用的 DB 号</strong>，平台写入的全部键都带 <code>uamp:</code> 前缀</td></tr>
-        <tr><td>时间</td><td>主机与 Docker 虚拟机做时间同步（NTP）。Agent 的请求签名允许 60 秒时钟偏差，会话时长与审计记录也依赖准确的时钟</td></tr>
+        <tr><td>时间</td><td>主机与 Docker 虚拟机做时间同步（NTP）。Agent 的请求签名允许 60 秒时钟偏差，会话时长与审计记录也依赖准确的时钟。宿主机的操作系统时区设为 <code>Asia/Shanghai</code>（<code>timedatectl set-timezone Asia/Shanghai</code>）：日志轮转由宿主机的定时任务触发，日志文件的修改时间也按宿主机时区显示</td></tr>
       </tbody>
   </table>
   </div>
@@ -132,6 +132,7 @@ x-logging: &amp;default-logging
   options: { max-size: "20m", max-file: "5" }
 
 x-web-env: &amp;web-env
+  TZ: ${TZ}                                    # 北京时间。五个常驻容器必须一致，见下方"编排中几处写法的用意"
   DJANGO_SETTINGS_MODULE: config.settings.prod
   DEBUG: "false"
   ALLOWED_HOSTS: ${PLATFORM_DOMAIN}
@@ -147,7 +148,6 @@ x-web-env: &amp;web-env
   AGENT_SOCKET: /run/uamp-agent/agent.sock
   AGENT_TOKEN: ${AGENT_TOKEN}
   NGINX_INTERNAL_CIDRS: ${EDGE_SUBNET}      # 内部鉴权接口只接受 nginx 的来源网段（edge）
-  MEDIA_ROOT: /app/media
 
 services:
   # ---------- 统一入口：平台独占的 Nginx 容器，与主机上其他服务的 Nginx 互不相干 ----------
@@ -155,6 +155,8 @@ services:
     image: ${NGINX_IMAGE}
     restart: unless-stopped
     stop_grace_period: 30s
+    environment:
+      TZ: ${TZ}                               # 访问日志与错误日志按北京时间记录
     depends_on:
       nginx-init:
         condition: service_completed_successfully   # 片段文件必须先存在；不依赖 web（后端在运行时解析）
@@ -215,6 +217,7 @@ services:
     depends_on: [nginx]
     environment:
       UAMP_AGENT_TOKEN: ${AGENT_TOKEN}
+      TZ: ${TZ}                               # 审计日志按北京时间记录
       UAMP_AGENT_SOCKET: /run/uamp-agent/agent.sock
       UAMP_AGENT_SOCKET_GID: "1000"         # 允许连接 socket 的用户组（web / worker 的属组）
       UAMP_UPSTREAM_ALLOWLIST: ${NGINX_UPSTREAM_ALLOWLIST}
@@ -252,7 +255,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway" # 连通性预检与 Nginx 使用同一个宿主机地址
     volumes:
-      - app-media:/app/media                # 应用图标
       - agent-sock:/run/uamp-agent          # 调用 Agent
     networks:
       edge:
@@ -290,12 +292,24 @@ services:
     logging: *default-logging
     security_opt: ["no-new-privileges:true"]
 
+  # ---------- 迁移专用：带发布账号的数据库凭据。平时不启动，只在部署与升级时用 run 调起 ----------
+  migrate:
+    image: uamp-server:${RELEASE_TAG}
+    profiles: ["ops"]                  # docker compose up -d 不会启动它，发布账号的凭据因此不进入任何常驻容器
+    environment:
+      &lt;&lt;: *web-env                     # 其余配置与 web 相同，只把数据库账号换成发布账号
+      MYSQL_USER: ${MYSQL_DDL_USER}
+      MYSQL_PASSWORD: ${MYSQL_DDL_PASSWORD}
+    command: ["python", "manage.py", "migrate"]
+    networks: [apps]                   # 只访问 MySQL
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   nginx-conf:
   nginx-run:
   agent-state:
   agent-sock:
-  app-media:
 
 networks:
   edge:                                     # nginx ↔ web；固定网段，内部鉴权接口据此识别来源
@@ -318,6 +332,8 @@ networks:
         <tr><td><code>nginx-conf</code>、<code>agent-sock</code> 按目录挂载</td><td>单个文件挂载进容器后无法改名替换，Agent 的原子发布会失败；共享的必须是目录</td></tr>
         <tr><td>MySQL 与 Redis 不在编排内</td><td>两者是平台专用的外部实例，升级、备份、扩容按实例自己的节奏进行，不与平台发布耦合，平台只持有连接信息。后端三个服务启动时不连接数据库与 Redis（首个请求、首个任务才连接），所以不需要等它们就绪</td></tr>
         <tr><td><code>HTTP_PORT</code>、<code>HTTPS_PORT</code></td><td>容器内固定监听 80 / 443，宿主机端口在 <code>.env</code> 中指定。与其他服务共用一台主机时（如 NAS 上 80 / 443 已被系统占用）改成空闲端口即可，容器内的配置不用改</td></tr>
+        <tr><td><code>TZ</code> 传给每个服务</td><td>全平台统一用北京时间（东八区）：web、worker、beat 通过 <code>*web-env</code> 锚点拿到，nginx 与 nginx-manager 各自声明。Nginx 日志、Agent 审计日志、容器里执行的命令都按它计时；Django 自己的时区另由代码里的 <code>TIME_ZONE</code> 固定，两边必须是同一个值，见<a href="backend-design.html#timezone">时间与时区</a>。MySQL 与 Redis 实例的时区设置不要改</td></tr>
+        <tr><td><code>migrate</code> 服务带 <code>profiles</code></td><td>数据库分两个账号。运行账号没有 <code>DELETE</code>、<code>DROP</code>、<code>CREATE</code> 权限，web、worker、beat 只拿得到它，所以在数据库层面就删不了行、删不了表、删不了分区；建表与改表结构的迁移必须用有全部权限的发布账号，这个服务只为它存在，部署与升级时用 <code>docker compose run --rm migrate</code> 调起，<code>up -d</code> 不会启动它</td></tr>
         <tr><td>日志驱动限制大小</td><td>容器标准输出日志每个文件 20 MB、保留 5 份，避免长期运行把磁盘写满</td></tr>
         <tr><td><code>depends_on</code> 的条件</td><td>Nginx 只等 <code>nginx-init</code> 完成，不等后端；Agent 在 Nginx 启动之后启动</td></tr>
       </tbody>
@@ -339,6 +355,9 @@ AUTH_CODE_PEPPER=
 AGENT_TOKEN=
 # 平台连接数据库所用账号的密码，由数据库实例的管理员提供
 MYSQL_PASSWORD=
+# 发布账号：对本库有全部权限，只在部署与升级执行数据库迁移、恢复备份时使用，不进入 web / worker / beat 容器
+MYSQL_DDL_USER=
+MYSQL_DDL_PASSWORD=
 
 # ---- 平台 ----
 # 访问平台用的主机名（域名或 IP），只填一个，ALLOWED_HOSTS 使用它
@@ -349,6 +368,10 @@ PLATFORM_ORIGIN=https://uamp.example.com
 RELEASE_TAG=1.1.0
 # 需 1.27.3 及以上。stable-alpine 与 alpine 都是滚动标签，上线前固定到具体小版本；Agent 镜像使用同一基础镜像
 NGINX_IMAGE=nginx:stable-alpine
+
+# ---- 时区 ----
+# 全平台统一北京时间，编排文件把它传给每个容器；必须与后端代码里的 TIME_ZONE 一致，不要改成别的值
+TZ=Asia/Shanghai
 
 # ---- 入口端口：宿主机监听端口，容器内固定为 80 / 443 ----
 HTTP_PORT=80
@@ -402,7 +425,7 @@ COPY --from=builder /wheels /wheels
 COPY requirements/ requirements/
 RUN pip install --no-index --find-links=/wheels -r requirements/prod.txt &amp;&amp; rm -rf /wheels
 COPY . .
-RUN mkdir -p /app/media &amp;&amp; chown -R uamp:uamp /app
+RUN chown -R uamp:uamp /app
 USER uamp
 EXPOSE 8000
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", \
@@ -413,8 +436,7 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers
 __pycache__
 *.pyc
 .env
-.pytest_cache
-media/</code></pre>
+.pytest_cache</code></pre>
   <p>web、worker、beat 三个服务共用这个镜像，靠 <code>command</code> 区分：web 用镜像默认的 Gunicorn，worker 与 beat 覆盖为 Celery 命令。</p>
 
   <h3>Agent 镜像</h3>
@@ -518,10 +540,17 @@ networks:
   <h2>首次部署</h2>
   <h3>步骤</h3>
   <ol>
-    <li><strong>检查环境</strong>：<code>docker version</code>、<code>docker compose version</code> 可执行；<code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 对应的端口未被占用（默认端口：<code>ss -lntp | grep -E ':80 |:443 '</code>）；主机时间准确。</li>
-    <li><strong>准备数据库与缓存</strong>：由实例的管理员为平台建好专用的库、账号与 Redis DB 号（要求见"目录与环境要求"）。拿到连接信息后先确认连得上，账号只能看到平台自己的库：</li>
+    <li><strong>检查环境</strong>：<code>docker version</code>、<code>docker compose version</code> 可执行；<code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 对应的端口未被占用（默认端口：<code>ss -lntp | grep -E ':80 |:443 '</code>）；主机时间准确，宿主机时区是 <code>Asia/Shanghai</code>（<code>timedatectl</code> 显示 <code>Time zone: Asia/Shanghai</code>、<code>System clock synchronized: yes</code>）。</li>
+    <li><strong>准备数据库与缓存</strong>：由实例的管理员为平台建好专用的库、两个账号与 Redis DB 号（要求见"目录与环境要求"）。下面是建库与授权的语句，密码与允许连接的主机范围（这里是 <code>%</code>）由管理员按实例的规划填写，库名以 <code>uamp</code> 为例；两个账号对其他库都没有任何权限：</li>
   </ol>
-<pre><code>mysql -h &lt;MYSQL_HOST&gt; -P &lt;MYSQL_PORT&gt; -u &lt;MYSQL_USER&gt; -p -e "SELECT VERSION(), DATABASE();" &lt;MYSQL_DATABASE&gt;
+<pre><code>CREATE DATABASE uamp CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'uamp'@'%' IDENTIFIED BY '&lt;运行账号密码&gt;';
+GRANT SELECT, INSERT, UPDATE, ALTER ON uamp.* TO 'uamp'@'%';        -- 运行账号：不能删行、不能删表、不能删分区
+CREATE USER 'uamp_ddl'@'%' IDENTIFIED BY '&lt;发布账号密码&gt;';
+GRANT ALL ON uamp.* TO 'uamp_ddl'@'%';                              -- 发布账号：迁移时建表、改表结构，恢复备份时删库重建
+GRANT ALL ON `test_uamp%`.* TO 'uamp_ddl'@'%';                      -- 接口测试时 Django 自动创建的测试库</code></pre>
+  <p>拿到连接信息后先确认连得上，并且运行账号的权限正好是上面这几项：</p>
+<pre><code>mysql -h &lt;MYSQL_HOST&gt; -P &lt;MYSQL_PORT&gt; -u uamp -p -e "SELECT VERSION(), DATABASE(); SHOW GRANTS;" uamp
 redis-cli -h &lt;REDIS 主机&gt; -p 6379 -a '&lt;密码&gt;' -n &lt;DB 号&gt; PING</code></pre>
   <ol start="3">
     <li><strong>上传发布包并进入部署目录</strong>：<code>cd deploy</code>。前端产物由构建步骤产生：在 <code>uamp-web</code> 下执行 <code>pnpm install &amp;&amp; pnpm build</code>，把 <code>dist/</code> 整体放入 <code>deploy/www/</code>。</li>
@@ -543,12 +572,12 @@ docker save uamp-server:1.1.0 uamp-nginx-manager:1.1.0 nginx:stable-alpine | gzi
 # 目标服务器
 gunzip -c uamp-images.tar.gz | docker load</code></pre>
   <ol start="6">
-    <li><strong>初始化数据库</strong>（用一次性容器执行，不会启动 web 服务）。第一条命令能执行成功，就说明数据库连得上、库与账号的权限没有问题：</li>
+    <li><strong>初始化数据库</strong>（用一次性容器执行，不会启动 web 服务）。迁移经 <code>migrate</code> 服务用发布账号执行，其余命令经 <code>web</code> 服务用运行账号执行。四条命令都能执行成功，就说明两个账号的权限都配对了：</li>
   </ol>
-<pre><code>docker compose run --rm web python manage.py migrate
+<pre><code>docker compose run --rm migrate                                # 执行数据库迁移（建表）：发布账号
 docker compose run --rm web python manage.py createsuperuser          # 创建首个超级管理员
 docker compose run --rm web python manage.py init_data                 # 内置角色、预置分组、系统参数（幂等）
-docker compose run --rm web python manage.py partition_maintain        # 预建访问日志分区</code></pre>
+docker compose run --rm web python manage.py partition_maintain        # 预建访问日志分区：运行账号有 ALTER 权限</code></pre>
   <ol start="7">
     <li><strong>启动全部服务</strong>：<code>docker compose up -d</code>，然后 <code>docker compose ps -a</code> 确认状态。</li>
     <li><strong>部署自检</strong>：<code>docker compose exec web python scripts/check_deploy.py</code>，全部通过后再继续。自检包含 Agent socket 与片段文件，所以要等 Agent 启动之后执行。</li>
@@ -563,7 +592,7 @@ docker compose run --rm web python manage.py partition_maintain        # 预建�
   </ol>
 
   <h3>部署自检与验收</h3>
-  <p><code>scripts/check_deploy.py</code> 在容器内逐项检查并输出结果，任何一项不通过都不要继续上线：环境变量齐全且三项密钥互不相同；<code>DEBUG=False</code>；数据库与 Redis 可连接；迁移已全部执行、初始数据存在；Agent socket 可连接；片段文件存在；平台域名能通过 <code>ALLOWED_HOSTS</code> 校验。</p>
+  <p><code>scripts/check_deploy.py</code> 在容器内逐项检查并输出结果，任何一项不通过都不要继续上线：环境变量齐全且三项密钥互不相同；<code>DEBUG=False</code>；数据库与 Redis 可连接；迁移已全部执行、初始数据存在；Agent socket 可连接；片段文件存在；平台域名能通过 <code>ALLOWED_HOSTS</code> 校验；容器时区是北京时间，数据库连接的会话时区是 <code>+08:00</code>；<code>PLATFORM_ORIGIN</code> 以 <code>https://</code> 开头；运行账号的权限里没有 <code>DELETE</code>、<code>DROP</code>、<code>CREATE</code>，web、worker、beat 的环境里没有发布账号的凭据。</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -576,6 +605,7 @@ docker compose run --rm web python manage.py partition_maintain        # 预建�
         <tr><td>门户与后台</td><td>浏览器打开 <code>PLATFORM_ORIGIN</code> 与其下的 <code>/admin/</code></td><td>页面正常加载，浏览器无混合内容告警，可登录后台</td></tr>
         <tr><td>内部接口不可达</td><td><code>curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1:$HTTPS_PORT/api/v1/internal/auth/verify</code></td><td><code>404</code></td></tr>
         <tr><td>HTTP 跳转</td><td><code>curl -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:$HTTP_PORT/</code></td><td><code>301</code>，跳转地址是 <code>PLATFORM_ORIGIN</code></td></tr>
+        <tr><td>时区</td><td><code>for s in nginx nginx-manager web worker beat; do docker compose exec -T $s date '+%F %T %Z %z'; done</code></td><td>五行都是 <code>CST +0800</code>，时间与北京时间一致</td></tr>
         <tr><td>Agent</td><td>后台 → 运行监控 → Nginx 服务状态</td><td>Agent 可达，Nginx 运行中，配置无漂移</td></tr>
         <tr><td>只有入口端口对外</td><td><code>ss -lntp</code></td><td>平台只新增 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 两个监听端口；数据库与 Redis 的端口不是平台打开的</td></tr>
       </tbody>
@@ -593,7 +623,7 @@ docker compose run --rm web python manage.py partition_maintain        # 预建�
         <tr><td>部署目录</td><td><code>/vol1/1000/docker/uamp/deploy</code></td><td>与 NAS 上其他项目的数据放在同一层</td></tr>
         <tr><td><code>HTTP_PORT</code> / <code>HTTPS_PORT</code></td><td><code>18080</code> / <code>18443</code></td><td>80、443 被 fnOS 系统占用，8080 等端口已被其他服务使用；认领时这两个端口空闲</td></tr>
         <tr><td><code>PLATFORM_DOMAIN</code> / <code>PLATFORM_ORIGIN</code></td><td><code>192.168.5.88</code> / <code>https://192.168.5.88:18443</code></td><td>按 IP 访问；站点配置里的 <code>server_name</code> 与 <code>$uamp_https_origin</code> 改成同样的值</td></tr>
-        <tr><td><code>MYSQL_*</code></td><td>主机 <code>192.168.5.88</code>、端口 <code>3306</code>、库 <code>uamp_dev</code>、账号 <code>uamp</code></td><td>库与账号已按 NAS 的"项目资源隔离规划"创建：账号只对 <code>uamp_dev</code> 有权限，另有 Django 测试库 <code>test_uamp_dev</code> 的权限</td></tr>
+        <tr><td><code>MYSQL_*</code></td><td>主机 <code>192.168.5.88</code>、端口 <code>3306</code>、库 <code>uamp_dev</code>、账号 <code>uamp</code></td><td>库与账号已按 NAS 的"项目资源隔离规划"创建：账号只对 <code>uamp_dev</code> 与 Django 测试库 <code>test_uamp_dev</code> 有权限。开发环境用的是权限全部的单个账号：开发时把 <code>MYSQL_DDL_USER</code> 配成同一个账号即可；要验证"没有物理删除"（SYS-007B），需要按生产的方式另建一个权限收窄的运行账号</td></tr>
         <tr><td><code>REDIS_URL</code></td><td><code>redis://:&lt;密码&gt;@192.168.5.88:6379/6</code></td><td>认领的是 DB 6，只属于平台</td></tr>
         <tr><td>证书</td><td>含 <code>IP:192.168.5.88</code> 的自签名证书</td><td>生成命令见"TLS 证书"；浏览器会提示不受信任</td></tr>
         <tr><td><code>EDGE_SUBNET</code> / <code>APPS_SUBNET</code></td><td>默认值 <code>10.254.0.0/24</code> / <code>10.254.1.0/24</code></td><td>与 NAS 上已有的 Docker 网络（172.17.0.0/16、172.18.0.0/16）不冲突</td></tr>
@@ -615,7 +645,7 @@ docker compose run --rm web python manage.py partition_maintain        # 预建�
     <li><strong>备份</strong>：按下一节执行一次数据库备份与配置备份。</li>
     <li><strong>更新部署目录</strong>：用新版本的发布包覆盖 <code>deploy/www</code>，并把 <code>deploy/nginx/</code> 中的平台配置与新版对比，把差异合入本地文件（保留已改的 <code>server_name</code>、<code>resolver</code> 与证书）。在 <code>.env</code> 中把 <code>RELEASE_TAG</code> 改为新版本。</li>
     <li><strong>构建新镜像</strong>：<code>docker compose build</code>（或导入离线镜像）。</li>
-    <li><strong>先执行数据库迁移</strong>：<code>docker compose run --rm web python manage.py migrate</code>，再执行 <code>init_data</code> 补齐新增的初始数据。</li>
+    <li><strong>先执行数据库迁移</strong>：<code>docker compose run --rm migrate</code>，再执行 <code>init_data</code> 补齐新增的初始数据。</li>
     <li><strong>更新服务</strong>：<code>docker compose up -d</code>。后端三个服务被替换为新镜像；Nginx 与 Agent 只在各自镜像或挂载的配置变化时才会重建。</li>
     <li><strong>重载平台配置</strong>：如果 <code>deploy/nginx/</code> 下有文件变化，执行 <code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code>。</li>
     <li><strong>验收</strong>：执行"部署自检与验收"中的全部检查，并在后台确认 Agent 正常、配置无漂移。用户刷新页面即可拿到新版本：<code>index.html</code> 不缓存，带内容哈希的资源长期缓存。</li>
@@ -662,7 +692,7 @@ docker compose run --rm web python manage.py partition_maintain        # 预建�
   </div>
 <pre><code># 数据库备份（在部署目录下执行）：用 web 容器里的 mysqldump 连接外部实例，密码取自容器环境变量，不出现在命令行里
 # --single-transaction：InnoDB 表的一致性快照且不锁表；--no-tablespaces：平台的账号没有全局的 PROCESS 权限；
-# --add-drop-database：备份里带上删库建库语句，恢复时先重建平台的库
+# --add-drop-database：备份里带上删库建库语句，恢复时先重建平台的库；恢复因此要用发布账号，见"恢复步骤"
 mkdir -p backup
 docker compose exec -T web sh -c 'mysqldump -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" \
   --single-transaction --no-tablespaces --routines --triggers --add-drop-database --databases "$MYSQL_DATABASE"' \
@@ -675,10 +705,10 @@ tar czf "backup/deploy-config-$(date +%F).tar.gz" .env nginx/</code></pre>
   <ol>
     <li>恢复部署目录：解开上一版本的发布包，再覆盖以备份的 <code>.env</code> 与 <code>nginx/</code>。</li>
     <li><strong>停止会写库的服务</strong>：<code>docker compose stop web worker beat</code>。Nginx 继续提供门户页面，平台接口与应用访问在此期间返回 502。</li>
-    <li><strong>导入数据库</strong>：备份里带了删库建库语句，导入会先删除再重建<strong>平台自己的库</strong>，不影响实例上其他的库。</li>
+    <li><strong>导入数据库</strong>：备份里带了删库建库语句，导入会先删除再重建<strong>平台自己的库</strong>，不影响实例上其他的库。删库建库需要的权限运行账号没有，所以经 <code>migrate</code> 服务用发布账号执行；备份用运行账号即可，见上面的命令。</li>
   </ol>
 <pre><code>gunzip -c backup/uamp-2026-11-25.sql.gz \
-  | docker compose exec -T web sh -c 'mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD"'</code></pre>
+  | docker compose run --rm -T migrate sh -c 'mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD"'</code></pre>
   <ol start="4">
     <li><strong>启动全部服务</strong>：<code>docker compose up -d</code>，然后执行"部署自检与验收"。</li>
     <li><strong>写回配置片段</strong>：后台 → 运行监控 → 配置历史版本，对当前生效版本执行一次回滚。</li>
@@ -691,6 +721,7 @@ tar czf "backup/deploy-config-$(date +%F).tar.gz" .env nginx/</code></pre>
     <li>证书链放在 <code>deploy/nginx/certs/fullchain.pem</code>（包含中间证书），私钥放在 <code>privkey.pem</code>。Nginx 主进程以 root 读取私钥，文件权限设为 600 即可。</li>
     <li>续期或更换证书：用新文件覆盖后执行 <code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code>，不需要重启容器，现有连接不受影响。也可以在后台"运行监控 → Nginx 配置管理"中点击"重载"。</li>
     <li>HTTP 访问由站点配置强制 301 跳转到 HTTPS；会话 Cookie 都带 <code>Secure</code> 标记，在 HTTP 下不会被浏览器发送。平台映射到非标准端口时，跳转目标由站点配置里的 <code>$uamp_https_origin</code> 指定（见首次部署）。</li>
+    <li>站点配置给全部 HTTPS 响应加了 <code>Strict-Transport-Security</code>（HSTS，有效期一年）：浏览器访问过一次之后，在这个域名下会把 <code>http://</code> 自动改写成 <code>https://</code>。HSTS 生效后证书一旦失效，浏览器没有"继续访问"的入口，所以证书续期必须提前完成；不带 <code>includeSubDomains</code>，不影响同一域名其他子域上的服务。</li>
     <li>内网测试可以使用自签名证书，浏览器会提示不受信任；正式环境使用受信任的证书，否则应用的静态资源、字体与接口调用可能被浏览器拦截。按 IP 访问时，证书里要包含这个 IP：</li>
   </ul>
 <pre><code>openssl req -x509 -newkey rsa:2048 -nodes -days 365 \

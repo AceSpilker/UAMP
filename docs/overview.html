@@ -136,7 +136,17 @@
   </table>
   </div>
   <div class="callout note">
-    <strong>第 8、9 两项由同一个前端工程交付</strong>需求说明书把管理后台与用户门户列为两个前端工程。设计时把二者合并为一个工程 <code>uamp-web</code>：一套依赖、一个开发服务、一次构建，门户与后台各有一套路由和布局，见<a href="frontend-design.html">前端工程结构</a>。界面同时提供中文与英文，同一套页面适配桌面、平板与手机，并在页面底部展示 ICP 备案号与公安备案号。
+    <strong>第 8、9 两项由同一个前端工程交付</strong>需求说明书把管理后台与用户门户列为两个前端工程。设计时把二者合并为一个工程 <code>uamp-web</code>：一套依赖、一个开发服务、一次构建，门户与后台各有一套路由和布局，见<a href="frontend-design.html">前端工程结构</a>。界面同时提供中文与英文；PC 与平板使用 Element Plus、手机使用 Vant 两套界面，共用同一份路由、接口与状态；页面底部展示版权、ICP 备案号与公安备案号。
+  </div>
+  <div class="callout note">
+    <strong>贯穿全平台的几条约定</strong>评审中确定、各篇文档一致遵守的规则，细则见链接的文档：
+    <ul>
+      <li><strong>时间一律是北京时间</strong>：容器、Django、Celery、MySQL 连接、Nginx 日志与前端统一用东八区，见<a href="backend-design.html#timezone">时间与时区</a>。</li>
+      <li><strong>只提供 HTTPS</strong>：HTTP 端口只做跳转，全部响应带 HSTS。应用路径上的每个请求先鉴权、后转发，知道路径也不能在未授权时进入，见<a href="nginx-config.html#gate">未授权访问的结果</a>；平台管不到应用自身的地址，接入时要把应用端口限制为只对 Nginx 开放。</li>
+      <li><strong>数据只做逻辑删除</strong>：全部表（日志表也一样）带创建人、创建时间、更新人、更新时间与删除标记，删除只是打标记，运行账号没有物理删除的权限。代价是数据库只增不减，见<a href="database-design.html">数据库设计</a>。</li>
+      <li><strong>PC 与手机是两套界面</strong>：PC 与平板用 Element Plus，手机用 Vant，后台 18 个菜单页面都有两端的原型，见<a href="frontend-design.html#layout">布局方式与双端适配</a>。</li>
+      <li><strong>应用图标自动探测</strong>：保存应用后到应用页面探测图标并以 base64 入库，应用换了图标可以重新探测，每天也会自动核对一次，见<a href="app-authz-design.html#icon">应用图标</a>。</li>
+    </ul>
   </div>
   <p>其余文档是设计主体的必要补充：<a href="app-authz-design.html">应用与授权管理设计</a>、<a href="monitor-audit-design.html">监控、日志与系统管理</a>、<a href="dev-plan.html">实施计划</a>。按角色的阅读建议：</p>
   <ul>

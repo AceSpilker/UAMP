@@ -31,8 +31,8 @@
   <ul>
     <li>身份凭据只在 HttpOnly Cookie 中，请求头不携带任何令牌，页面脚本读不到凭据。</li>
     <li>管理接口与认证接口的<strong>非 GET 请求</strong>必须携带 <code>X-CSRFToken</code> 请求头（值取自 <code>csrftoken</code> Cookie），且 <code>Origin</code> 必须是平台域名；否则返回 403 / 40007。</li>
-    <li>请求体与响应体均为 JSON（<code>application/json; charset=utf-8</code>）。例外：图标上传为 <code>multipart/form-data</code>；导出接口返回文件流。</li>
-    <li>时间一律 <code>YYYY-MM-DD HH:mm:ss</code>；布尔值为 <code>true</code> / <code>false</code>；"不限"用 <code>0</code> 表示；可空字段为 <code>null</code>。</li>
+    <li>请求体与响应体均为 JSON（<code>application/json; charset=utf-8</code>）。例外：上传应用图标为 <code>multipart/form-data</code>；导出接口返回文件流。</li>
+    <li>时间一律是<strong>北京时间</strong>（东八区），格式 <code>YYYY-MM-DD HH:mm:ss</code>，不带时区标记；查询参数里的时间范围（<code>start_time</code>、<code>end_time</code>）同样按北京时间解释。结尾带 <code>Z</code> 或 <code>+08:00</code> 的写法不接受，返回 10001；布尔值为 <code>true</code> / <code>false</code>；"不限"用 <code>0</code> 表示；可空字段为 <code>null</code>。</li>
     <li>每个响应都带 <code>X-Trace-Id</code> 响应头，报障时提供该值可直接定位服务端日志。</li>
     <li>所有写操作（POST / PUT / DELETE）都会记入操作日志。</li>
     <li>请求可带 <code>Accept-Language</code>（<code>zh-CN</code> / <code>en-US</code>）标明界面语言，只用于日志与排障。接口返回的 <code>message</code> 始终是中文，界面上的提示由前端按错误码取语言包里的文案，<code>message</code> 只作兜底。</li>
@@ -163,14 +163,15 @@
         <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
       </thead>
       <tbody>
-        <tr><td>GET</td><td><code>/manage/apps/</code></td><td><code>app:application:list</code></td><td>分页列表。<code>keyword</code>、<code>group_id</code>、<code>is_active</code>、<code>health_status</code>、<code>config_status</code> 筛选；每项含主规则的接入字段与健康摘要</td></tr>
+        <tr><td>GET</td><td><code>/manage/apps/</code></td><td><code>app:application:list</code></td><td>分页列表。<code>keyword</code>、<code>group_id</code>、<code>is_active</code>、<code>health_status</code>、<code>config_status</code> 筛选；每项含主规则的接入字段、健康摘要、图标（base64）与探测结果</td></tr>
         <tr><td>POST</td><td><code>/manage/apps/</code></td><td><code>app:application:create</code></td><td>新增应用与主规则，见<a href="#接口示例">接口示例</a></td></tr>
         <tr><td>GET</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:view</code></td><td>详情，含该应用的全部规则</td></tr>
         <tr><td>PUT</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:update</code></td><td>更新业务字段；编码不可修改</td></tr>
         <tr><td>DELETE</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:delete</code></td><td>逻辑删除，连带停用规则、移除授权关联</td></tr>
         <tr><td>POST</td><td><code>/manage/apps/{id}/enable/</code> · <code>disable/</code></td><td><code>app:application:enable</code></td><td>启用 / 停用，立即生效</td></tr>
         <tr><td>POST</td><td><code>/manage/apps/{id}/check-health/</code></td><td><code>monitor:health:check</code></td><td>立即执行一次健康检查，返回结果</td></tr>
-        <tr><td>POST</td><td><code>/manage/apps/upload-icon/</code></td><td><code>app:application:create</code></td><td>上传图标（<code>multipart/form-data</code>，字段名 <code>file</code>），返回图标地址</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/{id}/icon/probe/</code></td><td><code>app:application:update</code></td><td>立即探测一次图标，同步执行，返回 <code>{status, icon, icon_source, icon_source_url, icon_hash, icon_checked_at, icon_error}</code>。探测不到返回 200 与失败状态（<code>status</code> 为 <code>not_found</code> / <code>unreachable</code> / <code>invalid</code>），不算接口错误</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/{id}/icon/upload/</code></td><td><code>app:application:update</code></td><td>上传图标（<code>multipart/form-data</code>，字段名 <code>file</code>；PNG / JPEG / SVG，≤ 256 KB），转存后返回新的 <code>icon</code>，来源记为 <code>manual</code></td></tr>
         <tr><td>GET · POST</td><td><code>/manage/app-groups/</code></td><td><code>app:group:list</code> · <code>create</code></td><td>分组列表（含组内应用数）· 新增</td></tr>
         <tr><td>GET · PUT · DELETE</td><td><code>/manage/app-groups/{id}/</code></td><td><code>app:group:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 删除（组内须无应用；内置分组不可删）</td></tr>
         <tr><td>PUT</td><td><code>/manage/app-groups/sort/</code></td><td><code>app:group:update</code></td><td>批量排序。<code>{orders: [{id, sort}]}</code></td></tr>
@@ -234,7 +235,7 @@
       <tbody>
         <tr><td>GET</td><td><code>/manage/proxy-rules/</code></td><td><code>proxy:rule:list</code></td><td>分页列表。<code>application_id</code>、<code>is_active</code>、<code>config_status</code> 筛选</td></tr>
         <tr><td>POST</td><td><code>/manage/proxy-rules/</code></td><td><code>proxy:rule:create</code></td><td>新增规则（为已有应用追加路径）；保存时执行冲突检测与目标地址校验</td></tr>
-        <tr><td>GET · PUT · DELETE</td><td><code>/manage/proxy-rules/{id}/</code></td><td><code>proxy:rule:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 物理删除（内容保留在配置历史中）</td></tr>
+        <tr><td>GET · PUT · DELETE</td><td><code>/manage/proxy-rules/{id}/</code></td><td><code>proxy:rule:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 逻辑删除（内容保留在配置历史中；删除后访问路径可以被新的规则使用，需要重新发布配置才在 Nginx 上生效）</td></tr>
         <tr><td>POST</td><td><code>/manage/proxy-rules/{id}/enable/</code> · <code>disable/</code></td><td><code>proxy:rule:enable</code></td><td>启用 / 停用；启用时重新执行冲突检测</td></tr>
         <tr><td>POST</td><td><code>/manage/proxy-rules/check-conflicts/</code></td><td><code>proxy:rule:list</code></td><td>表单输入时的实时检测。<code>{access_path, target_host, exclude_id?}</code>；返回冲突类型、对象与目标是否在允许网段内</td></tr>
         <tr><td>POST</td><td><code>/manage/proxy-rules/precheck/</code></td><td><code>proxy:rule:list</code></td><td>目标连通性预检。<code>{target_scheme, target_host, target_port, target_path}</code>；返回是否可达、状态码、耗时</td></tr>
@@ -373,7 +374,8 @@ X-CSRFToken: &lt;csrftoken Cookie 的值&gt;
     "id": 12, "code": "DATA_SYS", "name": "数据管理系统", "is_active": true,
     "access_path": "/data", "config_status": "pending",       // 待发布
     "health": { "status": "unknown", "last_check_at": null },
-    "precheck": { "reachable": true, "status_code": 200, "latency_ms": 8 }
+    "precheck": { "reachable": true, "status_code": 200, "latency_ms": 8 },
+    "icon": "", "icon_source": "auto", "icon_status": "ok"      // 保存后自动探测了一次图标；探测不到时 icon 为空、icon_status 写明原因
   }
 }</code></pre>
   <h3>配置发布全流程</h3>

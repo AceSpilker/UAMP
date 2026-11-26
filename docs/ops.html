@@ -25,10 +25,11 @@
         <tr><td>外部实例</td><td><code>docker compose exec -T web python scripts/check_deploy.py</code></td><td>数据库与 Redis 可连接，没有待执行的迁移</td></tr>
         <tr><td>后台工作台</td><td>浏览器登录后台</td><td>应用健康检查无异常项，Nginx 状态正常，没有"待发布变更"与"配置漂移"提醒，没有发布失败记录</td></tr>
         <tr><td>磁盘</td><td><code>df -h /var/lib/docker /opt/uamp</code></td><td>使用率低于 80%</td></tr>
-        <tr><td rowspan="3">每周</td><td>错误日志</td><td><code>grep -c "\[emerg\]\|\[alert\]" logs/nginx/error.log</code>；<code>docker compose logs --since 168h web worker beat | grep -c '"level": "ERROR"'</code></td><td>没有与新出现的故障相关的记录</td></tr>
+        <tr><td rowspan="4">每周</td><td>错误日志</td><td><code>grep -c "\[emerg\]\|\[alert\]" logs/nginx/error.log</code>；<code>docker compose logs --since 168h web worker beat | grep -c '"level": "ERROR"'</code></td><td>没有与新出现的故障相关的记录</td></tr>
+        <tr><td>时区</td><td><code>for s in nginx nginx-manager web worker beat; do docker compose exec -T $s date '+%Z %z'; done</code></td><td>五行都是 <code>CST +0800</code></td></tr>
         <tr><td>备份</td><td><code>ls -lh /opt/uamp/backup/</code></td><td>每天都有新的数据库备份，且大小与前一日在同一量级</td></tr>
         <tr><td>证书</td><td><code>openssl x509 -in nginx/certs/fullchain.pem -noout -enddate</code></td><td>距到期超过 30 天</td></tr>
-        <tr><td rowspan="2">每月</td><td>数据保留</td><td>后台访问日志页把时间范围拉到最早</td><td>最早记录不早于保留期（90 天），说明清理任务在运行</td></tr>
+        <tr><td rowspan="2">每月</td><td>数据保留</td><td>后台访问日志页把时间范围拉到最早</td><td>最早记录不早于保留期（90 天），说明打删除标记的任务在运行</td></tr>
         <tr><td>访问日志分区</td><td>见<a href="#partition">"数据清理与分区维护"</a></td><td>当前月与未来 3 个月的分区存在</td></tr>
       </tbody>
   </table>
@@ -73,7 +74,6 @@
         <tr><td>配置片段（卷 <code>nginx-conf</code>）</td><td>容器内 <code>/etc/nginx/uamp/uamp.conf</code></td></tr>
         <tr><td>Agent 状态（卷 <code>agent-state</code>）</td><td>容器内 <code>/var/lib/uamp-nginx-manager/</code>：<code>audit.log</code>、<code>history/</code>、<code>staging/</code></td></tr>
         <tr><td>Agent socket（卷 <code>agent-sock</code>）</td><td>容器内 <code>/run/uamp-agent/agent.sock</code></td></tr>
-        <tr><td>应用图标（卷 <code>app-media</code>）</td><td>web 容器内 <code>/app/media/app-icons/</code></td></tr>
       </tbody>
   </table>
   </div>
@@ -95,6 +95,7 @@
   </table>
   </div>
   <p><strong>按链路标识排查</strong>：每个接口的响应头都带 <code>X-Trace-Id</code>。用户反馈某次操作出错时，让用户提供或从浏览器开发者工具中找到这个值，<code>docker compose logs web | grep &lt;trace_id&gt;</code> 就能定位到那次请求的全部日志。</p>
+  <p><strong>日志里的时间都是北京时间</strong>：Nginx 的访问日志与错误日志、Agent 的 <code>audit.log</code>、应用日志里自带的时间字段，都按北京时间记录。唯一的例外是 <code>docker compose logs -t</code>：加了 <code>-t</code> 之后每行开头的时间戳是 Docker 记录的 UTC 时间，比北京时间晚 8 小时，看日志内容里自带的时间即可。</p>
 
   <h2>常见故障处理</h2>
   <div class="table-wrap">
@@ -209,8 +210,8 @@ sleep 2; tail -n 5 logs/nginx/error.log</code></pre>
   <ol>
     <li>定位：<code>df -h</code>、<code>docker system df</code>、<code>du -sh /opt/uamp/* /var/lib/docker/volumes/uamp_* 2&gt;/dev/null</code>。</li>
     <li>可以立即释放的：过期备份、<code>deploy/logs/nginx/</code> 中 3 天前的轮转文件、<code>docker builder prune</code> 清理构建缓存。</li>
-    <li>数据库占用大：确认 <code>log.access_retention_days</code> 是否被调大；需要立即释放时调小该参数并手动触发一次清理（见<a href="#partition">"数据清理与分区维护"</a>）。</li>
-    <li>不要删除 <code>uamp_nginx-conf</code>、<code>uamp_app-media</code>、<code>uamp_agent-state</code> 这几个卷的内容。数据库在外部实例上，数据文件不在本机。</li>
+    <li>数据库占用大：平台只有逻辑删除，数据只会越积越多。先确认 <code>log.access_retention_days</code> 是否被调大；调小后手动触发一次清理（见<a href="#partition">"数据清理与分区维护"</a>）只能让旧数据从界面与查询里消失，磁盘空间不会释放。需要释放空间时按那里的归档步骤处理。</li>
+    <li>不要删除 <code>uamp_nginx-conf</code>、<code>uamp_agent-state</code> 这几个卷的内容。数据库在外部实例上，数据文件不在本机。</li>
   </ol>
 
   <h2>例行维护操作</h2>
@@ -235,6 +236,7 @@ sleep 2; tail -n 5 logs/nginx/error.log</code></pre>
   <ul>
     <li>安装后先演练：<code>sudo logrotate -d /etc/logrotate.d/uamp</code> 只打印将要做的事，确认路径无误后用 <code>-f</code> 真正执行一次。</li>
     <li>验证：轮转后 <code>uamp-access.json</code> 是新文件，随后的访问会写进新文件；<code>uamp-access.json.1</code> 保留旧内容；nginx 持续运行。</li>
+    <li>轮转由宿主机的定时任务触发（<code>cron.daily</code> 或 systemd 的 <code>logrotate.timer</code>），执行时刻取宿主机的时区，所以宿主机的时区应当是 <code>Asia/Shanghai</code>，见<a href="deploy.html">部署文档</a>的环境要求。</li>
     <li>应用日志（容器标准输出）由 Docker 的日志驱动按大小轮转，不需要 logrotate。Agent 的 <code>audit.log</code> 由 Agent 自己轮转。</li>
   </ul>
   <h3 id="cert">证书续期</h3>
@@ -244,10 +246,11 @@ sleep 2; tail -n 5 logs/nginx/error.log</code></pre>
     <li>验证：<code>echo | openssl s_client -connect 127.0.0.1:443 -servername 平台域名 2&gt;/dev/null | openssl x509 -noout -enddate</code>。</li>
     <li>自动续期的证书（如 ACME）把第 1、2 步写成部署钩子；续期后同步更新配置备份。</li>
   </ol>
+  <p>站点配置开启了 HSTS（有效期一年）：证书失效时浏览器没有"继续访问"的入口，用户会整体无法访问平台，直到证书恢复有效。出现到期告警后要尽快完成续期。</p>
   <h3 id="backup">备份与恢复演练</h3>
   <p>备份命令与恢复步骤见<a href="deploy.html">部署文档</a>。每季度做一次恢复演练：在一台测试机上按恢复步骤完整恢复，并核对应用数、授权码数、最近一条操作日志的时间与生产一致。没有演练过的备份不能视为可用。</p>
   <h3 id="partition">数据清理与分区维护</h3>
-  <p>清理任务每日 03:00 自动运行，按系统参数中的保留期删除过期数据；访问日志表按月分区，每月 1 日 03:30 自动预建未来 3 个月的分区并删除过期分区。需要手工干预时：</p>
+  <p>平台里只有逻辑删除，清理任务不删行：每日 03:00 按系统参数中的保留期给过期的会话、使用记录、健康记录、操作日志打删除标记，03:20 给过期的访问日志打标记（按月分区、每批 5000 行）；访问日志表每月 1 日 03:30 自动预建未来 3 个月的分区，分区建立后不再删除。打了标记的数据界面上查不到，但磁盘空间不会释放——访问日志一年约 5 GB，需要给数据盘留出空间并监控使用率；确实要回收空间时，由 DBA 把 <code>is_deleted = 1</code> 的历史数据导出归档后清理，这属于数据库运维操作。需要手工干预时：</p>
 <pre><code># 查看访问日志表的分区与估算行数（用 web 容器里的 mysql 客户端连接外部实例，密码取自容器环境变量）
 docker compose exec -T web sh -c 'mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e \
   "SELECT PARTITION_NAME, TABLE_ROWS FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"access_log\" ORDER BY PARTITION_ORDINAL_POSITION;"'
@@ -297,7 +300,7 @@ docker compose exec worker celery -A config call system.cleanup_data</code></pre
         <tr><td>密钥</td><td><code>.env</code> 权限 600、属主 root；不进入版本库；<code>AUTH_CODE_PEPPER</code> 与 <code>AGENT_TOKEN</code> 另存于密钥管理系统，便于 disaster recovery 时取回</td></tr>
         <tr><td>后台入口</td><td>配置 <code>security.admin_ip_allowlist</code> 把后台限制在办公网；需要更强的隔离时把后台放到独立子域名，平台的路由与 Cookie 策略已按这种方式设计</td></tr>
         <tr><td>账号</td><td>密码至少 10 位且同时包含字母与数字；连续 5 次失败锁定 10 分钟（内置）；超级管理员账号控制在最少人数</td></tr>
-        <tr><td>数据层</td><td>MySQL 与 Redis 是外部实例，端口由实例的管理员决定，平台的 Nginx 不代理它们。应用只使用平台自己的账号与 DB 号：这个账号对平台之外的库没有任何权限，Redis 的键统一带 <code>uamp:</code> 前缀</td></tr>
+        <tr><td>数据层</td><td>MySQL 与 Redis 是外部实例，端口由实例的管理员决定，平台的 Nginx 不代理它们。应用只使用平台自己的库、两个账号与 DB 号：运行账号只有 <code>SELECT</code>、<code>INSERT</code>、<code>UPDATE</code>、<code>ALTER</code>，在数据库层面就删不了行、删不了表、删不了分区，不要为了方便给它加权限；两个账号对平台之外的库都没有任何权限，Redis 的键统一带 <code>uamp:</code> 前缀</td></tr>
         <tr><td>Agent</td><td>不接入网络、根文件系统只读、只保留两项能力；socket 仅允许 gid 1000 的进程连接。不要为了方便给 Agent 增加网络或能力</td></tr>
         <tr><td>Nginx</td><td>片段由平台生成，不接受手工修改；平台配置文件变更走与代码相同的评审流程，变更后 <code>nginx -t</code> 再重载</td></tr>
         <tr><td>审计</td><td>每月抽查操作日志与授权使用记录；关注非工作时间的发布、授权码批量生成、管理员账号变更</td></tr>

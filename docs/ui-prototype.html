@@ -6,407 +6,910 @@
 <title>页面结构与原型 · UAMP 统一应用管理平台 文档</title>
 <link rel="stylesheet" href="doc.css?v=4">
 <link rel="stylesheet" href="vendor/element-plus/index.css">
-<link rel="stylesheet" href="proto.css?v=6">
+<link rel="stylesheet" href="vendor/vant/index.css?v=1">
+<link rel="stylesheet" href="proto.css?v=10">
 </head>
 <body>
 <main class="doc">
 
   <h1>页面结构与原型</h1>
-  <p class="lead">前端是一个工程里的两个模块：门户（授权用户使用）与管理后台（平台管理员使用），一起构建、部署在同一个域名下，界面支持中文与英文切换，同一套页面适配桌面、平板与手机。本页给出页面结构、关键页面的高保真原型与交互约定；图中带圈序号对应图下的说明。</p>
+  <p class="lead">前端是一个工程里的两个模块：门户（授权用户使用）与管理后台（平台管理员使用），一起构建、部署在同一个域名下，界面支持中文与英文切换。PC 与平板使用 Element Plus，手机使用 Vant，两套界面共用同一份路由、接口与状态；后台 18 个菜单页面在本页都有 PC 与手机两张原型。图中带圈序号对应图下的说明。</p>
   <div class="callout note">
-    <strong>关于原型</strong>下面的原型图用真实的 Element Plus 组件渲染，可以直接操作：筛选、分页、页签、勾选、下拉都有效，"新增应用""生成授权码""发布"等按钮会打开对应的抽屉与弹窗。每张图右上角的"新标签页打开"可以按浏览器窗口的真实大小查看同一张原型；窗口变窄时页面会自动切换成平板或手机布局。
+    <strong>关于原型</strong>下面的原型图用真实的 Element Plus（PC）与 Vant（手机）组件渲染，可以直接操作：筛选、分页、下拉、勾选都有效，"新增""生成""发布"等按钮会打开对应的抽屉与弹层。每张图右上角的"新标签页打开"可以按浏览器窗口的真实大小查看同一张原型；手机图的那个链接用手机浏览器打开，看到的就是真实的手机页面。
   </div>
 
-  <h2>页面结构总览</h2>
-  <h3>UAMP Portal（用户门户）</h3>
-  <p>前端是一个工程（<code>uamp-web</code>）里的两个模块：门户模块在 <code>src/portal/</code>，路由在域名根路径下；后台模块在 <code>src/admin/</code>，路由都在 <code>/admin/</code> 下。门户页面少、没有后台菜单。</p>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>页面</th><th>路由</th><th>职责</th><th>关键状态</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>授权验证页</td><td><code>/</code></td><td>输入授权码完成验证；带 <code>redirect</code> 参数时验证后回到原地址</td><td>默认、提交中、各类失败提示、IP 受限、已有会话自动进入门户</td></tr>
-        <tr><td>应用门户首页</td><td><code>/portal</code></td><td>按分组展示已授权应用的卡片；会话信息与退出</td><td>正常、没有可访问应用、会话即将过期提醒、无权访问提示</td></tr>
-        <tr><td>会话信息面板</td><td>门户内抽屉</td><td>授权码名称、登录时间、会话时长、到期时间、来源 IP、设备、可访问应用数；退出登录</td><td>正常、已失效</td></tr>
-        <tr><td>兜底页</td><td>其他路径</td><td>未知路由回到验证页</td><td>—</td></tr>
-      </tbody>
-    </table>
+<h2>页面清单</h2>
+<p>前端是一个工程（<code>uamp-web</code>）里的两个模块：门户模块在 <code>src/portal/</code>，路由在域名根路径下；后台模块在 <code>src/admin/</code>，路由都挂在 <code>/admin/</code> 下（下表的路由省略了这个前缀）。PC 与平板使用 <strong>Element Plus</strong>，手机使用 <strong>Vant</strong>：两套界面共用同一份路由、接口、状态与权限逻辑，只是视图层各写一套（<code>*.pc.vue</code> / <code>*.mobile.vue</code>），按浏览器窗口宽度选用，断点是 <strong>768</strong>。下面 18 个菜单页面与登录、403、404 都有 PC 与手机两张原型。</p>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>一级菜单</th><th>页面</th><th>路由</th><th>页面职责</th><th>PC 图</th><th>手机图</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>—</td><td>登录页</td><td><code>login</code></td><td>管理员登录，失败计数与锁定提示</td><td>图 6</td><td>图 7</td></tr>
+      <tr><td>工作台</td><td>平台概览</td><td><code>dashboard</code></td><td>应用统计、授权码统计、Nginx 运行状态、应用运行状态</td><td>图 11</td><td>图 12</td></tr>
+      <tr><td>应用管理</td><td>应用列表</td><td><code>app/list</code></td><td>应用的增删改查、启停、接入配置、图标探测、立即健康检查</td><td>图 17</td><td>图 9</td></tr>
+      <tr><td>应用管理</td><td>应用分组</td><td><code>app/group</code></td><td>分组增删改、排序、状态</td><td>图 21</td><td>图 22</td></tr>
+      <tr><td>应用管理</td><td>应用菜单管理</td><td><code>app/menu</code></td><td>门户菜单的排序、显隐、分组归属，PC 右侧实时预览门户效果</td><td>图 24</td><td>图 25</td></tr>
+      <tr><td>授权管理</td><td>授权码管理</td><td><code>auth/code</code></td><td>生成（系统生成 / 自定义）、重新生成、会话时长、编辑、启停、延期、提前失效、重新签发、强制下线、删除</td><td>图 26</td><td>图 27</td></tr>
+      <tr><td>授权管理</td><td>授权权限分配</td><td><code>auth/assign</code></td><td>按授权码勾选应用，或按应用反选授权码；显示受影响的在线会话数</td><td>图 29</td><td>图 30</td></tr>
+      <tr><td>授权管理</td><td>授权使用记录</td><td><code>auth/usage</code></td><td>每次验证的明细与筛选，可导出</td><td>图 31</td><td>图 32</td></tr>
+      <tr><td>代理管理</td><td>代理规则管理</td><td><code>proxy/rule</code></td><td>规则的增删改、启停、冲突检测结果、配置同步状态</td><td>图 33</td><td>图 34</td></tr>
+      <tr><td>代理管理</td><td>Nginx 配置管理</td><td><code>proxy/nginx</code></td><td>运行状态、配置预览、校验、发布、重载、错误日志</td><td>图 36</td><td>图 37</td></tr>
+      <tr><td>代理管理</td><td>配置发布记录</td><td><code>proxy/publish</code></td><td>每次发布尝试的结果、耗时、失败原因、是否触发回滚</td><td>图 39</td><td>图 40</td></tr>
+      <tr><td>代理管理</td><td>配置历史版本</td><td><code>proxy/history</code></td><td>版本列表、内容查看、任意两版本对比、回滚</td><td>图 41</td><td>图 43</td></tr>
+      <tr><td>运行监控</td><td>应用健康检查</td><td><code>monitor/health</code></td><td>各应用当前状态、响应趋势、异常记录明细</td><td>图 45</td><td>图 46</td></tr>
+      <tr><td>运行监控</td><td>Nginx 服务状态</td><td><code>monitor/nginx</code></td><td>进程状态、版本、最近一次重载、错误日志尾部</td><td>图 48</td><td>图 49</td></tr>
+      <tr><td>运行监控</td><td>访问日志</td><td><code>monitor/access-log</code></td><td>按时间、应用、会话、IP、状态码筛选，可导出</td><td>图 50</td><td>图 51</td></tr>
+      <tr><td>系统管理</td><td>管理员管理</td><td><code>system/admin</code></td><td>管理员增删改、启停、重置密码、分配角色</td><td>图 52</td><td>图 53</td></tr>
+      <tr><td>系统管理</td><td>角色权限</td><td><code>system/role</code></td><td>角色增删改、权限点树勾选</td><td>图 55</td><td>图 56</td></tr>
+      <tr><td>系统管理</td><td>系统参数</td><td><code>system/config</code></td><td>按分组展示参数，内置参数只读或只改不删</td><td>图 58</td><td>图 59</td></tr>
+      <tr><td>系统管理</td><td>操作日志</td><td><code>system/operation-log</code></td><td>管理员操作明细，可查看脱敏后的请求参数</td><td>图 60</td><td>图 61</td></tr>
+      <tr><td>—</td><td>403 / 404</td><td><code>403、404</code></td><td>无权限与未找到</td><td>图 13</td><td>图 15</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>门户页面</th><th>路由</th><th>职责</th><th>关键状态</th><th>PC 图</th><th>手机图</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>授权验证页</td><td><code>/</code></td><td>输入授权码完成验证；带 <code>redirect</code> 参数时验证后回到原地址</td><td>默认、提交中、各类失败提示、IP 受限、已有会话自动进入门户</td><td>图 1</td><td>图 2</td></tr>
+      <tr><td>应用门户首页</td><td><code>/portal</code></td><td>按分组展示已授权应用的卡片；搜索应用；进入管理后台的入口</td><td>正常、搜索无结果、没有可访问应用、会话即将过期提醒、无权访问提示</td><td>图 3</td><td>图 4</td></tr>
+      <tr><td>会话信息面板</td><td>门户内抽屉 / 底部面板</td><td>授权码名称、登录时间、会话时长、到期时间、来源 IP、设备、可访问应用数；退出登录</td><td>正常、已失效</td><td>—</td><td>图 5</td></tr>
+      <tr><td>兜底页</td><td>其他路径</td><td>未知路由回到验证页</td><td>—</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="callout tip">
+    <strong>原型可以切换语言</strong>每张原型界面上的"中文 / EN"就是语言切换控件，点击后整页原型一起切换成英文，再点一次切回中文；选择会记在浏览器里。真实项目用 vue-i18n 实现，Element Plus 与 Vant 自带的文案（分页、取消、确定等）也跟着切换，做法见<a href="frontend-design.html">前端工程结构</a>。应用名称、授权码名称这类由管理员录入的内容在原型里也一并译成英文，便于看效果；真实项目中它们保持管理员录入时的语言。
   </div>
 
-  <h3>UAMP Admin（管理后台）</h3>
-  <p>与门户在同一个工程里（见上文）。桌面与平板采用左侧导航、顶部操作栏、右侧内容区的三段式布局，一级菜单与需求书一致；手机上左侧导航收进抽屉（见下文"移动端原型"一节）。</p>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>一级菜单</th><th>页面</th><th>路由</th><th>页面职责</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>—</td><td>登录页</td><td><code>/login</code></td><td>管理员登录，失败计数与锁定提示</td></tr>
-        <tr><td>工作台</td><td>平台概览</td><td><code>/dashboard</code></td><td>应用统计、授权码统计、Nginx 运行状态、应用运行状态</td></tr>
-        <tr><td rowspan="3">应用管理</td><td>应用列表</td><td><code>/app/list</code></td><td>应用的增删改查、启停、接入配置、立即健康检查</td></tr>
-        <tr><td>应用分组</td><td><code>/app/group</code></td><td>分组增删改、排序、图标、状态</td></tr>
-        <tr><td>应用菜单管理</td><td><code>/app/menu</code></td><td>门户菜单的排序、显隐、分组归属，右侧实时预览门户效果</td></tr>
-        <tr><td rowspan="3">授权管理</td><td>授权码管理</td><td><code>/auth/code</code></td><td>生成（系统生成 / 自定义）、重新生成、会话时长、编辑、启停、延期、提前失效、重新签发、强制下线、删除</td></tr>
-        <tr><td>授权权限分配</td><td><code>/auth/assign</code></td><td>按授权码勾选应用，或按应用反选授权码；显示受影响的在线会话数</td></tr>
-        <tr><td>授权使用记录</td><td><code>/auth/usage</code></td><td>每次验证的明细与筛选，可下钻到关联会话</td></tr>
-        <tr><td rowspan="4">代理管理</td><td>代理规则管理</td><td><code>/proxy/rule</code></td><td>规则的增删改、启停、冲突检测结果、配置同步状态</td></tr>
-        <tr><td>Nginx 配置管理</td><td><code>/proxy/nginx</code></td><td>运行状态、配置预览、校验、发布、重载、错误日志</td></tr>
-        <tr><td>配置发布记录</td><td><code>/proxy/publish</code></td><td>每次发布尝试的结果、耗时、失败原因、是否触发回滚</td></tr>
-        <tr><td>配置历史版本</td><td><code>/proxy/history</code></td><td>版本列表、内容查看、任意两版本对比、回滚</td></tr>
-        <tr><td rowspan="3">运行监控</td><td>应用健康检查</td><td><code>/monitor/health</code></td><td>各应用当前状态、响应趋势、异常记录明细</td></tr>
-        <tr><td>Nginx 服务状态</td><td><code>/monitor/nginx</code></td><td>进程状态、版本、最近一次重载、错误日志尾部</td></tr>
-        <tr><td>访问日志</td><td><code>/monitor/access-log</code></td><td>按时间、应用、会话、IP、状态码筛选</td></tr>
-        <tr><td rowspan="4">系统管理</td><td>管理员管理</td><td><code>/system/admin</code></td><td>管理员增删改、启停、重置密码、分配角色</td></tr>
-        <tr><td>角色权限</td><td><code>/system/role</code></td><td>角色增删改、权限点树勾选</td></tr>
-        <tr><td>系统参数</td><td><code>/system/config</code></td><td>按分组展示参数，内置参数只读或只改不删</td></tr>
-        <tr><td>操作日志</td><td><code>/system/operation-log</code></td><td>管理员操作明细，可查看脱敏后的请求参数</td></tr>
-        <tr><td>—</td><td>403 / 404</td><td><code>/403</code> <code>/404</code></td><td>无权限与未找到</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <div class="callout tip">
-    <strong>原型可以切换语言</strong>每张原型界面上的"中文 / EN"就是语言切换控件，点击后整页原型一起切换成英文，再点一次切回中文；选择会记在浏览器里。真实项目用 vue-i18n 实现，做法见<a href="frontend-design.html">前端工程结构</a>。应用名称、授权码名称这类由管理员录入的内容在原型里也一并译成英文，便于看效果；真实项目中它们保持管理员录入时的语言。
+<div class="callout note">
+    <strong>关于滚动与回到顶部</strong>PC 图固定为一屏高，与真实浏览器窗口一样：左侧导航、顶栏不动，内容区自己滚动；列表页里检索区、工具栏、表头、分页也都不动，只有表体滚动。滚动超过一定距离后，内容区右下角出现"回到顶部"（把表格里的数据翻到后几页或滚动内容区可以看到）。手机图里检索区固定在内容区上方，下面的列表区滚动（支持下拉刷新、上拉加载），右下角同样有"回到顶部"。
   </div>
 
-  <h2>用户门户原型</h2>
-  <figure class="proto-fig" id="fig-portal-verify">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/?redirect=%2Fdata%2Flist</span>
-      <button type="button" class="proto-open" data-full="portal-verify" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="portal-verify" style="--h: 560px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 1　授权验证页</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 平台品牌</strong>：名称与 Logo 来自系统参数，页面加载时从公开接口读取。</li>
-    <li><strong>2 授权码输入框</strong>：单行大字号，输入时自动转大写并按 5 位一组插入分隔符，粘贴带空格或横线的内容也能识别；回车即提交。</li>
-    <li><strong>3 提交</strong>：提交期间按钮置灰并显示加载（可点击体验），防止重复提交；成功后跳转 <code>redirect</code>（仅接受以 <code>/</code> 开头的站内地址）或门户首页。</li>
-    <li><strong>4 结果提示</strong>：失败时在表单下方就地显示对应文案（不存在 / 已禁用 / 已过期 / 尚未生效 / 达到上限 / 频率过快），不弹模态框。</li>
-    <li><strong>5 语言切换</strong>：右上角切换中文与英文，当前语言高亮；切换不刷新页面，选择记在浏览器里。</li>
-    <li><strong>6 备案号</strong>：页面底部的页脚从左到右是版权、ICP 备案号、公安备案号，两个备案号分别在新窗口打开工信部备案系统与公安备案系统；公安备案号前带公安备案图标。编号、链接与图标地址来自系统参数，参数为空时不显示对应的那一项。</li>
-  </ul>
-
-  <figure class="proto-fig" id="fig-portal-home">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/portal</span>
-      <button type="button" class="proto-open" data-full="portal-home" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="portal-home" style="--h: 580px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 2　应用门户首页</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 顶栏</strong>：显示当前授权码名称、会话剩余时间；"退出登录"需二次确认。"会话信息"打开抽屉，展示登录时间、会话时长、到期时间、来源 IP、设备、可访问应用数。会话会自动续期，没有"续期"按钮。</li>
-    <li><strong>2 分组标题</strong>：只出现有可访问应用的分组，顺序取自应用菜单管理中的排序。</li>
-    <li><strong>3 应用卡片</strong>：图标、名称、一句话描述；整卡可点击，在当前页跳转到应用的统一访问路径。应用状态与排序完全由服务端返回的菜单决定，前端不做权限判断。</li>
-    <li><strong>4 语言切换</strong>：与验证页相同，切换后门户立即以另一种语言显示。</li>
-    <li><strong>5 备案号</strong>：页面底部显示 ICP 备案号与带图标的公安备案号，点击分别在新窗口打开对应的备案系统。</li>
-  </ul>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>场景</th><th>门户表现</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>会话剩余不足 5 分钟</td><td>页面右上角出现提醒条，说明"继续使用会自动续期"。用户在应用内操作、或在门户页面有操作时，后端自动顺延过期时间，下一次续期成功后提醒条自动消失</td></tr>
-        <tr><td>会话失效（超时、授权码被禁用）</td><td>任意请求返回 401，页面回到验证页并提示"会话已超时，请重新验证"</td></tr>
-        <tr><td>带 <code>forbidden</code> 参数进入</td><td>首页顶部提示"你没有访问该应用的权限，请联系管理员"，不暴露应用名称</td></tr>
-        <tr><td>没有可访问应用</td><td>显示空状态插画与"当前授权码暂无可访问的应用，请联系管理员"</td></tr>
-      </tbody>
-    </table>
+<h2>门户与登录</h2>
+<h3>授权验证页</h3>
+<p>授权用户进入平台的入口：输入授权码，验证通过后打开应用门户。PC 是左右分栏（品牌区 + 表单），手机是上下排列的标题与表单，下方是两行的备案页脚。</p>
+<figure class="proto-fig" id="fig-portal-verify">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/?redirect=%2Fdata%2Flist</span>
+    <button type="button" class="proto-open" data-full="portal-verify" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
   </div>
-
-  <h2>管理后台原型</h2>
-  <p>下面五组是桌面宽度（960 及以上）下的后台页面。窗口宽度在 768–959 之间时，左侧导航自动收起成一列图标，统计卡由一行五个改成一行三个，多栏内容改成两栏或上下排列；手机布局见下文"移动端原型"一节。</p>
-  <h3>布局与列表页骨架</h3>
-  <figure class="proto-fig" id="fig-app-shell">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/app/list</span>
-      <button type="button" class="proto-open" data-full="app-shell" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="app-list" data-props='{"marks": "shell"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 3　管理后台三段式布局与列表页骨架</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 左侧导航</strong>：可折叠；菜单项按当前管理员的权限点过滤显示，没有权限点的一级菜单整体不出现。每个一级菜单一种图标色，当前项用品牌渐变底突出。</li>
-    <li><strong>2 顶部栏</strong>：面包屑；右侧依次为语言切换、待发布变更入口、通知与当前管理员菜单（修改密码、退出）。Nginx 有未发布的变更时，顶部显示全局提醒入口。</li>
-    <li><strong>3–6 列表页骨架</strong>：全站所有列表页（应用、授权码、规则、日志等）统一采用"搜索区 → 工具栏 → 表格 → 分页"结构。窗口变窄时左侧导航自动收起为图标；手机上表格换成卡片列表。</li>
-    <li>页面骨架：最外层是"左导航 + 右主体"两列的 Grid，右主体里再分"顶栏 + 内容区"两行，内容区占满剩余高度。布局方式全站统一用 CSS Grid，约定见<a href="frontend-design.html">前端工程结构</a>。</li>
-  </ul>
-
-  <h3>登录页</h3>
-  <figure class="proto-fig" id="fig-admin-login">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/login</span>
-      <button type="button" class="proto-open" data-full="admin-login" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="admin-login" style="--h: 560px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 4　管理后台登录页</figcaption>
-  </figure>
-  <p>密码错误提示"用户名或密码错误"，不区分是哪一项错误，并显示剩余尝试次数（图中默认展示锁定状态，点击"登录"可看到剩余次数的写法）；触发锁定后显示锁定剩余时间。来源 IP 不在后台白名单时直接提示"当前 IP 无权访问管理后台"。页面右上角可以切换中文与英文，底部显示 ICP 备案号与公安备案号。窗口变窄时左右分栏改成上下排列，三个卖点横排一行。</p>
-
-  <h3>工作台</h3>
-  <figure class="proto-fig" id="fig-dashboard">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/dashboard</span>
-      <button type="button" class="proto-open" data-full="dashboard" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="dashboard" style="--h: 700px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 5　工作台</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 统计卡</strong>：每张卡一种颜色，点击卡片跳转到对应列表页并带上筛选条件（如点击"异常应用"跳到健康检查页并只看异常）。</li>
-    <li><strong>2 Nginx 状态卡</strong>：Agent 不可达时显示"状态未知"的警示色；存在待发布变更时给出直达入口。</li>
-    <li>应用运行状态表只展示启用中的应用，异常应用排在最前；"响应耗时"用进度条长短表示快慢。</li>
-  </ul>
-
-  <h3>应用与授权页面</h3>
-  <figure class="proto-fig" id="fig-app-drawer">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/app/list</span>
-      <button type="button" class="proto-open" data-full="app-drawer" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="app-list" data-props='{"marks": "drawer", "drawerOpen": true}' style="--h: 860px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 6　应用列表与"新增应用"抽屉</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 新增应用</strong>：右侧抽屉，分"基本信息"和"接入配置"两段。接入配置保存后即创建应用的主代理规则，规则初始为"待发布"状态。</li>
-    <li><strong>2 接入配置</strong>：访问路径输入时即时检测格式、保留路径和与现有规则的冲突，冲突时输入框下直接给出与哪条规则冲突；转发模式用单选并附带一句说明。</li>
-    <li><strong>3 预检结果</strong>：保存前对目标服务做一次连通性探测，结果仅为提示，不阻止保存。</li>
-    <li>"配置状态"列标识该应用的规则是否已发布到 Nginx；"更多"菜单包含启用 / 禁用、立即检查、删除。</li>
-    <li>删除应用需二次确认，确认框中列出影响范围：关联的授权码数量、将被一并停用的代理规则数量，并提示需要重新发布配置。</li>
-  </ul>
-
-  <figure class="proto-fig" id="fig-auth-code">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/auth/code</span>
-      <button type="button" class="proto-open" data-full="auth-code" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="auth-code" data-props='{"dialogOpen": true}' style="--h: 660px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 7　授权码管理、生成对话框与结果弹窗</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 生成授权码</strong>：打开生成对话框（点击"生成授权码"体验）。先选生成方式：<strong>系统生成</strong>填写前缀（默认取系统参数）与数量（一次最多 100 个）；<strong>自定义</strong>由管理员自己录入一个授权码，录入框自动转大写，不符合规则时就地提示原因。其余字段：名称、备注、会话时长、生效与结束时间、最大使用次数、最大并发会话数、初始授权的应用。</li>
-    <li><strong>2 结果弹窗</strong>：明文以等宽字体整行展示，支持一键复制与"复制全部"；关闭需要点击"我已妥善保存"，不可点击遮罩关闭，避免误关。系统生成的授权码在这里可以点"重新生成"：作废刚生成的这一批，按相同设置再生成一批，需要确认。</li>
-    <li><strong>3 会话时长</strong>：每个授权码单独设置，默认 7 天，可选 2 小时、12 小时、1 天、7 天、30 天或自定义。用它登录后持续使用会一直在线，超过时长没有任何操作才需要重新验证。</li>
-    <li>列表中的"授权码"列只显示前 4 位加掩码，自定义的授权码带"自定义"标签；"在线 / 并发"列的数字可点击查看该授权码的会话明细，并支持强制下线。</li>
-    <li>"更多"包含启用 / 禁用、提前失效、重新签发、强制下线、删除。重新签发时同样可以选系统生成或自定义。禁用、重新签发会立即使在线会话失效，确认框中明确写出在线会话数。</li>
-  </ul>
-
-  <figure class="proto-fig" id="fig-assign">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/auth/assign?code=12</span>
-      <button type="button" class="proto-open" data-full="assign" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="assign" style="--h: 540px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 8　授权权限分配</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 授权码列表</strong>：左侧选择授权码，右侧加载其已授权应用。过期、待启用的授权码也可以预先配置，启用后即生效。</li>
-    <li>右侧按分组展示全部启用中的应用树，勾选分组即勾选组内全部应用；已停用的应用置灰不可勾选。</li>
-    <li>保存按钮旁实时显示"将影响 N 个在线会话"，保存后授权缓存即时失效，在线用户下一次请求即按新权限判断。</li>
-    <li>同一页面支持切换为"按应用"视角：左侧选应用，右侧勾选授权码，便于新应用接入后批量授权。</li>
-  </ul>
-
-  <h3>代理与 Nginx 页面</h3>
-  <figure class="proto-fig" id="fig-nginx">
-    <div class="proto-bar">
-      <span class="proto-dots"><i></i><i></i><i></i></span>
-      <span class="proto-url">https://uamp.example.com/admin/proxy/nginx</span>
-      <button type="button" class="proto-open" data-full="nginx" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
-    </div>
-    <div class="proto-scroll">
-      <div class="proto" data-proto="nginx" style="--h: 640px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-    </div>
-    <figcaption class="proto-note">图 9　Nginx 配置管理</figcaption>
-  </figure>
-  <ul>
-    <li><strong>1 发布按钮</strong>：始终可用，点击后自动完成"预览 → 校验 → 确认 → 发布"。无变更时提示"配置已是最新"。确认框展示变更清单，要求勾选"我已知悉变更内容"后才能确认（图中"发布"按钮可体验）。</li>
-    <li><strong>2 配置预览</strong>：只读展示将要生成的配置片段，可切换查看"当前线上生效的配置"；两者不一致（有人手工改过文件）时顶部出现"配置漂移"警示。</li>
-    <li><strong>3 变更清单</strong>：对比"当前线上生效版本"与"将要发布的版本"，逐条列出新增、修改、移除的规则，是管理员发布前的主要依据。</li>
-    <li>发布过程中按钮显示进度（校验中 → 发布中 → 验证中），完成后以通知形式报告结果；失败时给出错误文件、行号与原因，并说明是否已自动回滚。</li>
-    <li>"发布记录"与"历史版本"是同一份数据的两个视图：前者列出所有发布尝试（含失败），后者只列可回滚的成功版本。</li>
-  </ul>
-
-  <h2>移动端原型</h2>
-  <p>门户、登录页与后台在各端用的是同一套页面组件，按浏览器窗口宽度分成三档：<strong>小于 768</strong> 是手机，<strong>768–959</strong> 是平板或小窗口，<strong>960 及以上</strong> 是桌面。列数、间距、显隐这类排布变化由 CSS Grid 配合断点完成；需要换结构的地方（表格换成卡片、导航换成抽屉、弹窗全屏）由前端按同一组断点得到的 <code>isMobile</code> 在模板里切换。手机上看到的是重新组织过的页面，不是缩小了的桌面布局。</p>
-  <div class="callout note">
-    <strong>关于手机图</strong>下面的手机图屏幕宽 390px，页面画布按宽度自动落到"手机"一档。图下方的"新标签页打开"会去掉手机外壳、直接用浏览器窗口当屏幕，用手机浏览器打开这个地址，看到的就是真实的手机布局。
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"portal-verify"}' style="--h: 560px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
   </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>页面</th><th>桌面</th><th>手机</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>授权验证页 / 登录页</td><td>左右分栏：品牌区 + 表单</td><td>上下排列：标题 + 表单，卖点不显示；输入框与按钮 44px 高，一屏内完成输入</td></tr>
-        <tr><td>门户首页</td><td>顶栏放语言、剩余时间、用户、会话信息、退出；应用卡片一行三个</td><td>顶栏只留品牌、剩余时间与头像；头像打开底部面板（语言切换、会话信息、退出）；应用卡片一行两个</td></tr>
-        <tr><td>后台外壳</td><td>左侧导航 + 顶栏（面包屑、语言、待发布、通知、管理员菜单）</td><td>顶栏吸顶：菜单按钮、页面标题、通知、头像；导航收进左侧抽屉，语言切换、待发布提醒、Nginx 状态、管理员菜单都在抽屉里</td></tr>
-        <tr><td>列表页</td><td>搜索区一行 → 工具栏 → 表格 → 分页</td><td>搜索区两列（关键字与按钮各占整行）→ 工具栏（主按钮整行）→ 卡片列表（每条记录一张，操作在卡片底部）→ 简化分页</td></tr>
-        <tr><td>工作台</td><td>统计卡一行五个，下面三栏</td><td>统计卡一行两个（2 + 2 + 1），下面的卡片上下排列，应用运行状态换成列表</td></tr>
-        <tr><td>表单（抽屉 / 对话框）</td><td>右侧抽屉、居中对话框</td><td>全屏，标签放在输入框上方，底部按钮固定并避开 Home 条</td></tr>
-        <tr><td>授权权限分配</td><td>左右两栏</td><td>上下两段，上面的列表限高滚动</td></tr>
-        <tr><td>Nginx 配置管理</td><td>操作按钮一行，配置预览与变更清单左右两栏</td><td>按钮一行三个，预览与清单上下排列；发布记录、历史版本这类只读表格在卡片内横向滚动</td></tr>
-        <tr><td>备案页脚</td><td>版权、ICP 备案号、公安备案号一行</td><td>上下三行，留出屏幕底部的安全区</td></tr>
-      </tbody>
-    </table>
-  </div>
+  <figcaption class="proto-note">图 1　授权验证页</figcaption>
+</figure>
 
-  <h3>用户门户（手机）</h3>
-  <div class="proto-phones">
-    <figure class="proto-fig phone" id="fig-m-verify" data-url="https://uamp.example.com/?redirect=%2Fdata%2Flist">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="portal-verify"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 10　授权验证页<button type="button" class="proto-open" data-full="m-verify">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-portal" data-url="https://uamp.example.com/portal">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="portal-home"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 11　应用门户首页<button type="button" class="proto-open" data-full="m-portal">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-session" data-url="https://uamp.example.com/portal">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="portal-home" data-props='{"sheetOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 12　会话信息面板（从底部弹出）<button type="button" class="proto-open" data-full="m-session">新标签页打开</button></figcaption>
-    </figure>
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-verify" data-url="https://uamp.example.com/?redirect=%2Fdata%2Flist">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"portal-verify","marks":"m"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
   </div>
-  <ul>
-    <li><strong>图 10 ① 标题区</strong>：只保留标题与一句说明，三个卖点不显示，把首屏留给表单。<strong>② 表单</strong>：输入框与按钮高 44px；输入框字号不小于 16px（iOS 上小于 16px 时聚焦会自动放大页面），键盘首字母自动大写、关闭自动纠错。<strong>③ 备案页脚</strong>：版权、ICP 备案号、带图标的公安备案号上下排列。</li>
-    <li><strong>图 11 ① 顶栏</strong>：吸顶显示，只留品牌、会话剩余时间与头像；点头像打开会话信息面板。<strong>② 应用卡片</strong>：一行两个，描述最多显示两行，整卡可点。<strong>③ 备案页脚</strong>：与验证页相同。</li>
-    <li><strong>图 12 会话信息面板</strong>：桌面上的右侧抽屉在手机上改成从底部弹出的面板，内容不变；语言切换与"退出登录"从顶栏挪到面板里，退出按钮整行，面板底部留出安全区。</li>
-  </ul>
+  <figcaption class="proto-note">图 2　授权验证页<button type="button" class="proto-open" data-full="m-verify">新标签页打开</button></figcaption>
+</figure>
+</div>
 
-  <h3>登录与导航（手机）</h3>
-  <div class="proto-phones">
-    <figure class="proto-fig phone" id="fig-m-login" data-url="https://uamp.example.com/admin/login">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="admin-login"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 13　管理后台登录页<button type="button" class="proto-open" data-full="m-login">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-nav" data-url="https://uamp.example.com/admin/app/list">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="app-list" data-props='{"marks": "m", "navOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 14　后台导航抽屉<button type="button" class="proto-open" data-full="m-nav">新标签页打开</button></figcaption>
-    </figure>
-  </div>
-  <ul>
-    <li><strong>图 13 ① 标题区、② 登录表单、③ 备案页脚</strong>：与门户验证页相同的排法。来源 IP 不在白名单、账号锁定等提示显示在表单下方。</li>
-    <li><strong>图 14 ① 品牌与关闭</strong>：点左上角的菜单按钮或右上角的头像打开抽屉，点遮罩或关闭按钮收起。<strong>② 语言切换与待发布提醒</strong>：桌面顶栏上的两项挪到这里。<strong>③ 管理员菜单</strong>：Nginx 运行状态、当前管理员，以及个人信息、修改密码、退出登录三个并排的按钮。菜单本身与桌面一致，同样按权限点过滤。</li>
-    <li>后台在手机上的每个页面顶栏都是同一个样子：左边菜单按钮，中间页面标题，右边通知与头像；页面标题随页面变化，不再显示面包屑。</li>
-  </ul>
+<ul>
+  <li><strong>图 1 ① 平台品牌</strong>：名称与 Logo 来自系统参数，页面加载时从公开接口读取。</li>
+  <li><strong>② 授权码输入框</strong>：单行大字号，输入时自动转大写并按 5 位一组插入分隔符，粘贴带空格或横线的内容也能识别；回车即提交。</li>
+  <li><strong>③ 提交</strong>：提交期间按钮置灰并显示加载，防止重复提交；成功后跳转 <code>redirect</code>（仅接受以 <code>/</code> 开头的站内地址）或门户首页。</li>
+  <li><strong>④ 结果提示</strong>：失败时在表单下方就地显示对应文案（不存在 / 已禁用 / 已过期 / 尚未生效 / 达到上限 / 频率过快），不弹模态框。</li>
+  <li><strong>⑤ 语言切换</strong>：右上角切换中文与英文，当前语言高亮；切换不刷新页面，选择记在浏览器里。</li>
+  <li><strong>⑥ 备案号</strong>：页脚从左到右是版权、ICP 备案号、公安备案号，两个备案号分别在新窗口打开工信部备案系统与公安备案系统；公安备案号前带公安备案图标。编号、链接与图标地址来自系统参数，参数为空时不显示对应的那一项。</li>
+  <li><strong>图 2 ① 标题区、② 表单</strong>：手机（Vant）上只保留标题与一句说明，三个卖点不显示，把首屏留给表单；输入框与按钮高 44px，输入框字号不小于 16px（iOS 上小于 16px 时聚焦会自动放大页面）。</li>
+  <li><strong>图 2 ③ 备案页脚</strong>：手机上分两行——第一行版权，第二行两个备案号各占一半宽度，放不下就以省略号结尾。</li>
+</ul>
 
-  <h3>后台页面（手机）</h3>
-  <div class="proto-phones">
-    <figure class="proto-fig phone" id="fig-m-dashboard" data-url="https://uamp.example.com/admin/dashboard">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="dashboard"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 15　工作台<button type="button" class="proto-open" data-full="m-dashboard">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-apps" data-url="https://uamp.example.com/admin/app/list">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="app-list" data-props='{"marks": "m"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 16　应用列表<button type="button" class="proto-open" data-full="m-apps">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-codes" data-url="https://uamp.example.com/admin/auth/code">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="auth-code"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 17　授权码列表<button type="button" class="proto-open" data-full="m-codes">新标签页打开</button></figcaption>
-    </figure>
-    <figure class="proto-fig phone" id="fig-m-gen" data-url="https://uamp.example.com/admin/auth/code">
-      <div class="proto-scroll">
-        <div class="proto" data-proto="auth-code" data-props='{"genOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
-      </div>
-      <figcaption class="proto-note">图 18　生成授权码（全屏对话框）<button type="button" class="proto-open" data-full="m-gen">新标签页打开</button></figcaption>
-    </figure>
-  </div>
-  <ul>
-    <li><strong>图 15 ① 菜单按钮</strong>：所有后台页面相同。<strong>② 统计卡</strong>：一行两个，五张卡排成 2 + 2 + 1，最后一张占满一行。<strong>③ 应用运行状态</strong>：表格换成列表，每行是图标、应用名、耗时与最近检查时间、健康状态。</li>
-    <li><strong>图 16 ② 筛选区</strong>：关键字输入框占整行，两个下拉并排，搜索与重置两个按钮等宽占整行。<strong>③ 应用卡片</strong>：每条记录一张，上半部分是图标、名称、编码与启用开关，中间两列是路径、分组、健康状态、配置状态。<strong>④ 行内操作</strong>：编辑、代理配置、检查、更多并排在卡片底部，等宽铺满。</li>
-    <li><strong>图 17 授权码列表</strong>：排法与应用列表相同。卡片上半部分多一个"自定义"标签，中间是有效期、会话时长、使用 / 上限、在线 / 并发；底部是编辑、权限、延期、更多。</li>
-    <li><strong>图 18 ① 生成方式、② 会话时长</strong>：对话框在手机上全屏，标签放在输入框上方，字段与桌面一致；"取消"与"生成"并排在底部固定不动，内容超出时中间滚动。生成结果弹窗同样全屏，明文单独占一行，两个按钮并排。</li>
-    <li><strong>手机上的通用规则</strong>：可点击的控件高度不小于 40px，主要操作 44px；对话框与抽屉全屏；列表统一换成卡片；删除、发布、强制下线等危险操作的二次确认一个不少，确认框宽度不超过屏幕减去两侧各 16px。</li>
-  </ul>
 
-  <h2>其余页面与通用约定</h2>
-  <h3>其余页面规格</h3>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>页面</th><th>区域与元素</th><th>关键交互</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>应用分组</td><td>列表：名称、编码、图标、应用数、排序、状态</td><td>拖拽排序；删除前校验组内必须有 0 个应用，否则提示先迁移；预置分组可改名但不可删</td></tr>
-        <tr><td>应用菜单管理</td><td>左：分组 → 应用的树，带拖拽把手与"显示在门户"开关；右：门户效果预览</td><td>排序结果即门户展示顺序；关闭"显示在门户"的应用不出现在门户，但仍可直接通过路径访问（前提是已授权）</td></tr>
-        <tr><td>授权使用记录</td><td>筛选：时间范围、结果、授权码名称、IP；列表：时间、授权码掩码、结果、失败原因、IP、设备、会话起止</td><td>只读；可导出当前筛选结果</td></tr>
-        <tr><td>代理规则管理</td><td>筛选：应用、启用状态、配置状态；列表：规则名、应用、访问路径、目标、转发模式、WebSocket、配置状态</td><td>编辑抽屉中改动访问路径或目标时即时做冲突检测；"冲突"状态行高亮并可查看冲突对象</td></tr>
-        <tr><td>配置发布记录</td><td>列表：版本号、触发方式（手动 / 回滚）、操作人、校验结果、发布结果、耗时、是否回滚、失败原因</td><td>点击展开校验输出与 Agent 返回的详细信息</td></tr>
-        <tr><td>配置历史版本</td><td>列表：版本、规则数、发布时间、操作人、状态、是否当前；操作：查看、对比、回滚</td><td>对比视图左右并排或统一差异高亮；当前生效版本不可回滚</td></tr>
-        <tr><td>应用健康检查</td><td>顶部状态统计；列表：应用、当前状态、最近状态码、响应耗时、最近检查时间、连续异常次数</td><td>点击应用查看历史记录折线与异常明细；可对单个应用"立即检查"</td></tr>
-        <tr><td>Nginx 服务状态</td><td>状态卡（运行状态、版本、PID、启动时间、最近重载）、错误日志尾部</td><td>日志支持按关键字过滤、刷新、调整行数</td></tr>
-        <tr><td>访问日志</td><td>筛选：时间范围、应用、会话标识、IP、状态码、请求方法；列表：时间、应用、路径、方法、状态码、耗时、IP、会话</td><td>点击会话标识查看该会话的全部访问记录；只读；支持导出</td></tr>
-        <tr><td>管理员管理</td><td>列表：用户名、姓名、角色、状态、最近登录时间与 IP</td><td>新增 / 编辑抽屉中分配角色（多选）；重置密码需二次确认；不能禁用或删除自己</td></tr>
-        <tr><td>角色权限</td><td>列表：角色名、编码、类型、管理员数；编辑抽屉：权限点树（按一级菜单分组，父子联动）</td><td>超级管理员角色内置且不可修改；角色编码唯一</td></tr>
-        <tr><td>系统参数</td><td>按平台信息 / 会话与安全 / 授权码策略 / Nginx / 日志与健康检查分组的表单</td><td>保存后缓存即时失效；Nginx 路径类参数为只读展示（由 Agent 所在环境决定）；内置参数不可删除</td></tr>
-        <tr><td>操作日志</td><td>筛选：时间、管理员、模块、结果；列表：时间、管理员、模块、操作、对象、结果、IP、耗时</td><td>详情弹窗展示脱敏后的请求参数与错误信息</td></tr>
-      </tbody>
-    </table>
+<h3>应用门户首页</h3>
+<p>验证通过后的首页：按分组展示当前授权码可以访问的应用。应用图标是平台从各应用页面探测后保存的图片（见"应用列表"一节），应用换了图标，门户会跟着更新。顶栏右侧有进入管理后台的快捷入口，不用再手改地址。</p>
+<figure class="proto-fig" id="fig-portal-home">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/portal</span>
+    <button type="button" class="proto-open" data-full="portal-home" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
   </div>
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"portal-home"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 3　应用门户首页</figcaption>
+</figure>
 
-  <h3>通用交互与状态约定</h3>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr><th>状态语义</th><th>标签样式</th><th>出现位置举例</th></tr>
-      </thead>
-      <tbody>
-        <tr><td>正常 / 成功 / 已发布 / 启用</td><td><span data-proto="tag-ok"></span></td><td>授权码状态、健康状态、发布结果、规则配置状态</td></tr>
-        <tr><td>待处理 / 待发布 / 即将过期</td><td><span data-proto="tag-warn"></span></td><td>规则配置状态、7 天内过期的授权码</td></tr>
-        <tr><td>失败 / 异常 / 已禁用 / 已过期</td><td><span data-proto="tag-bad"></span></td><td>健康状态、授权码状态、发布失败</td></tr>
-        <tr><td>中性 / 待启用 / 未检测 / 未启用</td><td><span data-proto="tag-mute"></span></td><td>授权码状态、健康状态、停用的规则</td></tr>
-      </tbody>
-    </table>
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-portal" data-url="https://uamp.example.com/portal">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"portal-home","marks":"m"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
   </div>
-  <ul>
-    <li><strong>危险操作必须二次确认</strong>：删除应用 / 分组 / 授权码 / 规则、禁用应用或授权码、提前失效、重新签发、强制下线、发布配置、回滚配置。确认文案写明影响范围（例如"将使 3 个在线会话立即失效"）。</li>
-    <li><strong>破坏性操作不可逆的入口放在"更多"菜单</strong>，行内直接操作只保留最高频的两到三项。</li>
-    <li><strong>表单形态</strong>：5 个字段以内用对话框，6–10 个字段用抽屉，字段更多或需要分步时用独立页面；手机上对话框与抽屉一律全屏。</li>
-    <li><strong>四种必备状态</strong>：每个列表与卡片都要处理加载中（骨架或加载遮罩）、空数据（插画 + 引导按钮）、请求失败（重试按钮）、无权限（不显示入口）。</li>
-    <li><strong>时间格式</strong>：统一 <code>YYYY-MM-DD HH:mm:ss</code>；"永久有效""从未"等特殊值用文字而不是占位日期。</li>
-    <li><strong>长文本</strong>：单行省略并以悬浮提示显示全文；访问路径、授权码掩码等等宽字段用等宽字体。</li>
-    <li><strong>各端一致</strong>：同一页面在桌面、平板、手机上的字段、操作与确认流程相同，只有排布不同；手机上不提供的能力只有拖拽排序（改成"上移 / 下移"按钮）。</li>
-  </ul>
+  <figcaption class="proto-note">图 4　应用门户首页<button type="button" class="proto-open" data-full="m-portal">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-session" data-url="https://uamp.example.com/portal">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"portal-home","sheetOpen":true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 5　会话信息（从底部弹出）<button type="button" class="proto-open" data-full="m-session">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 3 ① 顶栏</strong>：显示当前授权码名称、会话剩余时间；"退出登录"需二次确认。"会话信息"打开抽屉，展示登录时间、会话时长、到期时间、来源 IP、设备、可访问应用数。会话会自动续期，没有"续期"按钮。</li>
+  <li><strong>② 分组标题</strong>：只出现有可访问应用的分组，顺序取自应用菜单管理中的排序。</li>
+  <li><strong>③ 应用卡片</strong>：图标、名称、一句话描述；整卡可点击，在当前页跳转到应用的统一访问路径。应用状态与排序完全由服务端返回的菜单决定，前端不做权限判断。</li>
+  <li><strong>④ 语言切换</strong>：与验证页相同，切换后门户立即以另一种语言显示。</li>
+  <li><strong>⑤ 备案号</strong>：页面底部显示 ICP 备案号与带图标的公安备案号，点击分别在新窗口打开对应的备案系统。</li>
+  <li><strong>⑥ 管理后台</strong>：在新标签页打开 <code>/admin/login</code>。管理员在这个浏览器里已经登录过后台时直接进入工作台；没有登录则看到登录页。它只是一个入口，不放宽任何权限——后台页面照样要管理员账号与权限点。</li>
+  <li><strong>图 4 ① 顶栏</strong>：手机上导航栏固定在最上方，右侧是"管理后台"与头像；点头像打开会话信息面板（图 5）。<strong>② 搜索</strong>：搜索框固定在导航栏下面，输入即过滤应用卡片，不随内容滚动。<strong>③ 应用卡片</strong>：一行两个，描述最多显示两行，整卡可点。<strong>④ 备案页脚</strong>：两行，与验证页相同。</li>
+  <li><strong>图 5 会话信息面板</strong>：PC 上的右侧抽屉在手机上改成从底部弹出的面板，内容不变；语言切换与"退出登录"放在面板里，退出按钮整行，面板底部留出安全区。</li>
+</ul>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>场景</th><th>门户表现</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>会话剩余不足 5 分钟</td><td>页面右上角出现提醒条，说明"继续使用会自动续期"。用户在应用内操作、或在门户页面有操作时，后端自动顺延过期时间，下一次续期成功后提醒条自动消失</td></tr>
+      <tr><td>会话失效（超时、授权码被禁用）</td><td>任意请求返回 401，页面回到验证页并提示"会话已超时，请重新验证"</td></tr>
+      <tr><td>带 <code>forbidden</code> 参数进入</td><td>首页顶部提示"你没有访问该应用的权限，请联系管理员"，不暴露应用名称</td></tr>
+      <tr><td>没有可访问应用</td><td>显示空状态与"当前授权码暂无可访问的应用，请联系管理员"</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+<h3>管理后台登录页</h3>
+<p>管理员账号登录后台。PC 左右分栏，手机上下排列。从门户"管理后台"进来的管理员如果已经登录，不会停在这一页。</p>
+<figure class="proto-fig" id="fig-admin-login">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/login</span>
+    <button type="button" class="proto-open" data-full="admin-login" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"admin-login"}' style="--h: 560px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 6　管理后台登录页</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-login" data-url="https://uamp.example.com/admin/login">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"admin-login"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 7　管理后台登录页<button type="button" class="proto-open" data-full="m-login">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>密码错误提示"用户名或密码错误"，不区分是哪一项错误，并显示剩余尝试次数（图中默认展示锁定状态，点击"登录"可看到剩余次数的写法）；触发锁定后显示锁定剩余时间。来源 IP 不在后台白名单时直接提示"当前 IP 无权访问管理后台"。</li>
+  <li>右上角可以切换中文与英文，底部显示备案页脚。手机上表单用 Vant 的输入格（标签在左），输入框与按钮 44px 高，一屏内完成输入。</li>
+</ul>
+
+
+<h2>后台外壳与工作台</h2>
+<h3>布局与列表页骨架</h3>
+<p>后台页面的统一骨架。PC（含平板）用 Element Plus：左侧导航、顶栏、右侧内容区三段，整体占满浏览器窗口的一屏高；手机用 Vant：顶部导航栏，导航收进左侧弹层。</p>
+<figure class="proto-fig" id="fig-app-shell">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/app/list</span>
+    <button type="button" class="proto-open" data-full="app-shell" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"app-list","marks":"shell"}' style="--h: 660px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 8　管理后台三段式布局与列表页骨架</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-apps" data-url="https://uamp.example.com/admin/app/list">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-list","marks":"m"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 9　后台外壳与列表页<button type="button" class="proto-open" data-full="m-apps">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-nav" data-url="https://uamp.example.com/admin/app/list">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-list","navOpen":true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 10　导航弹层<button type="button" class="proto-open" data-full="m-nav">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 8 ① 左侧导航</strong>：可折叠；菜单项按当前管理员的权限点过滤显示，没有权限点的一级菜单整体不出现。每个一级菜单一种图标色，当前项用品牌渐变底突出。窗口宽度在 768–959 之间时收成一列图标。</li>
+  <li><strong>② 顶部栏</strong>：面包屑；右侧依次为语言切换、待发布变更入口、通知与当前管理员菜单（修改密码、退出）。Nginx 有未发布的变更时，顶部显示全局提醒入口。</li>
+  <li><strong>③–⑥ 列表页骨架</strong>：全站所有列表页统一采用"检索区 → 工具栏 → 表格 → 分页"。页面高度撑满内容区，这四块都不动，只有表体滚动（<code>el-table</code> 写 <code>height="100%"</code>，数据少时表格照样撑满）；检索区是 Grid 自动填充列，字段多的页面（访问日志、操作日志、使用记录）会自动换到第二行；滚动超过 120px，表格右下角出现"回到顶部"（<code>el-backtop</code>，绝对定位在表格区上，跟随表体滚动）。</li>
+  <li>工作台、菜单编辑、系统参数这类不是列表的页面，整体在右侧内容区里滚动，右下角同样有"回到顶部"。</li>
+  <li>布局方式全站统一用 CSS Grid：最外层是"左导航 + 右主体"两列，右主体里再分"顶栏 + 内容区"两行，内容区占满剩余高度并自己滚动。约定见<a href="frontend-design.html">前端工程结构</a>。</li>
+  <li><strong>图 9 ① 菜单按钮、② 头像</strong>：手机上所有后台页面顶栏相同——左边菜单按钮，中间页面标题，右边通知与头像（点它同样打开导航），不再显示面包屑。<strong>③ 检索区</strong>：搜索框与下拉筛选，固定在内容区上方。<strong>④ 列表区</strong>：表格换成卡片列表，每条记录一张，支持下拉刷新与上拉加载；右下角是"回到顶部"。<strong>⑤ 行内操作</strong>：最高频的两三个操作放在卡片底部，其余收进"更多"。</li>
+  <li><strong>图 10 ① 品牌与关闭</strong>：点左上角的菜单按钮或右上角的头像打开导航弹层，点遮罩或关闭按钮收起。<strong>② 语言切换与待发布提醒</strong>：PC 顶栏上的两项挪到这里。<strong>③ 管理员菜单</strong>：Nginx 运行状态、当前管理员，以及个人信息、修改密码、退出登录。菜单本身与 PC 一致，同样按权限点过滤。</li>
+</ul>
+
+
+<h3>工作台</h3>
+<p>登录后的首页：统计卡、Nginx 状态、授权码构成、快捷操作和应用运行状态。PC 是一行五个统计卡加三栏明细；手机是六个小统计块、Nginx 状态、快捷操作和应用运行状态列表，自上而下排列。</p>
+<figure class="proto-fig" id="fig-dashboard">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/dashboard</span>
+    <button type="button" class="proto-open" data-full="dashboard" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"dashboard"}' style="--h: 720px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 11　工作台</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-dashboard" data-url="https://uamp.example.com/admin/dashboard">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"dashboard"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 12　工作台<button type="button" class="proto-open" data-full="m-dashboard">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 11 ① 统计卡</strong>：每张卡一种颜色，点击卡片跳转到对应列表页并带上筛选条件（如点击"异常应用"跳到健康检查页并只看异常）。</li>
+  <li><strong>② Nginx 状态卡</strong>：Agent 不可达时显示"状态未知"的警示色；存在待发布变更时给出直达入口。</li>
+  <li>应用运行状态表只展示启用中的应用，异常应用排在最前；"响应耗时"用进度条长短表示快慢。</li>
+  <li>手机（图 12）：整页在内容区滚动，统计块一行三个，快捷操作一行四个，应用运行状态换成列表（图标、应用名、最近检查与耗时、健康状态）。</li>
+</ul>
+
+
+<h3>403 与 404</h3>
+<p>没有权限访问某个页面（角色缺权限点）与地址不存在。两页都在后台外壳里，PC 与手机的写法相同：状态码、标题、一句说明、"返回上一页"与"回到工作台"。</p>
+<figure class="proto-fig" id="fig-err-403">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/admin</span>
+    <button type="button" class="proto-open" data-full="err-403" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"error","code":403}' style="--h: 500px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 13　403 没有权限</figcaption>
+</figure>
+<figure class="proto-fig" id="fig-err-404">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/admin</span>
+    <button type="button" class="proto-open" data-full="err-404" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"error","code":404}' style="--h: 500px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 14　404 页面不存在</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-err-403" data-url="https://uamp.example.com/admin/system/admin">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"error","code":403}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 15　403 没有权限<button type="button" class="proto-open" data-full="m-err-403">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-err-404" data-url="https://uamp.example.com/admin/system/admin">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"error","code":404}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 16　404 页面不存在<button type="button" class="proto-open" data-full="m-err-404">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+
+<h2>应用管理</h2>
+<h3>应用列表</h3>
+<p>接入平台的应用及其主代理规则。PC 是标准列表页（检索区、工具栏、表头、分页固定，表体滚动）；新增与编辑用右侧抽屉。手机上列表换成卡片，新增与编辑是从底部弹出的表单。</p>
+<figure class="proto-fig" id="fig-app-drawer">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/app/list</span>
+    <button type="button" class="proto-open" data-full="app-drawer" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"app-list","marks":"drawer","drawerOpen":true}' style="--h: 660px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 17　应用列表与"新增应用"抽屉</figcaption>
+</figure>
+<figure class="proto-fig" id="fig-app-icon">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/app/list</span>
+    <button type="button" class="proto-open" data-full="app-icon" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"app-list","editId":1}' style="--h: 640px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 18　编辑应用：应用图标的来源、重新探测与自动更新</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-app-form" data-url="https://uamp.example.com/admin/app/list">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-list","open":"form"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 19　新增应用（从底部弹出的表单）<button type="button" class="proto-open" data-full="m-app-form">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-app-icon" data-url="https://uamp.example.com/admin/app/list">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-list","open":"form-edit","rowId":1}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 20　编辑应用：应用图标<button type="button" class="proto-open" data-full="m-app-icon">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 17 ① 新增应用</strong>：右侧抽屉，分"基本信息"和"接入配置"两段。接入配置保存后即创建应用的主代理规则，规则初始为"待发布"状态。</li>
+  <li><strong>② 接入配置</strong>：访问路径输入时即时检测格式、保留路径和与现有规则的冲突，冲突时输入框下直接给出与哪条规则冲突；转发模式用单选并附带一句说明。</li>
+  <li><strong>③ 预检结果</strong>：保存前对目标服务做一次连通性探测，结果仅为提示，不阻止保存。</li>
+  <li><strong>④ 应用图标</strong>：见下图。</li>
+  <li>"配置状态"列标识该应用的规则是否已发布到 Nginx；行内"编辑"打开编辑抽屉，"更多"里有重新探测图标、禁用 / 启用、立即检查、删除。删除应用需二次确认，确认框中列出影响范围：关联的授权码数量、将被一并停用的代理规则数量，并提示需要重新发布配置。</li>
+  <li><strong>图 18 应用图标</strong>：平台从应用的访问页面读取它声明的图标，转成小图存进数据库（base64），门户、应用列表、菜单编辑里显示的都是这一份。抽屉里的"应用图标"一栏显示：当前图标、来源（自动探测 / 手工上传）、探测时间；"重新探测"按钮立即重新读取一次；"图标变化时自动更新"开关打开后，每天定时重新探测，发现图标变了就自动更新。应用还没保存时按钮提示先保存；应用页面里没有声明图标时提示可以手工上传。</li>
+  <li>手机（图 19、图 20）：字段与 PC 相同，表单从底部弹出，内容超出时中间滚动；权限点这类长内容同样在表单里滚动。</li>
+</ul>
+
+
+<h3>应用分组</h3>
+<p>门户里应用按分组展示。分组有名称、编码、图标、描述、排序与启用状态。PC 是列表加右侧抽屉，手机是卡片加底部表单。</p>
+<figure class="proto-fig" id="fig-app-group">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/app/group</span>
+    <button type="button" class="proto-open" data-full="app-group" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"app-group"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 21　应用分组</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-group" data-url="https://uamp.example.com/admin/app/group">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-group"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 22　应用分组<button type="button" class="proto-open" data-full="m-group">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-group-form" data-url="https://uamp.example.com/admin/app/group">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-group","open":"form"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 23　新增分组<button type="button" class="proto-open" data-full="m-group-form">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：分组、应用数、描述、排序、状态开关、类型（内置 / 自定义）、创建人与创建时间。</li>
+  <li>排序：PC 用"上移 / 下移"调整，保存后门户跟着变；删除前校验组内必须没有应用，否则提示先迁移；内置分组可以改名，但不可删除。所有删除都是逻辑删除，历史记录仍能追溯到这个分组。</li>
+</ul>
+
+
+<h3>应用菜单管理</h3>
+<p>决定门户里应用的分组归属、顺序和是否显示。PC 左边是"分组 → 应用"的编辑区，右边按某个授权码的范围实时预览门户效果；手机上是按分组的列表，左滑应用行可以上移、下移或移动到其他分组。</p>
+<figure class="proto-fig" id="fig-app-menu">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/app/menu</span>
+    <button type="button" class="proto-open" data-full="app-menu" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"app-menu"}' style="--h: 760px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 24　应用菜单管理</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-menu" data-url="https://uamp.example.com/admin/app/menu">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"app-menu"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 25　应用菜单管理<button type="button" class="proto-open" data-full="m-menu">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>改动（排序、显隐、分组归属）先留在页面上，PC 底部、手机底部出现"有未保存的修改"，点"保存"后一起生效，点"撤销"放弃。</li>
+  <li>预览只显示该授权码可访问的应用；关闭"显示在门户"的应用不出现在门户，但仍可直接通过路径访问（前提是已授权）。</li>
+  <li>手机上开关在每一行的右侧；保存后立即影响所有门户用户的菜单。</li>
+</ul>
+
+
+<h2>授权与代理管理</h2>
+<h3>授权码管理</h3>
+<p>授权码的生成、编辑、延期、重新签发与下线。PC 是标准列表页，生成与结果用居中对话框；手机是卡片列表，生成与编辑用底部表单。</p>
+<figure class="proto-fig" id="fig-auth-code">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/auth/code</span>
+    <button type="button" class="proto-open" data-full="auth-code" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"auth-code","dialogOpen":true}' style="--h: 680px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 26　授权码管理、生成对话框与结果弹窗</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-codes" data-url="https://uamp.example.com/admin/auth/code">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"auth-code"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 27　授权码管理<button type="button" class="proto-open" data-full="m-codes">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-gen" data-url="https://uamp.example.com/admin/auth/code">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"auth-code","open":"form"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 28　生成授权码（从底部弹出的表单）<button type="button" class="proto-open" data-full="m-gen">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 26 ① 生成授权码</strong>：打开生成对话框。先选生成方式：<strong>系统生成</strong>填写前缀（默认取系统参数）与数量（一次最多 100 个）；<strong>自定义</strong>由管理员自己录入一个授权码，录入框自动转大写，不符合规则时就地提示原因。其余字段：名称、备注、会话时长、生效与结束时间、最大使用次数、最大并发会话。</li>
+  <li><strong>② 结果弹窗</strong>：明文以等宽字体整行展示，支持一键复制与"复制全部"；关闭需要点击"我已妥善保存"，不可点击遮罩关闭，避免误关。系统生成的授权码在这里可以点"重新生成"：作废刚生成的这一批，按相同设置再生成一批，需要确认。</li>
+  <li><strong>③ 会话时长</strong>：每个授权码单独设置，默认 7 天，可选 2 小时、12 小时、1 天、7 天、30 天或自定义。用它登录后持续使用会一直在线，超过时长没有任何操作才需要重新验证。</li>
+  <li>列表中的"授权码"列只显示前 4 位加掩码，自定义的授权码带"自定义"标签；"更多"包含授权应用、重新签发、提前失效、强制下线、启用 / 禁用、删除。重新签发时同样可以选系统生成或自定义。禁用、重新签发会立即使在线会话失效，确认框中明确写出在线会话数。</li>
+  <li>手机（图 27、图 28）：卡片上是授权码名称、掩码、状态、有效期、会话时长与使用情况，操作是"延期"和"更多"；生成表单从底部弹出，字段与 PC 的对话框一致。</li>
+</ul>
+
+
+<h3>授权权限分配</h3>
+<p>给授权码勾选可以访问的应用。PC 是左右两栏，手机是上下两段：上面选授权码（或应用），下面勾选，底部固定"保存授权"。</p>
+<figure class="proto-fig" id="fig-assign">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/auth/assign?code=12</span>
+    <button type="button" class="proto-open" data-full="assign" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"auth-assign"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 29　授权权限分配</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-assign" data-url="https://uamp.example.com/admin/auth/assign?code=12">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"auth-assign"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 30　授权权限分配<button type="button" class="proto-open" data-full="m-assign">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 29 左侧列表</strong>：选择授权码，右侧加载其已授权应用。过期、待启用的授权码也可以预先配置，启用后即生效。右侧按分组展示全部启用中的应用树，勾选分组即勾选组内全部应用；已停用的应用置灰不可勾选。</li>
+  <li>保存按钮旁实时显示"将影响 N 个在线会话"，保存后授权缓存即时失效，在线用户下一次请求即按新权限判断。</li>
+  <li>同一页面支持切换为"按应用"视角：左侧选应用，右侧勾选授权码，便于新应用接入后批量授权。手机上视角切换是顶部的下拉，点当前对象可以搜索并切换。</li>
+</ul>
+
+
+<h3>授权使用记录</h3>
+<p>每一次授权码验证的明细，只读。时间范围是必填的筛选条件（数据量大，不允许全表查询）；PC 默认带出最近 24 小时，手机点"时间范围"从底部弹出快捷选项。可导出当前筛选结果为 CSV。</p>
+<figure class="proto-fig" id="fig-auth-usage">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/auth/usage</span>
+    <button type="button" class="proto-open" data-full="auth-usage" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"auth-usage"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 31　授权使用记录</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-usage" data-url="https://uamp.example.com/admin/auth/usage">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"auth-usage"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 32　授权使用记录（时间范围必填）<button type="button" class="proto-open" data-full="m-usage">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+
+<h3>代理规则管理</h3>
+<p>每条规则把一个访问路径转发到某个应用的内部地址。一个应用通常有一条主规则，也可以追加多条路径（例如附件下载单独走一个地址）。</p>
+<figure class="proto-fig" id="fig-proxy-rule">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/proxy/rule</span>
+    <button type="button" class="proto-open" data-full="proxy-rule" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"proxy-rule"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 33　代理规则管理</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-rule" data-url="https://uamp.example.com/admin/proxy/rule">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-rule"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 34　代理规则管理<button type="button" class="proto-open" data-full="m-rule">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-rule-form" data-url="https://uamp.example.com/admin/proxy/rule">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-rule","open":"form"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 35　新增代理规则<button type="button" class="proto-open" data-full="m-rule-form">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：规则名称、所属应用、访问路径、目标服务、转发模式、WebSocket、启用开关、配置状态（已发布 / 待发布 / 有冲突 / 未启用）。</li>
+  <li>新增 / 编辑表单里改动访问路径或目标时即时做冲突检测；"冲突检测"按钮重新检查并把结果标在行上。"冲突"状态行高亮并可查看冲突对象。</li>
+  <li>删除是逻辑删除：该路径不再可访问，需要重新发布配置才会在 Nginx 上生效；规则内容保留在配置历史里。手机上表单从底部弹出（图 35），选择类字段用滚轮选择器。</li>
+</ul>
+
+
+<h3>Nginx 配置管理</h3>
+<p>把规则生成为 Nginx 配置片段并发布。PC 上是状态卡、操作按钮、配置预览与变更清单；手机上是状态列表、六个快捷操作和上下排列的预览与清单。</p>
+<figure class="proto-fig" id="fig-nginx">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/proxy/nginx</span>
+    <button type="button" class="proto-open" data-full="nginx" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"proxy-nginx"}' style="--h: 660px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 36　Nginx 配置管理</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-nginx" data-url="https://uamp.example.com/admin/proxy/nginx">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-nginx"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 37　Nginx 配置管理<button type="button" class="proto-open" data-full="m-nginx">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-publish" data-url="https://uamp.example.com/admin/proxy/nginx">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-nginx","publishOpen":true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 38　发布配置（校验 → 确认 → 发布）<button type="button" class="proto-open" data-full="m-publish">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li><strong>图 36 ① 发布按钮</strong>：始终可用，点击后自动完成"预览 → 校验 → 确认 → 发布"。无变更时提示"配置已是最新"。确认框展示变更清单，要求勾选"我已知悉变更内容"后才能确认（图中"发布"按钮可体验）。</li>
+  <li><strong>② 配置预览</strong>：只读展示将要生成的配置片段，可切换查看"当前线上生效的配置"；两者不一致（有人手工改过文件）时顶部出现"配置漂移"警示。</li>
+  <li><strong>③ 变更清单</strong>：对比"当前线上生效版本"与"将要发布的版本"，逐条列出新增、修改、移除的规则，是管理员发布前的主要依据。</li>
+  <li>发布过程中按钮显示进度（校验中 → 发布中 → 验证中），完成后以通知形式报告结果；失败时给出错误文件、行号与原因，并说明是否已自动回滚。</li>
+  <li>"发布记录"与"历史版本"是同一份数据的两个视图：前者列出所有发布尝试（含失败），后者只列可回滚的成功版本。</li>
+  <li>手机（图 37、图 38）："发布"打开底部弹层，上面是校验 → 发布 → 验证三步，中间是本次变更清单，勾选知悉后"确认发布"可用。</li>
+</ul>
+
+
+<h3>配置发布记录</h3>
+<p>每一次发布尝试的结果：版本、触发方式、操作人、校验结果、发布结果、耗时、是否回滚、失败原因。点"查看详情"展开分步结果（校验、备份、发布、验证、回滚各自的状态）与 Agent 返回的信息；手机上详情从底部弹出。</p>
+<figure class="proto-fig" id="fig-proxy-publish">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/proxy/publish</span>
+    <button type="button" class="proto-open" data-full="proxy-publish" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"proxy-publish"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 39　配置发布记录</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-publish-log" data-url="https://uamp.example.com/admin/proxy/publish">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-publish","open":"detail","rowId":3}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 40　配置发布记录<button type="button" class="proto-open" data-full="m-publish-log">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+
+<h3>配置历史版本</h3>
+<p>所有发布成功的配置版本，可回滚到任意一个旧版本。</p>
+<figure class="proto-fig" id="fig-proxy-history">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/proxy/history</span>
+    <button type="button" class="proto-open" data-full="proxy-history" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"proxy-history"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 41　配置历史版本</figcaption>
+</figure>
+<figure class="proto-fig" id="fig-history-diff">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/proxy/history</span>
+    <button type="button" class="proto-open" data-full="history-diff" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"proxy-history","open":"diff","rowId":0}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 42　版本对比</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-history" data-url="https://uamp.example.com/admin/proxy/history">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-history"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 43　配置历史版本<button type="button" class="proto-open" data-full="m-history">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-diff" data-url="https://uamp.example.com/admin/proxy/history">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"proxy-history","open":"diff","rowId":0}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 44　版本对比<button type="button" class="proto-open" data-full="m-diff">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：版本、规则数、大小、发布时间、发布人、是否当前生效。当前生效版本不可回滚。</li>
+  <li>"查看内容"显示该版本的配置片段；"对比"任选两个版本，新增的行标绿、修改的行标橙（图 44 是手机上的对比，图 42 是 PC 上的）。</li>
+  <li>"回滚"需二次确认：回滚后立即生效，并记入发布记录；回滚本身也走校验 → 发布 → 验证。</li>
+</ul>
+
+
+<h2>运行监控与系统管理</h2>
+<h3>应用健康检查</h3>
+<p>平台定时探测各应用的健康检查地址，这里看当前状态与最近趋势。</p>
+<figure class="proto-fig" id="fig-monitor-health">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/monitor/health</span>
+    <button type="button" class="proto-open" data-full="monitor-health" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"monitor-health"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 45　应用健康检查</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-health" data-url="https://uamp.example.com/admin/monitor/health">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"monitor-health"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 46　应用健康检查<button type="button" class="proto-open" data-full="m-health">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-health-detail" data-url="https://uamp.example.com/admin/monitor/health">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"monitor-health","open":"detail","rowId":2}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 47　检查记录（从底部弹出）<button type="button" class="proto-open" data-full="m-health-detail">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：应用、健康状态、最近状态码、响应耗时（进度条）、最近 12 次检查（柱状小图，红色是失败）、连续失败次数、最近检查时间；鼠标悬停在健康状态标签上，可以看到最近一次异常。</li>
+  <li>顶部统计随筛选变化；可对单个应用"立即检查"，或"全部重新检查"。"检查记录"打开详情：最近 12 次的耗时趋势与最近一次异常（图 47 是手机上的详情）。</li>
+</ul>
+
+
+<h3>Nginx 服务状态</h3>
+<p>Agent 采集的 Nginx 进程与片段文件信息。PC 是四张状态卡、进程表、片段文件信息和错误日志尾部；手机上依次是状态、进程、片段文件和日志。</p>
+<figure class="proto-fig" id="fig-monitor-nginx">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/monitor/nginx</span>
+    <button type="button" class="proto-open" data-full="monitor-nginx" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"monitor-nginx"}' style="--h: 700px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 48　Nginx 服务状态</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-ngx" data-url="https://uamp.example.com/admin/monitor/nginx">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"monitor-nginx"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 49　Nginx 服务状态<button type="button" class="proto-open" data-full="m-ngx">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>状态卡：运行状态（master 进程号）、版本与启动时间、最近一次重载、生效片段的版本与哈希。</li>
+  <li>错误日志尾部支持调整行数与刷新；日志时间是北京时间（Nginx 容器的时区设为 Asia/Shanghai），级别用颜色区分。</li>
+</ul>
+
+
+<h3>访问日志</h3>
+<p>授权用户访问各应用的每一条请求记录。时间范围必填；筛选还有应用、请求方法、状态码；列表里的"请求"一列是方法加路径。点会话标识查看该会话的全部访问记录；只读；支持导出（单次最多 10 万行）。</p>
+<figure class="proto-fig" id="fig-monitor-access-log">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/monitor/access-log</span>
+    <button type="button" class="proto-open" data-full="monitor-access-log" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"monitor-access-log"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 50　访问日志</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-access" data-url="https://uamp.example.com/admin/monitor/access-log">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"monitor-access-log"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 51　访问日志（时间范围必填）<button type="button" class="proto-open" data-full="m-access">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+
+<h3>管理员管理</h3>
+<p>后台账号及其角色。PC 是标准列表页加右侧抽屉，手机是卡片加底部表单。</p>
+<figure class="proto-fig" id="fig-system-admin">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/admin</span>
+    <button type="button" class="proto-open" data-full="system-admin" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"system-admin"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 52　管理员管理</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-admin" data-url="https://uamp.example.com/admin/system/admin">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-admin"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 53　管理员管理<button type="button" class="proto-open" data-full="m-admin">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-admin-form" data-url="https://uamp.example.com/admin/system/admin">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-admin","open":"form"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 54　新增管理员<button type="button" class="proto-open" data-full="m-admin-form">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：用户名、显示名、角色、最近登录时间与 IP、状态开关。</li>
+  <li>新增 / 编辑里分配角色（可多选）；用户名创建后不可修改；"重置密码"需二次确认。不能禁用或删除自己，超级管理员不可删除。删除是逻辑删除：账号的会话立即失效，历史操作日志保留。</li>
+</ul>
+
+
+<h3>角色权限</h3>
+<p>角色是一组权限点。权限点格式为 <code>模块:资源:动作</code>，共 53 个，按一级菜单 → 资源分组；管理员有多个角色时权限取并集。</p>
+<figure class="proto-fig" id="fig-system-role">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/role</span>
+    <button type="button" class="proto-open" data-full="system-role" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"system-role","open":"form-edit","rowId":2}' style="--h: 680px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 55　角色权限：编辑角色与权限点</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-role" data-url="https://uamp.example.com/admin/system/role">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-role"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 56　角色权限<button type="button" class="proto-open" data-full="m-role">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-role-form" data-url="https://uamp.example.com/admin/system/role">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-role","open":"form-edit","rowId":2}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 57　编辑角色：权限点<button type="button" class="proto-open" data-full="m-role-form">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>列表：角色名称、编码、描述、权限数、使用人数、类型（内置 / 自定义）。</li>
+  <li>编辑表单下半部分是权限点：勾选一级菜单即全选该模块，再按资源逐项调整，父子联动（图 55 是 PC，图 57 是手机）。内置的超级管理员拥有全部权限，不可修改；仍有管理员使用的角色不可删除。</li>
+</ul>
+
+
+<h3>系统参数</h3>
+<p>平台运行参数，按分组展示。改过的参数会标出来，保存后才生效。PC 左边是分组、右边是参数表格；手机上按分组折叠，点参数值在弹出的对话框里改。</p>
+<figure class="proto-fig" id="fig-system-config">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/config</span>
+    <button type="button" class="proto-open" data-full="system-config" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"system-config"}' style="--h: 660px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 58　系统参数</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-config" data-url="https://uamp.example.com/admin/system/config">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-config"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 59　系统参数<button type="button" class="proto-open" data-full="m-config">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>保存后缓存立即失效；逐项校验类型与取值范围，一项不合法则整组不保存。修改会记入操作日志（记录修改前后的值）。</li>
+  <li>Nginx 路径这类参数由 Agent 所在环境决定，只读；内置参数不可删除。参数分组里新增了"应用图标"一组：是否每天自动重新探测、单次探测的总时限。</li>
+</ul>
+
+
+<h3>操作日志</h3>
+<p>管理员在后台做过的每一个写操作：时间、管理员、模块、操作、对象、说明、结果、来源 IP；耗时与追踪号在详情里。只读，保留 365 天（到期后打删除标记，不物理删除）。</p>
+<figure class="proto-fig" id="fig-system-operation-log">
+  <div class="proto-bar">
+    <span class="proto-dots"><i></i><i></i><i></i></span>
+    <span class="proto-url">https://uamp.example.com/admin/system/operation-log</span>
+    <button type="button" class="proto-open" data-full="system-operation-log" title="在新标签页中按真实窗口大小查看">新标签页打开</button>
+  </div>
+  <div class="proto-scroll">
+    <div class="proto fit" data-proto="page" data-props='{"page":"system-operation-log"}' style="--h: 620px"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 60　操作日志</figcaption>
+</figure>
+
+<div class="proto-phones">
+<figure class="proto-fig phone" id="fig-m-oplog" data-url="https://uamp.example.com/admin/system/operation-log">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-operation-log"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 61　操作日志<button type="button" class="proto-open" data-full="m-oplog">新标签页打开</button></figcaption>
+</figure>
+<figure class="proto-fig phone" id="fig-m-oplog-detail" data-url="https://uamp.example.com/admin/system/operation-log">
+  <div class="proto-scroll">
+    <div class="proto" data-proto="page" data-props='{"page":"system-operation-log","open":"detail","rowId":1}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue、Element Plus、Vant 文件。</p></div>
+  </div>
+  <figcaption class="proto-note">图 62　操作详情（从底部弹出）<button type="button" class="proto-open" data-full="m-oplog-detail">新标签页打开</button></figcaption>
+</figure>
+</div>
+
+<ul>
+  <li>"查看详情"展示脱敏后的请求参数与错误信息，以及追踪号（可拿去关联后端日志）。定时任务触发的操作（例如每天自动探测图标）记为系统任务，操作人是"系统"。</li>
+</ul>
+
+
+<h3>通用交互与状态约定</h3>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>状态语义</th><th>标签样式</th><th>出现位置举例</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>正常 / 成功 / 已发布 / 启用</td><td><span data-proto="tag-ok"></span></td><td>授权码状态、健康状态、发布结果、规则配置状态</td></tr>
+      <tr><td>待处理 / 待发布 / 即将过期</td><td><span data-proto="tag-warn"></span></td><td>规则配置状态、7 天内过期的授权码</td></tr>
+      <tr><td>失败 / 异常 / 已禁用 / 已过期</td><td><span data-proto="tag-bad"></span></td><td>健康状态、授权码状态、发布失败</td></tr>
+      <tr><td>中性 / 待启用 / 未检测 / 未启用</td><td><span data-proto="tag-mute"></span></td><td>授权码状态、健康状态、停用的规则</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<ul>
+  <li><strong>PC 与手机是两套视图、一份逻辑</strong>：路由、接口请求、状态管理、权限判断、文案只写一份；视图层 PC（Element Plus，含平板）与手机（Vant）各一套，同一页面的字段、操作与确认流程相同，只有排布与控件不同。</li>
+  <li><strong>滚动</strong>：PC 页面占满浏览器一屏，左侧导航与顶栏不动，内容区滚动；列表页只有表体滚动。手机页面导航栏与检索区固定，列表区滚动。两端滚动超过阈值后都有"回到顶部"（PC 120px，手机 200px）。</li>
+  <li><strong>危险操作必须二次确认</strong>：删除应用 / 分组 / 授权码 / 规则 / 管理员 / 角色、禁用应用或授权码、提前失效、重新签发、强制下线、重置密码、发布配置、回滚配置。确认文案写明影响范围（例如"将使 3 个在线会话立即失效"）。手机上的确认框是底部弹出的对话框，宽度不超过屏幕减去两侧各 16px。</li>
+  <li><strong>破坏性操作不可逆的入口放在"更多"菜单</strong>，行内直接操作只保留最高频的两到三项；手机上"更多"从底部弹出操作面板。</li>
+  <li><strong>删除一律是逻辑删除</strong>：应用、分组、授权码、规则、管理员、角色以及各类日志，删除后数据仍在库里并保留创建人、创建时间、更新人、更新时间，可按需追溯；界面上的删除确认里写明影响范围。</li>
+  <li><strong>表单形态</strong>：PC 上 5 个字段以内用对话框，6–10 个字段用右侧抽屉，字段更多或需要分步时用独立页面；手机上统一是从底部弹出的表单，内容超出时中间滚动、按钮固定在底部并避开 Home 条。</li>
+  <li><strong>四种必备状态</strong>：每个列表与卡片都要处理加载中（骨架或加载遮罩）、空数据（插画 + 引导按钮）、请求失败（重试按钮）、无权限（不显示入口）。</li>
+  <li><strong>时间格式</strong>：接口返回与界面显示统一 <code>YYYY-MM-DD HH:mm:ss</code>，都是北京时间，前端不做时区换算；"永久有效""从未"等特殊值用文字而不是占位日期。</li>
+  <li><strong>长文本</strong>：单行省略并以悬浮提示显示全文；访问路径、授权码掩码等等宽字段用等宽字体。</li>
+  <li><strong>手机上的能力取舍</strong>：与 PC 相比只少了拖拽排序（改成"上移 / 下移"按钮或左滑操作），其余操作都能完成。</li>
+</ul>
 
 </main>
 
@@ -414,9 +917,11 @@
      原型模板（Vue 的 x-template，浏览器不执行，由 proto.js 挂载）
      写法提示：模板里不要写双花括号插值（文档中心的残留检查会把它们当成未替换的占位符），
      动态文字一律用 v-text 或组件的 prop。
+     顺序：手写的 PC 页面（tpl-lang-switch … tpl-nginx-page，只用 Element Plus）→
+           双端实现（tpl-pc-* 用 Element Plus，tpl-m-* 用 Vant；通用列表页与表单按 proto-pages.js 里的页面规格渲染）。
      ============================================================ -->
 
-<!-- 语言开关（中文 / EN）：门户顶栏、验证页、登录页、后台顶栏、手机上的导航抽屉与会话面板各放一个 -->
+<!-- 语言开关（中文 / EN）：PC 上放在门户顶栏、验证页、登录页、后台顶栏；手机上放在导航弹层、门户会话面板与验证页、登录页 -->
 <script type="text/x-template" id="tpl-lang-switch">
 <div class="lang-switch" role="group" aria-label="Language / 语言">
   <button type="button" :class="{ on: $lang.now === 'zh' }" @click="$setLang('zh')">中文</button>
@@ -481,11 +986,12 @@
 </el-menu>
 </script>
 
-<!-- 后台外壳。桌面与平板：左侧导航 + 顶栏 + 内容区；手机：导航收进抽屉，顶栏只留菜单按钮、页面标题、通知与头像。
-     active = 当前菜单项，marks = 标哪一组带圈序号（shell = 布局与骨架，m = 手机图），navOpen = 默认打开导航抽屉 -->
+<!-- 后台外壳（PC 与平板，Element Plus）：左侧导航 + 顶栏 + 内容区，整体固定为一屏高，内容区自己滚动。
+     回到顶部挂在内容区外面（backtop = false 时不画：列表页有自己的回到顶部，跟随表体滚动）。
+     active = 当前菜单项，marks = shell 时标布局与骨架的序号。手机端的外壳是 Vant 版的 m-frame -->
 <script type="text/x-template" id="tpl-admin-frame">
 <div class="af" :class="{ 'is-compact': collapsed }">
-  <aside v-if="!$view.mobile" class="af-side" :class="mc('side', 'pm-in')" :data-n="m('side')">
+  <aside class="af-side" :class="mc('side', 'pm-in')" :data-n="m('side')">
     <div class="af-brand">
       <span class="logo-grad">U</span>
       <span class="af-brand-text"><b>UAMP</b><i>管理后台</i></span>
@@ -500,16 +1006,14 @@
   </aside>
   <section class="af-body">
     <header class="af-head" :class="mc('head', 'pm-lin')" :data-n="m('head')">
-      <button v-if="$view.mobile" type="button" class="af-menu-btn" :class="mc('menu')" :data-n="m('menu')" aria-label="菜单" @click="nav = true"><el-icon><Menu /></el-icon></button>
-      <el-breadcrumb v-else separator="/" class="af-crumb"><slot name="crumb"></slot></el-breadcrumb>
-      <b v-if="$view.mobile" class="af-page-title" v-text="pageTitle"></b>
+      <el-breadcrumb separator="/" class="af-crumb"><slot name="crumb"></slot></el-breadcrumb>
       <div class="af-actions">
-        <lang-switch v-if="!$view.mobile" class="af-lang"></lang-switch>
+        <lang-switch class="af-lang"></lang-switch>
         <span class="pill-pending"><el-icon><Promotion /></el-icon>2 条待发布</span>
         <el-badge :value="3" :offset="[0, 5]" class="af-badge">
           <el-button circle text class="af-iconbtn"><el-icon><Bell /></el-icon></el-button>
         </el-badge>
-        <el-dropdown v-if="!$view.mobile" trigger="click">
+        <el-dropdown trigger="click">
           <span class="af-user">
             <span class="avatar-grad">A</span>
             <span class="af-user-name">admin</span>
@@ -524,43 +1028,14 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <button v-else type="button" class="af-avatar-btn" aria-label="管理员菜单" @click="nav = true"><span class="avatar-grad">A</span></button>
       </div>
     </header>
-    <main class="af-main"><slot></slot></main>
-  </section>
-
-  <!-- 手机：导航抽屉。语言切换、待发布提醒、Nginx 状态、管理员菜单都从顶栏与左侧导航挪到这里 -->
-  <el-drawer v-if="$view.mobile" v-model="nav" direction="ltr" size="286px" :with-header="false" :lock-scroll="false" class="nav-drawer">
-    <div class="nav-inner">
-      <div class="nav-top" :class="mc('nav')" :data-n="m('nav')">
-        <span class="logo-grad">U</span>
-        <span class="af-brand-text"><b>UAMP</b><i>管理后台</i></span>
-        <el-button circle text class="af-iconbtn" aria-label="关闭" @click="nav = false"><el-icon><Close /></el-icon></el-button>
-      </div>
-      <div class="nav-tools">
-        <span class="muted">语言</span>
-        <lang-switch></lang-switch>
-        <span class="pill-pending" :class="mc('tools')" :data-n="m('tools')"><el-icon><Promotion /></el-icon>2 条待发布</span>
-      </div>
-      <af-menu :active="active" :openeds="openeds"></af-menu>
-      <div class="nav-foot" :class="mc('user')" :data-n="m('user')">
-        <div class="side-card">
-          <span class="dot-live"></span><b>Nginx 运行中</b>
-          <i>当前生效 v23 · 2 条待发布</i>
-        </div>
-        <div class="nav-user">
-          <span class="avatar-grad">A</span><b>admin</b>
-          <el-tag size="small" effect="light" round class="af-role">超级管理员</el-tag>
-        </div>
-        <div class="nav-user-actions">
-          <el-button plain icon="User">个人信息</el-button>
-          <el-button plain icon="Lock">修改密码</el-button>
-          <el-button plain type="danger" icon="SwitchButton">退出登录</el-button>
-        </div>
-      </div>
+    <!-- 内容区自己滚动；回到顶部是绝对定位，挂在它外面这一层上 -->
+    <div class="af-main-wrap">
+      <main class="af-main"><slot></slot></main>
+      <el-backtop v-if="backtop" :target="'#' + $cid + ' .af-main'" :right="24" :bottom="24" :visibility-height="120"></el-backtop>
     </div>
-  </el-drawer>
+  </section>
 </div>
 </script>
 
@@ -595,34 +1070,36 @@
 </div>
 </script>
 
-<!-- 应用列表页（桌面图与手机图共用）。marks：shell = 标注布局与骨架，drawer = 标注"新增应用"抽屉，m = 手机图；
-     drawerOpen = 默认打开"新增应用"抽屉。手机上表格换成卡片列表 -->
+<!-- 应用列表页（PC 与平板，Element Plus）。marks：shell = 标注布局与列表骨架，drawer = 标注抽屉里的序号；
+     drawerOpen = 默认打开"新增应用"，editId > 0 时打开该应用的"编辑应用"。手机端是 Vant 版的 m-page（规格在 proto-pages.js）。
+     这也是全站列表页的标准骨架：检索区、工具栏、表头、分页固定，只有表体滚动（el-table height="100%"），
+     滚动后右下角出现回到顶部。其余列表页由 pc-page 按规格渲染出同样的骨架 -->
 <script type="text/x-template" id="tpl-app-list-page">
-<div class="page" :class="{ 'has-drawer': drawer }">
+<div class="page page-list">
   <el-form :inline="true" class="card search" :class="mc('search', 'pm-in')" :data-n="m('search')" @submit.prevent>
-    <el-form-item class="span2">
-      <el-input v-model="q" placeholder="名称 / 编码 / 访问路径" clearable style="width: 210px">
+    <el-form-item>
+      <el-input v-model="q" placeholder="名称 / 编码 / 访问路径" clearable @keyup.enter="search" @clear="search">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
     </el-form-item>
     <el-form-item>
-      <el-select v-model="group" placeholder="全部分组" clearable style="width: 132px">
+      <el-select v-model="group" placeholder="全部分组" clearable @change="search">
         <el-option v-for="g in groups" :key="g" :label="g" :value="g" />
       </el-select>
     </el-form-item>
     <el-form-item>
-      <el-select v-model="state" placeholder="启用状态" clearable style="width: 118px">
+      <el-select v-model="state" placeholder="启用状态" clearable @change="search">
         <el-option label="已启用" value="on" />
         <el-option label="已停用" value="off" />
       </el-select>
     </el-form-item>
-    <el-form-item class="span2">
-      <el-button type="primary" class="grad">搜索</el-button>
-      <el-button @click="reset">重置</el-button>
+    <el-form-item>
+      <el-button type="primary" class="grad" @click="search"><span>搜索</span></el-button>
+      <el-button @click="reset"><span>重置</span></el-button>
     </el-form-item>
   </el-form>
 
-  <div class="card">
+  <div class="card list-card">
     <div class="toolbar" :class="mc('toolbar', 'pm-in')" :data-n="m('toolbar')">
       <div class="toolbar-title">
         <b>应用列表</b>
@@ -631,14 +1108,14 @@
         <el-tag class="st st-mute" effect="plain" size="small" v-text="'停用 ' + ($d.apps.length - enabledCount)"></el-tag>
       </div>
       <div class="toolbar-actions">
-        <el-button type="primary" class="grad" icon="Plus" @click="drawer = true">新增应用</el-button>
+        <el-button type="primary" class="grad" icon="Plus" @click="create"><span>新增应用</span></el-button>
       </div>
     </div>
-    <el-table v-if="!$view.mobile" :data="paged" stripe class="tbl" :class="mc('table', 'pm-in')" :data-n="m('table')">
+    <el-table :data="paged" stripe height="100%" row-key="id" :class="mc('table', 'pm-in')" :data-n="m('table')">
       <el-table-column label="应用" min-width="230">
         <template #default="{ row }">
           <span class="app-cell">
-            <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
+            <span class="tile sm app-tile" :class="'t-' + row.tone"><img v-if="$ico(row.id)" :src="$ico(row.id)" alt=""><b v-else v-text="row.name.charAt(0)"></b></span>
             <span class="app-cell-text"><b v-text="row.name"></b><i class="mono" v-text="row.code"></i></span>
           </span>
         </template>
@@ -655,26 +1132,27 @@
         </template>
       </el-table-column>
       <el-table-column label="是否启用" min-width="76">
-        <template #default="{ row }"><el-switch v-model="row.enabled" /></template>
+        <template #default="{ row }"><el-switch v-model="row.enabled" @change="run('toggle', row)"></el-switch></template>
       </el-table-column>
       <el-table-column label="配置状态" min-width="78">
         <template #default="{ row }">
           <el-tag class="st" :class="'st-' + row.cfg" effect="plain" size="small" v-text="cfgText[row.cfg]"></el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" :min-width="$lang.now === 'en' ? 240 : 188" fixed="right">
+      <el-table-column label="操作" :min-width="$lang.now === 'en' ? 250 : 196" fixed="right">
         <template #default="{ row }">
           <span class="ops">
-            <el-button link type="primary" size="small">编辑</el-button>
-            <el-button link type="primary" size="small">代理配置</el-button>
-            <el-button link type="primary" size="small" v-if="row.enabled">检查</el-button>
+            <el-button link type="primary" size="small" @click="edit(row)"><span>编辑</span></el-button>
+            <el-button link type="primary" size="small" @click="run('rules', row)"><span>代理配置</span></el-button>
+            <el-button link type="primary" size="small" v-if="row.enabled" @click="run('check', row)"><span>检查</span></el-button>
             <el-dropdown trigger="click">
-              <el-button link type="primary" size="small">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <el-button link type="primary" size="small"><span>更多</span><el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-text="row.enabled ? '禁用' : '启用'"></el-dropdown-item>
-                  <el-dropdown-item>立即检查</el-dropdown-item>
-                  <el-dropdown-item divided><span class="text-danger">删除</span></el-dropdown-item>
+                  <el-dropdown-item @click="run('probe', row)"><span>重新探测图标</span></el-dropdown-item>
+                  <el-dropdown-item @click="run('toggle', row)"><span v-text="row.enabled ? '禁用' : '启用'"></span></el-dropdown-item>
+                  <el-dropdown-item @click="run('check', row)"><span>立即检查</span></el-dropdown-item>
+                  <el-dropdown-item divided @click="run('delete', row)"><span class="text-danger">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -682,50 +1160,27 @@
         </template>
       </el-table-column>
     </el-table>
-    <div v-else class="m-list" :class="mc('list')" :data-n="m('list')">
-      <div class="m-card" v-for="row in paged" :key="row.id">
-        <div class="m-card-top">
-          <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
-          <span class="m-card-text"><b v-text="row.name"></b><i class="mono" v-text="row.code"></i></span>
-          <el-switch v-model="row.enabled" />
-        </div>
-        <div class="m-card-rows">
-          <span><i>访问路径</i><b><code class="mono" v-text="row.path"></code></b></span>
-          <span><i>分组</i><b v-text="row.group"></b></span>
-          <span><i>健康状态</i><b><el-tag class="st" :class="'st-' + row.health" effect="plain" size="small" v-text="healthText[row.health]"></el-tag></b></span>
-          <span><i>配置状态</i><b><el-tag class="st" :class="'st-' + row.cfg" effect="plain" size="small" v-text="cfgText[row.cfg]"></el-tag></b></span>
-        </div>
-        <div class="m-card-actions" :class="row === paged[0] ? mc('actions') : null" :data-n="row === paged[0] ? m('actions') : null">
-          <el-button plain size="small">编辑</el-button>
-          <el-button plain size="small">代理配置</el-button>
-          <el-button plain size="small" v-if="row.enabled">检查</el-button>
-          <el-button plain size="small">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-        </div>
-      </div>
-    </div>
     <div class="pager" :class="mc('pager', 'pm-in')" :data-n="m('pager')">
-      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" :layout="$view.mobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" :size="$view.mobile ? 'small' : 'default'" background />
+      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
     </div>
+    <!-- 回到顶部：跟随表体的滚动，绝对定位在表格区右下角，滚动超过 120px 才出现 -->
+    <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
   </div>
 
-  <!-- 新增应用抽屉：手机上占满整屏，表单标签放在输入框上方 -->
-  <el-drawer v-model="drawer" :size="$view.mobile ? '100%' : '480px'" :lock-scroll="false" :close-on-click-modal="false" class="drawer-proto">
-    <template #header><span class="pm pm-lo" data-n="1"><b class="drawer-title">新增应用</b></span></template>
-    <el-form :label-position="$view.mobile ? 'top' : 'right'" label-width="92px" class="drawer-form" @submit.prevent>
+  <!-- 新增 / 编辑应用：右侧抽屉。图标一栏是自动探测的结果（icon-probe 组件，PC 与手机共用） -->
+  <el-drawer v-model="drawer" size="560px" :lock-scroll="false" :close-on-click-modal="false" class="drawer-proto">
+    <template #header><span :class="marks === 'drawer' ? 'pm pm-lo' : null" :data-n="marks === 'drawer' ? 1 : null"><b class="drawer-title" v-text="editing ? '编辑应用' : '新增应用'"></b></span></template>
+    <el-form label-position="right" label-width="92px" class="drawer-form" @submit.prevent>
       <div class="form-sec">基本信息</div>
       <el-form-item label="应用名称"><el-input v-model="nameModel" placeholder="例如：数据管理系统" /></el-form-item>
-      <el-form-item label="应用编码"><el-input v-model="form.code" placeholder="唯一，创建后不可修改" /></el-form-item>
+      <el-form-item label="应用编码"><el-input v-model="form.code" placeholder="唯一，创建后不可修改" :disabled="!!editing" /></el-form-item>
       <el-form-item label="所属分组">
         <el-select v-model="form.group" style="width: 100%">
           <el-option v-for="g in groups" :key="g" :label="g" :value="g" />
         </el-select>
       </el-form-item>
-      <el-form-item label="图标 / 描述">
-        <div class="upload-row">
-          <span class="tile md t-indigo upload-tile"><el-icon><Picture /></el-icon></span>
-          <el-input v-model="descModel" type="textarea" :rows="2" placeholder="一句话描述" />
-        </div>
-      </el-form-item>
+      <el-form-item label="一句话描述"><el-input v-model="descModel" type="textarea" :rows="2" placeholder="显示在门户卡片上" /></el-form-item>
+      <el-form-item label="应用图标" class="form-item-top" :class="mc('icon', 'pm-in')" :data-n="m('icon')"><icon-probe :app-id="editing ? editing.id : 0"></icon-probe></el-form-item>
 
       <div class="form-sec" :class="mc('cfg', 'pm-in')" :data-n="m('cfg')">接入配置（主代理规则）</div>
       <el-form-item label="访问路径">
@@ -752,14 +1207,13 @@
         title="预检未通过：目标服务连接被拒绝" description="应用可能尚未启动。可以保存，建议确认后再发布配置。" />
     </el-form>
     <template #footer>
-      <el-button @click="drawer = false">取消</el-button>
-      <el-button type="primary" class="grad" @click="save">保存</el-button>
+      <div class="dlg-foot"><el-button @click="drawer = false"><span>取消</span></el-button><el-button type="primary" class="grad" @click="save"><span>保存</span></el-button></div>
     </template>
   </el-drawer>
 </div>
 </script>
 
-<!-- 工作台（桌面图与手机图共用）。手机上统计卡排成两列，三栏卡片上下堆叠，应用运行状态表换成列表 -->
+<!-- 工作台（PC 与平板，Element Plus）。手机端是 Vant 版的 m-dashboard -->
 <script type="text/x-template" id="tpl-dashboard-page">
 <div class="page">
   <div class="page-head">
@@ -811,11 +1265,11 @@
       <div class="toolbar-title"><b>应用运行状态</b><span class="muted">只显示启用中的应用，异常排在最前</span></div>
       <el-button link type="primary" size="small">查看全部</el-button>
     </div>
-    <el-table v-if="!$view.mobile" :data="healthRows" stripe class="tbl">
+    <el-table :data="healthRows" stripe class="tbl">
       <el-table-column label="应用" min-width="200">
         <template #default="{ row }">
           <span class="app-cell">
-            <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
+            <span class="tile sm app-tile" :class="'t-' + row.tone"><img v-if="$ico(row.id)" :src="$ico(row.id)" alt=""><b v-else v-text="row.name.charAt(0)"></b></span>
             <span class="app-cell-text"><b v-text="row.name"></b><i class="mono" v-text="row.code"></i></span>
           </span>
         </template>
@@ -836,32 +1290,21 @@
       </el-table-column>
       <el-table-column label="最近检查" min-width="110" prop="checked" />
     </el-table>
-    <div v-else class="m-rows">
-      <div class="m-row" v-for="row in healthRows" :key="row.id">
-        <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
-        <span class="m-card-text">
-          <b v-text="row.name"></b>
-          <i class="m-row-meta"><span v-text="row.latency || '—'"></span><span v-text="row.checked"></span></i>
-        </span>
-        <el-tag class="st" :class="'st-' + row.health" effect="plain" size="small" v-text="healthText[row.health]"></el-tag>
-      </div>
-    </div>
   </div>
 </div>
 </script>
 
-<!-- 授权码管理（桌面图与手机图共用）。dialogOpen = 默认打开生成结果弹窗，genOpen = 默认打开生成对话框。
-     手机上列表换成卡片，对话框全屏 -->
+<!-- 授权码管理（PC 与平板，Element Plus）。dialogOpen = 默认打开生成结果弹窗。手机端是 Vant 版的 m-page（规格在 proto-pages.js） -->
 <script type="text/x-template" id="tpl-auth-code-page">
-<div class="page">
+<div class="page page-list">
   <el-form :inline="true" class="card search" :class="mc('search', 'pm-in')" :data-n="m('search')" @submit.prevent>
-    <el-form-item class="span2">
-      <el-input v-model="q" placeholder="名称 / 授权码前缀" clearable style="width: 200px">
+    <el-form-item>
+      <el-input v-model="q" placeholder="名称 / 授权码前缀" clearable>
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
     </el-form-item>
     <el-form-item class="span2">
-      <el-select v-model="status" placeholder="全部状态" clearable style="width: 140px">
+      <el-select v-model="status" placeholder="全部状态" clearable>
         <el-option label="正常" value="ok" />
         <el-option label="7 天内过期" value="soon" />
         <el-option label="已过期" value="bad" />
@@ -874,7 +1317,7 @@
     </el-form-item>
   </el-form>
 
-  <div class="card">
+  <div class="card list-card">
     <div class="toolbar">
       <div class="toolbar-title">
         <b>授权码管理</b>
@@ -886,7 +1329,7 @@
         <el-button type="primary" class="grad" :class="mc('gen', 'pm-r')" :data-n="m('gen')" icon="Ticket" @click="openGen">生成授权码</el-button>
       </div>
     </div>
-    <el-table v-if="!$view.mobile" :data="paged" stripe class="tbl">
+    <el-table :data="paged" stripe height="100%" row-key="id" class="tbl">
       <el-table-column label="名称" min-width="150">
         <template #default="{ row }">
           <span class="app-cell xs">
@@ -947,44 +1390,22 @@
         </template>
       </el-table-column>
     </el-table>
-    <div v-else class="m-list" :class="mc('list')" :data-n="m('list')">
-      <div class="m-card" v-for="row in paged" :key="row.id">
-        <div class="m-card-top">
-          <span class="tile sm t-violet"><el-icon><Key /></el-icon></span>
-          <span class="m-card-text">
-            <b v-text="row.name"></b>
-            <span class="m-card-sub"><i class="mono" v-text="row.mask"></i><el-tag v-if="row.custom" class="tag-custom" size="small" effect="light" round>自定义</el-tag></span>
-          </span>
-          <el-tag class="st" :class="'st-' + row.status" effect="plain" size="small" v-text="statusText[row.status]"></el-tag>
-        </div>
-        <div class="m-card-rows">
-          <span><i>有效期至</i><b v-text="row.valid"></b></span>
-          <span><i>会话时长</i><b v-text="row.duration"></b></span>
-          <span><i>使用/上限</i><b class="mono" v-text="row.used + ' / ' + (row.limit || '不限')"></b></span>
-          <span><i>在线/并发</i><el-button link type="primary" size="small" v-text="row.online + ' / ' + (row.concurrent || '不限')"></el-button></span>
-        </div>
-        <div class="m-card-actions" :class="row === paged[0] ? mc('actions') : null" :data-n="row === paged[0] ? m('actions') : null">
-          <el-button plain size="small">编辑</el-button>
-          <el-button plain size="small">权限</el-button>
-          <el-button plain size="small" v-if="row.status !== 'mute'">延期</el-button>
-          <el-button plain size="small">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-        </div>
-      </div>
-    </div>
     <div class="pager">
-      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" :layout="$view.mobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" :size="$view.mobile ? 'small' : 'default'" background />
+      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
     </div>
+    <!-- 回到顶部：跟随表体的滚动，滚动超过 120px 才出现 -->
+    <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
   </div>
 
   <!-- 生成对话框：系统生成 / 自定义二选一。手机上全屏，底部按钮固定在安全区上方 -->
-  <el-dialog v-model="gen" :width="$view.mobile ? null : '580px'" :fullscreen="$view.mobile" :align-center="!$view.mobile" :lock-scroll="false" class="dlg-proto">
+  <el-dialog v-model="gen" width="580px" align-center :lock-scroll="false" class="dlg-proto">
     <template #header>
       <div class="dlg-head">
         <span class="tile md t-violet"><el-icon><Key /></el-icon></span>
         <div class="dlg-head-text"><b>生成授权码</b><i>生成后在结果窗口复制并妥善保存，明文只展示这一次</i></div>
       </div>
     </template>
-    <el-form :label-position="$view.mobile ? 'top' : 'left'" label-width="88px" class="gen-form" @submit.prevent>
+    <el-form label-position="left" label-width="88px" class="gen-form" @submit.prevent>
       <el-form-item label="名称">
         <el-input v-model="nameModel" placeholder="便于识别发放对象" maxlength="128"></el-input>
       </el-form-item>
@@ -1035,7 +1456,7 @@
   </el-dialog>
 
   <!-- 结果弹窗：明文只展示一次，关闭需要点击"我已妥善保存" -->
-  <el-dialog v-model="dialog" :width="$view.mobile ? null : '580px'" :fullscreen="$view.mobile" :align-center="!$view.mobile" :lock-scroll="false" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" class="dlg-proto">
+  <el-dialog v-model="dialog" width="580px" align-center :lock-scroll="false" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" class="dlg-proto">
     <template #header>
       <div class="dlg-head">
         <span class="tile md t-green"><el-icon><CircleCheckFilled /></el-icon></span>
@@ -1273,8 +1694,8 @@
 
 <!-- ===== 每张原型图的根模板 ===== -->
 
-<!-- 授权验证页（桌面图与手机图共用） -->
-<script type="text/x-template" id="scr-portal-verify">
+<!-- 授权验证页（PC 与平板，Element Plus）。手机端是 Vant 版的 m-verify -->
+<script type="text/x-template" id="tpl-portal-verify-pc">
 <auth-shell marks="verify" notice="仅限授权用户访问" title="一个授权码，进入全部已授权应用" sub="验证通过后打开应用门户。会话持续使用会自动续期，期间对每个应用的访问都会被记录。" :feats="feats">
   <div class="auth-brand pm pm-in" data-n="1">
     <span class="logo-grad">U</span>
@@ -1297,24 +1718,24 @@
 </auth-shell>
 </script>
 
-<!-- 应用门户首页（桌面图与手机图共用）。sheetOpen = 手机图：默认打开会话信息面板。
-     手机上顶栏只留品牌、会话剩余时间与头像，语言切换与退出登录收进会话信息面板 -->
-<script type="text/x-template" id="scr-portal-home">
+<!-- 应用门户首页（PC 与平板，Element Plus）。手机端是 Vant 版的 m-portal（会话面板是 tpl-m-portal 里的底部弹层） -->
+<script type="text/x-template" id="tpl-portal-home-pc">
 <div class="pf">
-  <header class="pf-top" :class="$view.mobile ? mc('top', 'pm-bl') : null" :data-n="$view.mobile ? m('top') : null">
+  <header class="pf-top" :class="mc('top', 'pm-r')" :data-n="m('top')">
     <span class="pf-brand"><span class="logo-grad">U</span><b>UAMP</b><i>应用门户</i></span>
-    <span class="pf-actions" :class="$view.mobile ? null : mc('top', 'pm-r')" :data-n="$view.mobile ? null : m('top')">
-      <lang-switch v-if="!$view.mobile" class="pf-lang" :class="mc('lang', 'pm')" :data-n="m('lang')"></lang-switch>
+    <span class="pf-actions">
+      <lang-switch class="pf-lang" :class="mc('lang', 'pm')" :data-n="m('lang')"></lang-switch>
       <span class="session-chip"><el-icon><Timer /></el-icon>剩余 <b>6 天 22 小时</b></span>
-      <template v-if="!$view.mobile">
-        <span class="avatar-grad">合</span>
-        <b class="pf-user" v-text="$d.portalUser"></b>
-        <el-button round icon="Postcard" @click="drawer = true">会话信息</el-button>
-        <el-button round type="danger" plain icon="SwitchButton" @click="logout">退出登录</el-button>
-      </template>
-      <button v-else type="button" class="pf-avatar" aria-label="打开会话信息" @click="drawer = true"><span class="avatar-grad">合</span></button>
+      <span class="avatar-grad">合</span>
+      <b class="pf-user" v-text="$d.portalUser"></b>
+      <el-button round icon="Postcard" @click="drawer = true"><span>会话信息</span></el-button>
+      <el-button round type="danger" plain icon="SwitchButton" @click="logout"><span>退出登录</span></el-button>
+      <!-- 进入管理后台的快捷入口：新标签页打开 /admin/login -->
+      <el-button round class="pf-admin" :class="mc('admin', 'pm-bl')" :data-n="m('admin')" icon="SwitchButton" @click="goAdmin"><span>管理后台</span></el-button>
     </span>
   </header>
+  <!-- 内容区自己滚动；回到顶部是绝对定位，挂在它外面这一层上 -->
+  <div class="pf-body">
   <main class="pf-main">
     <section class="pf-hero">
       <span class="blob b1"></span><span class="blob b2"></span><span class="ring r1"></span>
@@ -1330,7 +1751,7 @@
       </div>
       <div class="pf-row">
         <article class="app-card" :class="['t-' + app.tone, app.name === $d.portalMark ? mc('cards', 'pm-r') : null]" :data-n="app.name === $d.portalMark ? m('cards') : null" v-for="app in g.apps" :key="app.id">
-          <span class="tile lg" :class="'t-' + app.tone"><el-icon><component :is="app.icon" /></el-icon></span>
+          <span class="tile lg app-img" :class="'t-' + app.tone"><img v-if="app.ico" :src="app.ico" alt=""><b v-else v-text="app.name.charAt(0)"></b></span>
           <b class="app-name" v-text="app.name"></b>
           <p class="app-desc" v-text="app.desc"></p>
           <div class="app-foot"><code class="mono" v-text="app.path"></code><span class="app-go">进入应用<el-icon><ArrowRight /></el-icon></span></div>
@@ -1338,16 +1759,17 @@
       </div>
     </section>
   </main>
+  <el-backtop :target="'#' + $cid + ' .pf-main'" :right="24" :bottom="24" :visibility-height="120"></el-backtop>
+  </div>
   <footer class="site-footer">
     <span>© 2026 UAMP 统一应用管理平台</span>
     <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
     <a class="beian-ps" :class="mc('beian', 'pm-r')" :data-n="m('beian')" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
   </footer>
 
-  <!-- 会话信息：桌面是从右侧滑出的抽屉，手机是从底部弹出的面板（语言切换放在面板里，退出按钮整行） -->
-  <el-drawer v-model="drawer" title="会话信息" :direction="$view.mobile ? 'btt' : 'rtl'" :size="$view.mobile ? 'auto' : '380px'" :lock-scroll="false" class="sess-drawer">
+  <!-- 会话信息：从右侧滑出的抽屉 -->
+  <el-drawer v-model="drawer" title="会话信息" direction="rtl" size="380px" :lock-scroll="false" class="sess-drawer">
     <div class="sess">
-      <div class="sess-lang-row" v-if="$view.mobile"><span>语言</span><lang-switch></lang-switch></div>
       <div class="sess-head">
         <span class="tile lg t-pink">合</span>
         <div class="sess-head-text"><b v-text="$d.portalUser"></b><i class="mono">ABCD-****</i></div>
@@ -1370,20 +1792,8 @@
 </div>
 </script>
 
-<!-- 应用列表。marks：shell = 布局与列表骨架（桌面），m = 手机图；drawerOpen = 默认打开"新增应用"抽屉；
-     navOpen = 默认打开导航抽屉（这张图只标抽屉里的序号，页面本身不标） -->
-<script type="text/x-template" id="scr-app-list">
-<admin-frame active="app-list" :marks="marks" :nav-open="navOpen">
-  <template #crumb>
-    <el-breadcrumb-item>应用管理</el-breadcrumb-item>
-    <el-breadcrumb-item>应用列表</el-breadcrumb-item>
-  </template>
-  <app-list-page :marks="marks" :drawer-open="drawerOpen" :no-marks="navOpen"></app-list-page>
-</admin-frame>
-</script>
-
-<!-- 图 4　管理后台登录页 -->
-<script type="text/x-template" id="scr-admin-login">
+<!-- 管理后台登录页（PC 与平板，Element Plus）。手机端是 Vant 版的 m-login -->
+<script type="text/x-template" id="tpl-admin-login-pc">
 <auth-shell title="应用接入、授权签发、代理配置，一处管好" sub="管理后台负责应用接入、授权码发放与 Nginx 配置发布；所有变更留痕，可随时回滚。" :feats="feats">
   <div class="auth-brand">
     <span class="logo-grad">U</span>
@@ -1412,54 +1822,923 @@
 </auth-shell>
 </script>
 
-<!-- 图 5　工作台 -->
-<script type="text/x-template" id="scr-dashboard">
-<admin-frame active="dashboard">
-  <template #crumb>
-    <el-breadcrumb-item>工作台</el-breadcrumb-item>
-    <el-breadcrumb-item>平台概览</el-breadcrumb-item>
-  </template>
-  <dashboard-page></dashboard-page>
-</admin-frame>
+
+<!-- ============================================================
+     双端实现的模板（第六次需求）
+     PC（Element Plus）：通用列表页、通用表单抽屉、门户菜单编辑、Nginx 服务状态、系统参数、错误页
+     手机（Vant）：外壳、通用列表页、通用表单弹层、工作台、授权分配、Nginx 配置、
+                  门户菜单编辑、Nginx 服务状态、系统参数、错误页、门户与登录
+     约定同上：动态文字用 v-text；布局用 Grid；手机图里只用 van-* 组件。
+     ============================================================ -->
+
+<!-- 手机端外壳（Vant）：顶部导航栏固定，内容区自己滚动。
+     导航、语言切换、待发布提醒、Nginx 状态、管理员操作都收在左侧弹出的导航里 -->
+<script type="text/x-template" id="tpl-m-frame">
+<div class="mf">
+  <van-nav-bar :title="headTitle" :border="false" class="mf-nav">
+    <template #left>
+      <van-icon v-if="back" name="arrow-left" class="mf-back" @click="goBack"></van-icon>
+      <button v-else type="button" class="mf-btn" :class="mc('menu')" :data-n="m('menu')" aria-label="菜单" @click="nav = true"><van-icon name="wap-nav"></van-icon></button>
+    </template>
+    <template #right>
+      <van-icon name="bell" badge="3" class="mf-bell" @click="$toast('原型示意：打开通知')"></van-icon>
+      <button type="button" class="mf-avatar" :class="mc('user')" :data-n="m('user')" aria-label="管理员菜单" @click="nav = true">A</button>
+    </template>
+  </van-nav-bar>
+  <div class="mf-body"><slot></slot></div>
+
+  <van-popup :show="nav" position="left" class="mf-nav-pop" :style="{ width: '82%', height: '100%' }" @update:show="nav = $event">
+    <div class="mf-nav-inner">
+      <div class="mf-nav-top" :class="mc('navp')" :data-n="m('navp')">
+        <span class="logo-grad">U</span>
+        <span class="af-brand-text"><b>UAMP</b><i>管理后台</i></span>
+        <button type="button" class="mf-btn mf-btn-plain" aria-label="关闭" @click="nav = false"><van-icon name="cross"></van-icon></button>
+      </div>
+      <div class="mf-nav-tools" :class="mc('tools')" :data-n="m('tools')">
+        <span>语言</span>
+        <lang-switch></lang-switch>
+        <span class="pill-pending"><van-icon name="info-o"></van-icon><span>2 条待发布</span></span>
+      </div>
+      <div class="mf-nav-menu">
+        <div class="mf-group" v-for="g in menu" :key="g.key">
+          <div class="mf-group-title"><van-icon :name="g.vicon" class="vc" :class="'t-' + g.tone"></van-icon><span v-text="g.title"></span></div>
+          <button v-for="it in g.items" :key="it.key" type="button" class="mf-link" :class="{ on: it.key === page }" @click="go(it)">
+            <span v-text="it.title"></span><van-icon v-if="it.key === page" name="success"></van-icon>
+          </button>
+        </div>
+      </div>
+      <div class="mf-nav-foot">
+        <div class="side-card"><span class="dot-live"></span><b>Nginx 运行中</b><i>当前生效 v23 · 2 条待发布</i></div>
+        <div class="nav-user" :class="mc('userp')" :data-n="m('userp')"><span class="avatar-grad">A</span><b>admin</b><van-tag type="primary" plain size="medium">超级管理员</van-tag></div>
+        <div class="mf-user-acts">
+          <van-button size="small" plain icon="manager-o"><span>个人信息</span></van-button>
+          <van-button size="small" plain icon="lock"><span>修改密码</span></van-button>
+          <van-button size="small" plain type="danger" icon="replay"><span>退出登录</span></van-button>
+        </div>
+      </div>
+    </div>
+  </van-popup>
+</div>
 </script>
 
-<!-- 授权码管理。dialogOpen = 默认打开生成结果弹窗（桌面），genOpen = 默认打开生成对话框（手机） -->
-<script type="text/x-template" id="scr-auth-code">
-<admin-frame active="auth-code">
-  <template #crumb>
-    <el-breadcrumb-item>授权管理</el-breadcrumb-item>
-    <el-breadcrumb-item>授权码管理</el-breadcrumb-item>
-  </template>
-  <auth-code-page :dialog-open="dialogOpen" :gen-open="genOpen"></auth-code-page>
-</admin-frame>
+<!-- 手机端通用列表页（Vant）。按页面规格渲染：
+     检索区（搜索框 + 下拉筛选）固定在上，列表区滚动（下拉刷新、上拉加载），右下角是回到顶部 -->
+<script type="text/x-template" id="tpl-m-page">
+<m-frame :page="page" :marks="marks" :nav-open="navOpen">
+  <div class="ml">
+    <div v-if="hasSearch" class="ml-search" :class="mc('search', 'pm-in')" :data-n="m('search')">
+      <van-search v-if="kw" v-model="query.kw" :placeholder="kw.placeholder" shape="round" @search="doSearch" @clear="doSearch"></van-search>
+      <van-dropdown-menu v-if="selects.length" active-color="#5b6cff" auto-locate :class="mc('filter')" :data-n="m('filter')">
+        <van-dropdown-item v-for="f in selects" :key="f.key" v-model="query[f.key]" :options="f.options" :placeholder="f.placeholder" @change="doSearch"></van-dropdown-item>
+      </van-dropdown-menu>
+      <div v-if="rangeRequired" class="ml-range" @click="rangeOpen = true">
+        <van-icon name="clock-o"></van-icon><span v-text="rangeText"></span><van-icon name="arrow-down"></van-icon>
+      </div>
+    </div>
+
+    <div class="ml-body">
+    <div ref="scroll" class="ml-scroll" :class="mc('list', 'pm-in')" :data-n="m('list')">
+      <van-pull-refresh v-model="refreshing" success-text="已刷新" @refresh="onRefresh">
+        <van-list v-model:loading="loading" :finished="finished" :finished-text="filtered.length ? '没有更多了' : ''" loading-text="加载中…" :immediate-check="false" @load="onLoad">
+          <div class="ml-count" v-text="countText"></div>
+          <div v-for="row in shown" :key="row.id" class="m-item">
+            <div class="m-item-top" :class="{ 'no-ico': !card.ico && !card.avatar }">
+              <img v-if="card.ico && row.ico" class="m-ico" :src="row.ico" alt="">
+              <span v-else-if="card.ico" class="tile sm" :class="'t-' + (row.tone || 'slate')"><b v-text="initial(row)"></b></span>
+              <span v-else-if="card.avatar" class="avatar-grad" v-text="initial(row)"></span>
+              <div class="m-item-text">
+                <b v-text="cellText(row, { key: card.title })"></b>
+                <i v-if="card.sub" v-text="cellText(row, { key: card.sub })"></i>
+              </div>
+              <van-tag v-if="tagOf(row)" :color="tagBg(tagOf(row).tone)" :text-color="tagFg(tagOf(row).tone)" v-text="tagOf(row).text"></van-tag>
+            </div>
+            <div class="m-item-fields">
+              <span v-for="f in card.fields" :key="f.label" :class="{ wide: f.wide }"><i v-text="f.label"></i><b :class="{ mono: f.mono }" v-text="cellText(row, f)"></b></span>
+            </div>
+            <div v-if="acts.length" class="m-item-acts" :class="row === shown[0] ? mc('actions', 'pm-in') : null" :data-n="row === shown[0] ? m('actions') : null">
+              <van-button v-for="a in acts" :key="a.key" size="small" plain :type="a.danger ? 'danger' : 'primary'" :disabled="isDisabled(a, row)" @click="run(a.key, row)"><span v-text="a.label"></span></van-button>
+              <van-button v-if="moreActs.length" size="small" plain icon="ellipsis" class="acts-more" @click="openSheet(row)"></van-button>
+            </div>
+          </div>
+          <van-empty v-if="!shown.length && !loading" :description="emptyText"></van-empty>
+        </van-list>
+      </van-pull-refresh>
+    </div>
+    <!-- 回到顶部：挂在列表区外面（不是滚动容器里面），绝对定位在列表区右下角；列表滚动超过 200px 才出现 -->
+    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+    </div>
+  </div>
+
+  <!-- 时间范围：必填的筛选项，点击后从底部弹出快捷选项 -->
+  <van-action-sheet :show="rangeOpen" :actions="rangeActions" cancel-text="取消" @select="pickRange" @cancel="rangeOpen = false" @update:show="rangeOpen = $event"></van-action-sheet>
+
+  <!-- 行内“更多”操作：从底部弹出 -->
+  <van-action-sheet :show="sheetOpen" :actions="sheetActions" cancel-text="取消" close-on-click-action @select="pickAction" @cancel="sheetOpen = false" @update:show="sheetOpen = $event"></van-action-sheet>
+
+  <!-- 新增 / 编辑：从底部弹出的表单 -->
+  <m-form v-if="formSpec" v-model:open="formOpen" :title="formTitle" :spec="formSpec" :form="form" :editing="!!editing" @save="saveForm"></m-form>
+
+  <!-- 详情：从底部弹出 -->
+  <van-popup :show="detailOpen" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '82%' }" @update:show="detailOpen = $event">
+    <div class="m-pop-title" v-text="detailSpec ? detailSpec.title : ''"></div>
+    <div v-if="detailRow && detailSpec" class="m-pop-body">
+      <div class="m-detail-head"><b v-text="cellText(detailRow, { key: detailSpec.keys.title })"></b><i v-if="detailSpec.keys.sub" v-text="cellText(detailRow, { key: detailSpec.keys.sub })"></i></div>
+      <van-cell-group inset>
+        <van-cell v-for="r in detailSpec.rows" :key="r.label" :title="r.label" :value="cellText(detailRow, r)"></van-cell>
+      </van-cell-group>
+      <template v-if="detailSpec.note">
+        <div class="m-sec">说明</div>
+        <p class="m-note" v-text="detailRow[detailSpec.note]"></p>
+      </template>
+      <template v-if="detailSpec.json">
+        <div class="m-sec" v-text="detailSpec.json.label"></div>
+        <pre class="code json"><code v-text="prettyJson(detailSpec.json.value(detailRow))"></code></pre>
+      </template>
+      <!-- 手机上的记录类详情带“最近趋势” -->
+      <template v-if="detailRow.trend && detailRow.trend.length">
+        <div class="m-sec">最近 12 次检查</div>
+        <div class="trend"><i v-for="(n, i) in detailRow.trend" :key="i" :class="{ bad: !n }" :style="{ height: sparkH(n) }"></i></div>
+        <p class="m-note">最近一次异常：2026-11-26 09:17:03 · upstream prematurely closed connection</p>
+      </template>
+    </div>
+  </van-popup>
+
+  <!-- 版本内容 / 版本对比：从底部弹出，代码区自己滚动 -->
+  <van-popup :show="codeOpen" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '86%' }" @update:show="codeOpen = $event">
+    <div class="m-pop-title" v-text="codeTitle"></div>
+    <div class="m-pop-body">
+      <div class="code-view m-code-view">
+        <div class="code-view-bar"><b class="code-file">uamp.conf</b><span class="muted" v-text="codeRow ? codeRow.time : ''"></span></div>
+        <pre class="code"><code v-html="codeDiff ? ngxDiff : ngxCode"></code></pre>
+      </div>
+      <div v-if="codeDiff" class="chg-foot m-chg"><van-icon name="passed"></van-icon><span>对比 v23 与 v22：修改 1 处、新增 1 处（橙色是修改，绿色是新增）</span></div>
+    </div>
+  </van-popup>
+</m-frame>
 </script>
 
-<!-- 图 8　授权权限分配 -->
-<script type="text/x-template" id="scr-assign">
-<admin-frame active="auth-assign">
-  <template #crumb>
-    <el-breadcrumb-item>授权管理</el-breadcrumb-item>
-    <el-breadcrumb-item>授权权限分配</el-breadcrumb-item>
-  </template>
-  <assign-page></assign-page>
-</admin-frame>
+<!-- 手机端通用表单（Vant）：从底部弹出，字段类型由页面规格给出 -->
+<script type="text/x-template" id="tpl-m-form">
+<van-popup :show="open" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: tall ? '94%' : '78%' }" @update:show="$emit('update:open', $event)">
+  <div class="m-pop-title" v-text="title"></div>
+  <div class="m-pop-body">
+    <van-form @submit="$emit('save')">
+      <div class="m-form-body">
+      <template v-for="s in sections" :key="s.title">
+        <div class="m-sec" v-text="s.title"></div>
+        <van-cell-group inset>
+          <template v-for="f in s.fields" :key="f.key">
+            <van-field v-if="!f.type || f.type === 'text' || f.type === 'password'" v-model="form[f.key]" :label="f.label" :type="f.type === 'password' ? 'password' : 'text'" :placeholder="f.placeholder" :required="f.required" :readonly="locked(f)" clearable :class="{ 'mono-field': f.mono }"></van-field>
+            <van-field v-else-if="f.type === 'textarea'" v-model="form[f.key]" :label="f.label" type="textarea" rows="2" autosize :placeholder="f.placeholder" :required="f.required"></van-field>
+            <van-field v-else-if="f.type === 'number'" :label="f.label"><template #input><van-stepper v-model="form[f.key]" integer :min="f.min" :max="f.max"></van-stepper></template></van-field>
+            <van-field v-else-if="f.type === 'select'" :label="f.label" :placeholder="f.placeholder" :required="f.required" readonly is-link :model-value="selText(f)" @click="openPicker(f)"></van-field>
+            <van-field v-else-if="f.type === 'multiselect'" :label="f.label" :placeholder="f.placeholder" :required="f.required" readonly is-link :model-value="multiText(f)" @click="openChecks(f)"></van-field>
+            <van-field v-else-if="f.type === 'switch'" :label="f.label"><template #input><van-switch v-model="form[f.key]" size="22"></van-switch></template></van-field>
+            <van-field v-else-if="f.type === 'radio'" :label="f.label"><template #input><van-radio-group v-model="form[f.key]" direction="horizontal"><van-radio v-for="o in f.options" :key="String(o.value)" :name="o.value"><span v-text="o.label"></span></van-radio></van-radio-group></template></van-field>
+            <van-field v-else-if="f.type === 'datetime'" :label="f.label" readonly is-link :placeholder="f.placeholder" :model-value="dateText(f)" @click="openDate(f)"></van-field>
+            <van-field v-else-if="f.type === 'readonly'" :label="f.label" :model-value="form[f.key]" readonly></van-field>
+            <van-cell v-else-if="f.type === 'icon-probe'" :border="false"><template #title><icon-probe :app-id="form[f.key]"></icon-probe></template></van-cell>
+            <van-cell v-else-if="f.type === 'perm-tree'" :border="false">
+              <template #title>
+                <div class="m-perm">
+                  <div class="m-perm-mod" v-for="mod in perms" :key="mod.key">
+                    <div class="m-perm-head"><van-checkbox :model-value="allOn(mod)" :indeterminate="someOn(mod) && !allOn(mod)" @update:model-value="toggleMod(mod, $event)"><b v-text="mod.name"></b></van-checkbox></div>
+                    <div class="m-perm-row" v-for="g in mod.groups" :key="g.name">
+                      <i v-text="g.name"></i>
+                      <van-checkbox-group v-model="form[f.key]">
+                        <van-checkbox v-for="p in g.items" :key="p.c" :name="p.c" shape="square"><span v-text="p.l"></span></van-checkbox>
+                      </van-checkbox-group>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </van-cell>
+            <div v-if="f.tip === 'ok'" class="m-tip ok"><van-icon name="passed"></van-icon><span v-text="f.tipText"></span></div>
+            <div v-else-if="f.tip" class="m-tip"><van-icon name="info-o"></van-icon><span v-text="f.tip"></span></div>
+          </template>
+        </van-cell-group>
+      </template>
+      </div>
+      <div class="m-pop-foot">
+        <van-button round block type="primary" native-type="submit">保存</van-button>
+        <van-button round block plain type="primary" @click="$emit('update:open', false)">取消</van-button>
+      </div>
+    </van-form>
+  </div>
+
+  <!-- 选择类字段用到的弹层：单选、多选、日期时间 -->
+  <van-popup :show="!!picker" position="bottom" round :teleport="canvasSel">
+    <van-picker :show-toolbar="true" :columns="pickerCols" confirm-button-text="确定" cancel-button-text="取消" @confirm="pick($event)" @cancel="picker = null"></van-picker>
+  </van-popup>
+  <van-popup :show="!!checks" position="bottom" round closeable :teleport="canvasSel" class="m-pop">
+    <div class="m-pop-title" v-text="checks ? checks.label : ''"></div>
+    <div class="m-pop-body">
+      <van-checkbox-group v-if="checks" v-model="form[checks.key]">
+        <van-cell-group>
+          <van-cell v-for="o in checks.options" :key="String(o.value)" :title="o.label" clickable @click="toggleCheck(o.value)">
+            <template #right-icon><van-checkbox :name="o.value"></van-checkbox></template>
+          </van-cell>
+        </van-cell-group>
+      </van-checkbox-group>
+    </div>
+  </van-popup>
+  <van-popup :show="!!dateField" position="bottom" round :teleport="canvasSel">
+    <van-date-picker v-model="dateParts" type="datetime" :min-date="minDate" :max-date="maxDate" confirm-button-text="确定" cancel-button-text="取消" @confirm="pickDate" @cancel="dateField = null"></van-date-picker>
+  </van-popup>
+</van-popup>
 </script>
 
-<!-- 图 9　Nginx 配置管理 -->
-<script type="text/x-template" id="scr-nginx">
-<admin-frame active="proxy-nginx">
-  <template #crumb>
-    <el-breadcrumb-item>代理管理</el-breadcrumb-item>
-    <el-breadcrumb-item>Nginx 配置管理</el-breadcrumb-item>
+<!-- ============================================================
+     PC：通用列表页（Element Plus）
+     ============================================================ -->
+<script type="text/x-template" id="tpl-pc-page">
+<div class="page page-list">
+  <el-form v-if="searchItems.length" class="card search" inline @submit.prevent>
+    <el-form-item v-for="f in searchItems" :key="f.key" :class="{ span2: f.type === 'range' || (!f.type && searchItems.length >= 5) }">
+      <el-input v-if="!f.type" v-model="query.kw" :placeholder="f.placeholder" clearable prefix-icon="Search" @keyup.enter="doSearch" @clear="doSearch"></el-input>
+      <el-select v-else-if="f.type === 'select'" v-model="query[f.key]" :placeholder="f.placeholder" clearable @change="doSearch">
+        <el-option v-for="o in f.options" :key="String(o.value)" :label="o.label" :value="o.value"></el-option>
+      </el-select>
+      <el-date-picker v-else-if="f.type === 'range'" v-model="query[f.key]" type="datetimerange" range-separator="至" start-placeholder="开始时间" end-placeholder="结束时间" :default-time="defaultTime" @change="doSearch"></el-date-picker>
+    </el-form-item>
+    <el-form-item class="search-btns">
+      <el-button type="primary" icon="Search" @click="doSearch">搜索</el-button>
+      <el-button @click="reset">重置</el-button>
+    </el-form-item>
+  </el-form>
+
+  <div class="card list-card">
+    <div class="toolbar">
+      <div class="toolbar-title"><b v-text="listTitle"></b><el-tag v-for="t in summary" :key="t" type="info" effect="plain" round size="small" v-text="t"></el-tag></div>
+      <div class="toolbar-actions">
+        <el-button v-if="spec.create" type="primary" grad icon="Plus" @click="openForm(null)"><span v-text="spec.create"></span></el-button>
+        <el-button v-for="a in toolbar" :key="a.key" plain :icon="a.icon || 'Download'" @click="run(a.key, null)"><span v-text="a.label"></span></el-button>
+      </div>
+    </div>
+    <el-table :data="paged" height="100%" row-key="id">
+      <el-table-column v-for="c in columns" :key="c.key" :label="c.label" :min-width="c.minWidth || 120" :width="c.width" :fixed="c.fixed || false" :show-overflow-tooltip="!noTip(c)">
+        <template #default="{ row }"><pc-cell :row="row" :col="c" @toggle="toggle"></pc-cell></template>
+      </el-table-column>
+      <el-table-column v-if="actions.length" label="操作" :min-width="opsWidth" fixed="right">
+        <template #default="{ row }">
+          <span class="ops">
+            <template v-for="a in actions" :key="a.key">
+              <el-button v-if="!a.items" link :type="a.danger ? 'danger' : 'primary'" :disabled="isDisabled(a, row)" @click="run(a.key, row)"><span v-text="a.label"></span></el-button>
+              <el-dropdown v-else trigger="click">
+                <el-button link type="primary">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-for="it in a.items" :key="it.key" :divided="it.divided" :disabled="isDisabled(it, row)" :class="{ 'is-danger': it.danger }" @click="run(it.key, row)"><span v-text="it.label"></span></el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </template>
+          </span>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="pager"><el-pagination :current-page="pageNo" :page-size="pageSize" :page-sizes="[10, 20, 50]" :total="filtered.length" :layout="$view.compact ? 'total, prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" background @current-change="pageNo = $event" @size-change="pageSize = $event"></el-pagination></div>
+    <!-- 回到顶部：跟随表格体的滚动，绝对定位在表格区右下角，滚动超过 120px 才出现 -->
+    <el-backtop :target="'#' + cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="70" :visibility-height="120" :class="mc('top', 'pm-in')" :data-n="m('top')"></el-backtop>
+  </div>
+
+  <!-- 新增 / 编辑：右侧抽屉 -->
+  <pc-form v-if="formSpec" v-model:open="formOpen" :title="formTitle" :spec="formSpec" :form="form" :editing="!!editing" @save="saveForm"></pc-form>
+
+  <!-- 详情：右侧抽屉 -->
+  <el-drawer v-if="detailSpec" v-model="detailOpen" :title="detailSpec.title" size="480px" class="detail-drawer">
+    <div v-if="detailRow" class="detail">
+      <div class="detail-head"><b v-text="cellText(detailRow, { key: detailSpec.keys.title })"></b><i v-if="detailSpec.keys.sub" v-text="cellText(detailRow, { key: detailSpec.keys.sub })"></i></div>
+      <dl class="detail-rows">
+        <template v-for="r in detailSpec.rows" :key="r.label">
+          <dt v-text="r.label"></dt>
+          <dd :class="{ mono: r.mono }" v-text="cellText(detailRow, r)"></dd>
+        </template>
+      </dl>
+      <template v-if="detailSpec.note">
+        <div class="form-sec">说明</div>
+        <p class="detail-note" v-text="detailRow[detailSpec.note]"></p>
+      </template>
+      <template v-if="detailSpec.json">
+        <div class="form-sec" v-text="detailSpec.json.label"></div>
+        <pre class="code json"><code v-text="prettyJson(detailSpec.json.value(detailRow))"></code></pre>
+      </template>
+      <template v-if="detailRow.trend && detailRow.trend.length">
+        <div class="form-sec">最近 12 次检查</div>
+        <div class="trend trend-lg"><i v-for="(n, i) in detailRow.trend" :key="i" :class="{ bad: !n }" :style="{ height: sparkH(n) }"></i></div>
+        <p class="detail-note">最近一次异常：2026-11-26 09:17:03 · upstream prematurely closed connection</p>
+      </template>
+    </div>
+  </el-drawer>
+
+  <!-- 版本内容 / 版本对比：右侧抽屉 -->
+  <el-drawer v-model="codeOpen" :title="codeTitle" size="760px" class="detail-drawer code-drawer">
+    <div class="split-code">
+      <div class="code-view">
+        <div class="code-view-bar"><b class="code-file">uamp.conf</b><span class="muted" v-text="codeLeftMeta"></span><el-select v-if="codeDiff" v-model="diffAgainst" size="small" style="width: 92px"><el-option v-for="v in diffOptions" :key="v" :label="v" :value="v"></el-option></el-select></div>
+        <pre class="code"><code v-html="codeDiff ? ngxOld : ngxCode"></code></pre>
+      </div>
+      <div v-if="codeDiff" class="code-view">
+        <div class="code-view-bar"><b class="code-file">uamp.conf</b><span class="muted" v-text="codeRightMeta"></span></div>
+        <pre class="code"><code v-html="ngxDiff"></code></pre>
+      </div>
+    </div>
+    <div v-if="codeDiff" class="chg-foot"><el-icon><CircleCheckFilled /></el-icon><span>对比 v23 与 v22：修改 1 处、新增 1 处（橙色是修改，绿色是新增）</span></div>
+  </el-drawer>
+</div>
+</script>
+
+<!-- PC：通用表单抽屉（Element Plus），字段类型由页面规格给出 -->
+<script type="text/x-template" id="tpl-pc-form">
+<el-drawer :model-value="open" :title="title" size="560px" :close-on-click-modal="false" class="drawer-proto" @update:model-value="$emit('update:open', $event)">
+  <el-form label-width="132px" class="drawer-form" @submit.prevent>
+    <template v-for="s in sections" :key="s.title">
+      <div class="form-sec" v-text="s.title"></div>
+      <template v-for="f in s.fields" :key="f.key">
+        <el-form-item :label="f.label" :required="f.required" :class="{ 'form-item-top': f.type === 'perm-tree' || f.type === 'icon-probe' }">
+          <el-input v-if="!f.type || f.type === 'text' || f.type === 'password'" v-model="form[f.key]" :type="f.type === 'password' ? 'password' : 'text'" :placeholder="f.placeholder" :readonly="locked(f)" :show-password="f.type === 'password'" :class="{ 'mono-input': f.mono }" clearable></el-input>
+          <el-input v-else-if="f.type === 'textarea'" v-model="form[f.key]" type="textarea" :rows="3" :placeholder="f.placeholder" maxlength="500" show-word-limit></el-input>
+          <el-input-number v-else-if="f.type === 'number'" v-model="form[f.key]" :min="f.min" :max="f.max" :step="f.step || 1" controls-position="right" style="width: 160px"></el-input-number>
+          <el-select v-else-if="f.type === 'select' || f.type === 'multiselect'" v-model="form[f.key]" :multiple="f.type === 'multiselect'" :collapse-tags="f.type === 'multiselect'" :placeholder="f.placeholder" style="width: 100%">
+            <el-option v-for="o in f.options" :key="String(o.value)" :label="o.label" :value="o.value"></el-option>
+          </el-select>
+          <el-switch v-else-if="f.type === 'switch'" v-model="form[f.key]"></el-switch>
+          <el-radio-group v-else-if="f.type === 'radio'" v-model="form[f.key]" class="radio-block">
+            <el-radio v-for="o in f.options" :key="String(o.value)" :value="o.value"><span v-text="o.label"></span></el-radio>
+          </el-radio-group>
+          <el-date-picker v-else-if="f.type === 'datetime'" v-model="form[f.key]" type="datetime" value-format="YYYY-MM-DD HH:mm" placeholder="选择日期时间" style="width: 100%"></el-date-picker>
+          <el-date-picker v-else-if="f.type === 'daterange'" v-model="form[f.key]" type="datetimerange" value-format="YYYY-MM-DD HH:mm" range-separator="至" start-placeholder="开始时间" end-placeholder="结束时间" style="width: 100%"></el-date-picker>
+          <el-input v-else-if="f.type === 'readonly'" :model-value="form[f.key]" readonly></el-input>
+          <icon-probe v-else-if="f.type === 'icon-probe'" :app-id="form[f.key]"></icon-probe>
+          <div v-else-if="f.type === 'perm-tree'" class="perm-tree">
+            <div class="perm-mod" v-for="mod in perms" :key="mod.key">
+              <div class="perm-mod-head"><el-checkbox :model-value="allOn(mod)" :indeterminate="someOn(mod) && !allOn(mod)" @change="toggleMod(mod, $event)"><b v-text="mod.name"></b></el-checkbox></div>
+              <div class="perm-row" v-for="g in mod.groups" :key="g.name">
+                <span class="perm-name" v-text="g.name"></span>
+                <span class="perm-pts"><el-checkbox v-for="p in g.items" :key="p.c" :model-value="form[f.key].indexOf(p.c) >= 0" @change="togglePerm(f.key, p.c, $event)"><span v-text="p.l"></span></el-checkbox></span>
+              </div>
+            </div>
+          </div>
+        </el-form-item>
+        <div v-if="f.tip === 'ok'" class="form-tip ok"><el-icon><CircleCheckFilled /></el-icon><span v-text="f.tipText"></span></div>
+        <div v-else-if="f.tip" class="form-tip"><el-icon><InfoFilled /></el-icon><span v-text="f.tip"></span></div>
+      </template>
+    </template>
+  </el-form>
+  <template #footer>
+    <div class="dlg-foot"><el-button @click="$emit('update:open', false)"><span>取消</span></el-button><el-button type="primary" grad @click="$emit('save')"><span>保存</span></el-button></div>
   </template>
-  <nginx-page></nginx-page>
-</admin-frame>
+</el-drawer>
+</script>
+
+<!-- ============================================================
+     PC：门户菜单编辑（左边编辑，右边实时预览门户效果）
+     ============================================================ -->
+<script type="text/x-template" id="tpl-pc-menu">
+<div class="page">
+  <div class="split-menu">
+    <div class="card pad menu-edit">
+      <div class="card-head"><b>菜单排序与显隐</b><span class="muted">用上下按钮调整顺序，改动即时反映到右侧预览</span></div>
+      <div class="menu-group" v-for="(g, gi) in editGroups" :key="g.id">
+        <div class="menu-group-head">
+          <el-button link :disabled="gi === 0" @click="moveGroup(gi, -1)"><el-icon><Top /></el-icon></el-button>
+          <el-button link :disabled="gi === editGroups.length - 1" @click="moveGroup(gi, 1)"><el-icon><Bottom /></el-icon></el-button>
+          <img v-if="g.ico" class="m-ico" :src="g.ico" alt="">
+          <span v-else class="tile sm t-slate"><b v-text="g.name.charAt(0)"></b></span>
+          <b v-text="g.name"></b>
+          <el-tag class="menu-count" size="small" effect="plain" round v-text="g.apps.length + ' 个应用'"></el-tag>
+        </div>
+        <div class="menu-row" v-for="(a, ai) in g.apps" :key="a.id">
+          <el-button link :disabled="ai === 0" @click="moveApp(gi, ai, -1)"><el-icon><Top /></el-icon></el-button>
+          <el-button link :disabled="ai === g.apps.length - 1" @click="moveApp(gi, ai, 1)"><el-icon><Bottom /></el-icon></el-button>
+          <img v-if="a.ico" class="m-ico" :src="a.ico" alt="">
+          <span v-else class="tile xs menu-tile"><b v-text="a.name.charAt(0)"></b></span>
+          <div class="menu-row-text"><b v-text="a.name"></b><i v-text="a.path + ' · ' + a.code"></i></div>
+          <el-select v-model="a.groupId" size="small" style="width: 124px" @change="moveToGroup(a)">
+            <el-option v-for="og in editGroups" :key="og.id" :label="og.name" :value="og.id"></el-option>
+          </el-select>
+          <el-switch v-model="a.show" size="small" :active-text="$lang.now === 'en' ? '' : '显示在门户'" @change="dirty = true"></el-switch>
+        </div>
+        <div v-if="!g.apps.length" class="menu-empty">这个分组下没有应用</div>
+      </div>
+    </div>
+    <div class="card pad menu-preview">
+      <div class="card-head"><b>门户预览</b><span class="muted">按“合作伙伴-A”的授权范围预览，只显示它可访问的应用</span></div>
+      <div class="pf-mini">
+        <div class="pf-mini-hello"><b v-text="'你好，合作伙伴-A'"></b><i v-text="'当前授权码可访问 ' + previewApps + ' 个应用'"></i></div>
+        <div class="pf-group" v-for="g in previewGroups" :key="g.id">
+          <div class="pf-group-head"><el-icon class="t-cyan"><FolderOpened /></el-icon><b v-text="g.name"></b></div>
+          <div class="pf-row">
+            <article v-for="a in g.apps" :key="a.id" class="app-card" :class="'t-' + a.tone">
+              <img v-if="a.ico" class="tile lg app-img" :src="a.ico" alt="">
+              <span v-else class="tile lg" :class="'t-' + a.tone"><b v-text="a.name.charAt(0)"></b></span>
+              <b class="app-name" v-text="a.name"></b>
+              <p class="app-desc" v-text="a.desc"></p>
+              <span class="app-foot"><code v-text="a.path"></code><span class="app-go">进入应用<el-icon><Right /></el-icon></span></span>
+            </article>
+          </div>
+        </div>
+        <el-empty v-if="!previewGroups.length" description="没有可显示的应用" :image-size="80"></el-empty>
+      </div>
+    </div>
+  </div>
+  <div class="save-bar" :class="{ show: dirty }">
+    <span class="muted" v-text="dirty ? '有未保存的修改' : '排序、显隐与分组归属会立即影响所有门户用户的菜单'"></span>
+    <div class="dlg-foot"><el-button :disabled="!dirty" @click="resetEdit">撤销</el-button><el-button type="primary" grad :disabled="!dirty" @click="save">保存</el-button></div>
+  </div>
+</div>
+</script>
+
+<!-- PC：Nginx 服务状态 -->
+<script type="text/x-template" id="tpl-pc-ngx">
+<div class="page">
+  <div class="stats stats-4">
+    <div class="stat t-green"><span class="tile md"><el-icon><PlayCircle /></el-icon></span><div class="stat-body"><i>运行状态</i><b>运行中</b></div><span class="stat-note">master 进程 PID 1</span></div>
+    <div class="stat t-indigo"><span class="tile md"><el-icon><Stamp /></el-icon></span><div class="stat-body"><i>版本</i><b v-text="'nginx ' + ngx.version"></b></div><span class="stat-note" v-text="'启动于 ' + ngx.startedAt + ' · 已运行 ' + ngx.upDays + ' 天'"></span></div>
+    <div class="stat t-amber"><span class="tile md"><el-icon><RefreshRight /></el-icon></span><div class="stat-body"><i>最近一次重载</i><b class="stat-text" v-text="ngx.reloadAt"></b></div><span class="stat-note" v-text="'累计重载 ' + ngx.reloads + ' 次 · 由配置发布触发'"></span></div>
+    <div class="stat t-cyan"><span class="tile md"><el-icon><Files /></el-icon></span><div class="stat-body"><i>生效片段</i><b v-text="ngx.fragVer"></b></div><span class="stat-note" v-text="'哈希 ' + ngx.fragHash + ' · 与当前版本一致'"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head pad"><b>进程</b><span class="muted">master 负责读取配置与管理 worker，worker 处理请求；重载后旧的 worker 会逐个退出</span></div>
+    <el-table :data="ngx.procs">
+      <el-table-column label="角色" width="110"><template #default="{ row }"><el-tag class="st" :class="row.role === 'master' ? 'st-info' : 'st-mute'" effect="plain" size="small" v-text="row.role"></el-tag></template></el-table-column>
+      <el-table-column label="PID" width="90"><template #default="{ row }"><span class="num-inline" v-text="row.pid"></span></template></el-table-column>
+      <el-table-column label="父进程" width="90"><template #default="{ row }"><span class="num-inline" v-text="row.ppid"></span></template></el-table-column>
+      <el-table-column label="启动时间" width="180"><template #default="{ row }"><span v-text="row.started"></span></template></el-table-column>
+      <el-table-column label="CPU" width="100"><template #default="{ row }"><span class="num-inline" v-text="row.cpu"></span></template></el-table-column>
+      <el-table-column label="内存" width="110"><template #default="{ row }"><span class="num-inline" v-text="row.mem"></span></template></el-table-column>
+      <el-table-column label="状态"><template #default="{ row }"><span class="st-text">在线</span></template></el-table-column>
+    </el-table>
+  </div>
+
+  <div class="split-code">
+    <div class="card pad">
+      <div class="card-head"><b>片段文件</b><el-tag type="success" effect="light" size="small" round>与线上一致</el-tag></div>
+      <dl class="detail-rows">
+        <dt>路径</dt><dd class="mono">/etc/nginx/uamp/uamp.conf</dd>
+        <dt>版本</dt><dd class="mono" v-text="ngx.fragVer"></dd>
+        <dt>内容哈希</dt><dd class="mono" v-text="ngx.fragHash"></dd>
+        <dt>写入时间</dt><dd v-text="ngx.fragAt"></dd>
+        <dt>规则数</dt><dd class="num-inline">34</dd>
+        <dt>漂移</dt><dd>未检测到（文件内容与发布记录一致）</dd>
+      </dl>
+    </div>
+    <div class="code-view code-tail">
+      <div class="code-view-bar">
+        <b class="code-file">error.log 尾部</b>
+        <span class="muted" v-text="'最近 ' + lines + ' 行 · 刷新于 2026-11-26 09:42:10'"></span>
+        <span class="code-tools">
+          <el-select v-model="lines" size="small" style="width: 84px"><el-option v-for="n in [50, 100, 200, 500, 1000]" :key="n" :label="n + ' 行'" :value="n"></el-option></el-select>
+          <el-button size="small" :icon="'RefreshRight'" @click="$toast('已刷新错误日志')">刷新</el-button>
+        </span>
+      </div>
+      <pre class="code"><code v-for="(l, i) in ngx.errlog" :key="i" :class="'lv-' + level(l)" v-text="l"></code></pre>
+    </div>
+  </div>
+</div>
+</script>
+
+<!-- PC：系统参数。左边是分组，右边是这个分组里的参数；改过的参数要先保存才生效 -->
+<script type="text/x-template" id="tpl-pc-config">
+<div class="page page-fill">
+  <div class="split-config">
+    <div class="card config-nav">
+      <button v-for="g in groups" :key="g.key" type="button" class="config-link" :class="{ on: g.key === current }" @click="current = g.key">
+        <span v-text="g.name"></span><i v-text="g.items.length + ' 项'"></i>
+      </button>
+    </div>
+    <div class="card list-card">
+      <div class="toolbar">
+        <div class="toolbar-title"><b v-text="group.name"></b><el-tag v-if="changedKeys.length" type="warning" effect="plain" round size="small" v-text="changedKeys.length + ' 项未保存'"></el-tag></div>
+        <div class="toolbar-actions"><el-button :disabled="!changedKeys.length" @click="discard">放弃修改</el-button><el-button type="primary" grad :disabled="!changedKeys.length" @click="save">保存本组修改</el-button></div>
+      </div>
+      <el-table :data="group.items" height="100%" row-key="key">
+        <el-table-column label="参数" min-width="230">
+          <template #default="{ row }"><div class="cfg-name"><b v-text="row.label"></b><code v-text="row.key"></code></div></template>
+        </el-table-column>
+        <el-table-column label="值" min-width="270">
+          <template #default="{ row }">
+            <el-switch v-if="row.type === 'bool' && !row.readonly" v-model="draft[row.key]" :active-value="'true'" :inactive-value="'false'" @change="mark(row.key)"></el-switch>
+            <el-select v-else-if="row.options" v-model="draft[row.key]" style="width: 100%" @change="mark(row.key)"><el-option v-for="o in row.options" :key="o" :label="o" :value="o"></el-option></el-select>
+            <el-input v-else v-model="draft[row.key]" class="mono-input" :type="row.type === 'json' ? 'textarea' : 'text'" :rows="2" :readonly="row.readonly" :class="{ changed: isChanged(row.key), ro: row.readonly }" @input="mark(row.key)"></el-input>
+          </template>
+        </el-table-column>
+        <el-table-column label="类型" min-width="70"><template #default="{ row }"><span class="muted" v-text="row.type"></span></template></el-table-column>
+        <el-table-column label="说明" min-width="220"><template #default="{ row }"><span class="cfg-desc" v-text="row.desc"></span></template></el-table-column>
+      </el-table>
+      <!-- 回到顶部：跟随表体的滚动，绝对定位在列表卡片右下角 -->
+      <el-backtop :target="'#' + $cid + ' .list-card .el-table .el-scrollbar__wrap'" :right="22" :bottom="68" :visibility-height="120"></el-backtop>
+      <div class="pager pager-note"><span>保存后缓存立即失效；逐项校验类型与取值范围，一项不合法则整组不保存。修改会记入操作日志（记录修改前后的值）。</span></div>
+    </div>
+  </div>
+</div>
+</script>
+
+<!-- PC：403 / 404 -->
+<script type="text/x-template" id="tpl-pc-error">
+<div class="err" :class="code === 403 ? 'err-403' : 'err-404'">
+  <div class="err-card card">
+    <b class="err-code" v-text="code"></b>
+    <b class="err-title" v-text="code === 403 ? '没有权限访问这个页面' : '页面不存在或已被移除'"></b>
+    <p class="err-sub" v-text="code === 403 ? '当前账号的角色不包含所需权限。需要访问请联系平台管理员调整角色。' : '请检查地址是否正确，或者从左侧菜单重新进入。'"></p>
+    <div class="err-acts">
+      <el-button @click="$toast('原型示意：返回上一页')">返回上一页</el-button>
+      <el-button type="primary" grad @click="$toast('原型示意：回到工作台')">回到工作台</el-button>
+    </div>
+  </div>
+</div>
+</script>
+
+<!-- ============================================================
+     手机端（Vant）：工作台、授权分配、Nginx 配置、门户菜单、Nginx 状态、系统参数、错误页
+     ============================================================ -->
+
+<!-- 手机：工作台 -->
+<script type="text/x-template" id="tpl-m-dashboard">
+<m-frame page="dashboard" :nav-open="navOpen">
+  <div class="ms-body">
+  <div class="ms" ref="scroll">
+    <van-grid :column-num="3" :border="false" class="m-stats">
+      <van-grid-item v-for="s in stats" :key="s.key" :class="'t-' + s.tone">
+        <div class="m-stat"><span class="tile sm"><van-icon :name="s.vicon"></van-icon></span><b v-text="s.value"></b><i v-text="s.label"></i><em v-text="s.note"></em></div>
+      </van-grid-item>
+    </van-grid>
+    <van-cell-group inset title="Nginx 状态" class="m-group">
+      <van-cell title="服务" :value="'运行中 · 1.27.3'"><template #value><van-tag type="success">运行中</van-tag><span class="cell-after" v-text="'1.27.3'"></span></template></van-cell>
+      <van-cell title="当前生效版本" value="v23" :label="'2026-11-25 20:00 · admin'"></van-cell>
+      <van-cell title="待发布变更" is-link @click="$toast('原型示意：进入 Nginx 配置管理')"><template #value><van-tag type="warning">2 条待发布</van-tag></template></van-cell>
+      <van-cell title="上次校验" value="通过" label="2 分钟前 · 34 条规则"></van-cell>
+    </van-cell-group>
+    <van-grid :column-num="4" :border="false" class="m-quick">
+      <van-grid-item v-for="q in quick" :key="q.text" :icon="q.icon" :text="q.text" @click="$toast('原型示意：' + q.text)"></van-grid-item>
+    </van-grid>
+    <van-cell-group inset title="应用运行状态" class="m-group">
+      <van-cell v-for="a in healthRows" :key="a.id" center is-link @click="$toast('原型示意：进入应用健康检查')">
+        <template #icon><img class="m-ico m-ico-lg" :src="a.ico" alt=""></template>
+        <template #title><span class="m-row-title" v-text="a.name"></span></template>
+        <template #label><span v-text="a.checked + ' · ' + (a.latency ? ('响应 ' + a.latency) : '连接失败')"></span></template>
+        <template #value><van-tag :type="a.health === 'bad' ? 'danger' : 'success'" v-text="a.health === 'bad' ? '异常' : '正常'"></van-tag></template>
+      </van-cell>
+    </van-cell-group>
+    <div class="m-tip-box"><van-icon name="info-o"></van-icon><span>数据每 5 秒刷新 · 2026-11-26 09:41 星期四</span></div>
+  </div>
+  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  </div>
+</m-frame>
+</script>
+
+<!-- 手机：授权权限分配。先选授权码（或应用），再勾选 -->
+<script type="text/x-template" id="tpl-m-assign">
+<m-frame page="auth-assign" :nav-open="navOpen">
+  <div class="ml">
+    <div class="ml-search">
+      <van-dropdown-menu active-color="#5b6cff">
+        <van-dropdown-item v-model="mode" :options="modeOptions"></van-dropdown-item>
+      </van-dropdown-menu>
+      <van-cell :title="currentName" :label="currentSub" is-link center @click="pickOpen = true">
+        <template #value><span class="muted">切换</span></template>
+      </van-cell>
+    </div>
+    <div class="ml-body">
+    <div ref="scroll" class="ml-scroll">
+      <div class="ml-count" v-text="'已选 ' + checked.length + ' 个'"></div>
+      <van-cell-group inset>
+        <van-checkbox-group v-model="checked">
+          <van-cell v-for="n in tree" :key="n.id" :title="n.label" clickable @click="toggle(n.id)">
+            <template #icon><img v-if="n.ico" class="m-ico" :src="n.ico" alt=""></template>
+            <template #label><span v-text="n.meta"></span></template>
+            <template #right-icon><van-checkbox :name="n.id" :disabled="n.disabled"></van-checkbox></template>
+          </van-cell>
+        </van-checkbox-group>
+      </van-cell-group>
+      <p class="m-tip-box"><van-icon name="warning-o"></van-icon><span v-text="'保存后立即影响 ' + (mode === 'code' ? 1 : 0) + ' 个在线会话'"></span></p>
+    </div>
+    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    </div>
+    <div class="m-bar"><van-button type="primary" block round @click="save">保存授权</van-button></div>
+  </div>
+  <van-popup :show="pickOpen" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '70%' }" @update:show="pickOpen = $event">
+    <div class="m-pop-title" v-text="mode === 'code' ? '选择授权码' : '选择应用'"></div>
+    <div class="m-pop-body">
+      <van-search v-model="kw" shape="round" :placeholder="mode === 'code' ? '搜索授权码' : '搜索应用'"></van-search>
+      <van-cell-group>
+        <van-cell v-for="r in pickList" :key="r.id" :title="r.name" :label="r.sub" clickable @click="pick(r)">
+          <template #value><van-icon v-if="r.id === current" name="success" color="#5b6cff"></van-icon></template>
+        </van-cell>
+      </van-cell-group>
+    </div>
+  </van-popup>
+</m-frame>
+</script>
+
+<!-- 手机：Nginx 配置管理 -->
+<script type="text/x-template" id="tpl-m-nginx">
+<m-frame page="proxy-nginx" :nav-open="navOpen">
+  <div class="ms-body">
+  <div class="ms" ref="scroll">
+    <van-cell-group inset class="m-group">
+      <van-cell title="Nginx 服务"><template #value><van-tag type="success">运行中</van-tag></template><template #label>1.27.3 · 已运行 36 天</template></van-cell>
+      <van-cell title="当前生效版本" value="v23" label="2026-11-25 20:00 · admin"></van-cell>
+      <van-cell title="待发布变更"><template #value><van-tag type="warning">2 条</van-tag></template><template #label>新增 1 · 修改 1</template></van-cell>
+      <van-cell title="上次校验" value="通过" label="2 分钟前 · 34 条规则"></van-cell>
+      <van-cell title="Agent 连接" value="正常" label="响应 4 ms"></van-cell>
+    </van-cell-group>
+    <van-grid :column-num="3" :border="false" class="m-quick">
+      <van-grid-item icon="description" text="预览配置" @click="$toast('原型示意：预览将要发布的片段')"></van-grid-item>
+      <van-grid-item icon="passed" text="校验" @click="$toast('原型示意：调用 Agent 做暂存校验')"></van-grid-item>
+      <van-grid-item icon="upgrade" text="发布" @click="openPublish"></van-grid-item>
+      <van-grid-item icon="replay" text="重载" @click="reload"></van-grid-item>
+      <van-grid-item icon="warning-o" text="错误日志" @click="$toast('原型示意：查看 error.log 尾部')"></van-grid-item>
+      <van-grid-item icon="clock-o" text="发布记录" @click="$toast('原型示意：进入配置发布记录')"></van-grid-item>
+    </van-grid>
+    <div class="m-card">
+      <div class="m-card-head"><b>将要发布的片段 · 34 条规则</b><van-tag plain type="primary">与线上不一致 2 处</van-tag></div>
+      <pre class="code m-code"><code v-html="ngxDiff"></code></pre>
+    </div>
+    <div class="m-card">
+      <div class="m-card-head"><b>本次变更清单</b></div>
+      <van-cell-group :border="false">
+        <van-cell title="/task" label="新增 · 任务管理系统"><template #value><van-tag type="success">新增</van-tag></template></van-cell>
+        <van-cell title="读取超时 60s → 120s" label="修改 · 任务管理系统-主入口"><template #value><van-tag type="warning">修改</van-tag></template></van-cell>
+      </van-cell-group>
+      <div class="chg-foot"><van-icon name="passed"></van-icon><span>规则无冲突，目标地址均在允许网段内</span></div>
+    </div>
+    <div class="m-bottom"></div>
+  </div>
+  <!-- 回到顶部：挂在滚动区外面，绝对定位在右下角，滚动超过 200px 才出现 -->
+  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  </div>
+  <van-popup :show="publish" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '88%' }" @update:show="publish = $event">
+    <div class="m-pop-title">发布配置</div>
+    <div class="m-pop-body">
+      <van-steps :active="0" active-color="#5b6cff" class="m-steps">
+        <van-step>校验</van-step><van-step>发布</van-step><van-step>验证</van-step>
+      </van-steps>
+      <van-cell-group inset title="本次变更">
+        <van-cell title="/task" label="新增 · 任务管理系统"><template #value><van-tag type="success">新增</van-tag></template></van-cell>
+        <van-cell title="读取超时 60s → 120s" label="修改 · 任务管理系统-主入口"><template #value><van-tag type="warning">修改</van-tag></template></van-cell>
+      </van-cell-group>
+      <van-checkbox v-model="ack" class="m-ack">我已知悉变更内容，发布后立即生效</van-checkbox>
+    </div>
+    <div class="m-bar"><van-button type="primary" block round :disabled="!ack" @click="doPublish">确认发布</van-button></div>
+  </van-popup>
+</m-frame>
+</script>
+
+<!-- 手机：门户菜单编辑 -->
+<script type="text/x-template" id="tpl-m-menu">
+<m-frame page="app-menu" :nav-open="navOpen">
+  <div class="ml">
+    <div class="ml-search">
+      <van-notice-bar left-icon="info-o" text="调整后立即影响所有门户用户的菜单" />
+    </div>
+    <div class="ml-body">
+    <div ref="scroll" class="ml-scroll">
+      <van-cell-group inset v-for="(g, gi) in editGroups" :key="g.id" class="m-group">
+        <template #title>
+          <div class="m-grp-title">
+            <van-button size="mini" plain icon="arrow-up" :disabled="gi === 0" @click.stop="moveGroup(gi, -1)"></van-button>
+            <van-button size="mini" plain icon="arrow-down" :disabled="gi === editGroups.length - 1" @click.stop="moveGroup(gi, 1)"></van-button>
+            <img v-if="g.ico" class="m-ico" :src="g.ico" alt="">
+            <b v-text="g.name"></b><i v-text="g.apps.length + ' 个应用'"></i>
+          </div>
+        </template>
+        <van-swipe-cell v-for="(a, ai) in g.apps" :key="a.id">
+          <div class="m-menu-row">
+            <img v-if="a.ico" class="m-ico" :src="a.ico" alt="">
+            <span v-else class="tile xs t-slate"><b v-text="a.name.charAt(0)"></b></span>
+            <div class="m-item-text"><b v-text="a.name"></b><i v-text="a.path + ' · ' + a.groupName"></i></div>
+            <van-switch v-model="a.show" size="22" @change="dirty = true"></van-switch>
+          </div>
+          <template #right>
+            <van-button square type="primary" plain icon="arrow-up" class="sw-btn" :disabled="ai === 0" @click="moveApp(gi, ai, -1)"></van-button>
+            <van-button square type="primary" plain icon="arrow-down" class="sw-btn" :disabled="ai === g.apps.length - 1" @click="moveApp(gi, ai, 1)"></van-button>
+            <van-button square type="primary" plain icon="exchange" class="sw-btn" @click="openMove(a)"></van-button>
+          </template>
+        </van-swipe-cell>
+        <div v-if="!g.apps.length" class="m-tip">这个分组下没有应用</div>
+      </van-cell-group>
+      <div class="m-tip-box"><van-icon name="info-o"></van-icon><span>左右滑动应用行可以上移、下移或移动到其他分组</span></div>
+    </div>
+    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    </div>
+    <div class="m-bar"><van-button plain type="primary" round :disabled="!dirty" @click="resetEdit">撤销</van-button><van-button type="primary" round :disabled="!dirty" @click="save">保存</van-button></div>
+  </div>
+  <van-popup :show="!!moving" position="bottom" round :teleport="canvasSel">
+    <van-picker :show-toolbar="true" title="移动到分组" :columns="groupCols" confirm-button-text="确定" cancel-button-text="取消" @confirm="doMove" @cancel="moving = null"></van-picker>
+  </van-popup>
+</m-frame>
+</script>
+
+<!-- 手机：Nginx 服务状态 -->
+<script type="text/x-template" id="tpl-m-ngx">
+<m-frame page="monitor-nginx" :nav-open="navOpen">
+  <div class="ms-body">
+  <div class="ms" ref="scroll">
+    <van-cell-group inset class="m-group">
+      <van-cell title="运行状态"><template #value><van-tag type="success">运行中</van-tag></template><template #label>master 进程 PID 1</template></van-cell>
+      <van-cell title="版本" :value="'nginx ' + ngx.version" :label="'启动于 ' + ngx.startedAt + ' · 已运行 ' + ngx.upDays + ' 天'"></van-cell>
+      <van-cell title="最近一次重载" :value="ngx.reloadAt" :label="'累计重载 ' + ngx.reloads + ' 次'"></van-cell>
+      <van-cell title="生效片段" :value="ngx.fragVer" :label="'哈希 ' + ngx.fragHash + ' · 与线上一致'"></van-cell>
+    </van-cell-group>
+    <van-cell-group inset title="进程" class="m-group">
+      <van-cell v-for="p in ngx.procs" :key="p.pid">
+        <template #title><van-tag :type="p.role === 'master' ? 'primary' : 'default'" plain v-text="p.role"></van-tag><span class="cell-title" v-text="'PID ' + p.pid"></span></template>
+        <template #label><span v-text="'启动 ' + p.started + ' · 父进程 ' + p.ppid"></span></template>
+        <template #value><span class="muted" v-text="p.cpu + ' · ' + p.mem"></span></template>
+      </van-cell>
+    </van-cell-group>
+    <van-cell-group inset title="片段文件" class="m-group">
+      <van-cell title="路径" value="/etc/nginx/uamp/uamp.conf" :border="true"></van-cell>
+      <van-cell title="写入时间" :value="ngx.fragAt"></van-cell>
+      <van-cell title="规则数" value="34"></van-cell>
+    </van-cell-group>
+    <div class="m-card">
+      <div class="m-card-head"><b>error.log 尾部</b><span class="muted" v-text="'最近 ' + lines + ' 行'"></span></div>
+      <div class="m-inline-tools">
+        <van-stepper v-model="lines" integer :min="50" :max="1000" :step="50"></van-stepper>
+        <van-button size="small" plain icon="replay" @click="$toast('已刷新错误日志')">刷新</van-button>
+      </div>
+      <pre class="code m-code"><code v-for="(l, i) in shownLog" :key="i" :class="'lv-' + level(l)" v-text="l"></code></pre>
+    </div>
+    <div class="m-bottom"></div>
+  </div>
+  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  </div>
+</m-frame>
+</script>
+
+<!-- 手机：系统参数。按分组折叠，值直接在行上改 -->
+<script type="text/x-template" id="tpl-m-config">
+<m-frame page="system-config" :nav-open="navOpen">
+  <div class="ml">
+    <div class="ml-search"><van-notice-bar left-icon="info-o" :text="changedKeys.length ? '有 ' + changedKeys.length + ' 项未保存' : '按分组展示参数，内置参数只读'"></van-notice-bar></div>
+    <div class="ml-body">
+    <div ref="scroll" class="ml-scroll">
+      <van-collapse v-model="opened" accordion class="m-collapse">
+        <van-collapse-item v-for="g in groups" :key="g.key" :name="g.key" :title="g.name" :value="g.items.length + ' 项'">
+          <div class="cfg-item" v-for="row in g.items" :key="row.key" :class="{ changed: isChanged(row.key), ro: row.readonly }">
+            <div class="cfg-text"><b v-text="row.label"></b><code v-text="row.key"></code><i v-text="row.desc"></i></div>
+            <van-switch v-if="row.type === 'bool' && !row.readonly" v-model="draft[row.key]" size="22" :active-value="'true'" :inactive-value="'false'" @change="mark(row.key)"></van-switch>
+            <button v-else type="button" class="cfg-val" :disabled="row.readonly" @click="edit(row)"><span :class="{ mono: row.type !== 'bool' }" v-text="draft[row.key] || '（空）'"></span><van-icon v-if="!row.readonly" name="arrow"></van-icon></button>
+          </div>
+        </van-collapse-item>
+      </van-collapse>
+      <div class="m-bottom"></div>
+    </div>
+    <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="72" :offset="200"></van-back-top>
+    </div>
+    <div class="m-bar"><van-button plain type="primary" round :disabled="!changedKeys.length" @click="discard">放弃修改</van-button><van-button type="primary" round :disabled="!changedKeys.length" @click="save">保存修改</van-button></div>
+  </div>
+  <van-dialog :show="!!editing" title="修改参数" show-cancel-button confirm-button-text="保存" cancel-button-text="取消" :teleport="canvasSel" :before-close="onEditClose">
+    <div class="m-edit">
+      <b v-if="editing" v-text="editing.label"></b>
+      <van-field v-if="editing" v-model="editVal" :type="editing.type === 'json' ? 'textarea' : 'text'" rows="3" autosize class="mono-field" :placeholder="editing.desc"></van-field>
+    </div>
+  </van-dialog>
+</m-frame>
+</script>
+
+<!-- 手机：403 / 404 -->
+<script type="text/x-template" id="tpl-m-error">
+<m-frame :page="null" :title="code === 403 ? '没有权限' : '页面不存在'" :back="true">
+  <div class="ms m-center">
+    <div class="m-err">
+      <b class="err-code" v-text="code"></b>
+      <b class="err-title" v-text="code === 403 ? '没有权限访问这个页面' : '页面不存在或已被移除'"></b>
+      <p class="err-sub" v-text="code === 403 ? '当前账号的角色不包含所需权限。需要访问请联系平台管理员调整角色。' : '请检查地址是否正确，或者从菜单重新进入。'"></p>
+      <div class="m-err-acts">
+        <van-button type="primary" round block @click="$toast('原型示意：回到工作台')">回到工作台</van-button>
+        <van-button v-if="code !== 403" plain type="primary" round block @click="$toast('原型示意：返回上一页')">返回上一页</van-button>
+      </div>
+    </div>
+  </div>
+</m-frame>
+</script>
+
+<!-- ============================================================
+     手机端（Vant）：门户的验证页、首页、会话面板，后台登录页
+     ============================================================ -->
+
+<!-- 手机：授权验证页 -->
+<script type="text/x-template" id="tpl-m-verify">
+<div class="ma">
+  <div class="ma-scroll">
+    <div class="ma-brand" :class="mc('hero', 'pm-lin')" :data-n="m('hero')">
+      <span class="logo-grad">U</span>
+      <div class="ma-brand-text"><b>UAMP 统一应用管理平台</b><i>应用门户</i></div>
+      <lang-switch class="ma-lang"></lang-switch>
+    </div>
+    <div class="ma-card card" :class="mc('form')" :data-n="m('form')">
+      <b class="ma-title">授权验证</b>
+      <p class="ma-sub">验证通过后打开应用门户。会话持续使用会自动续期，期间对每个应用的访问都会被记录。</p>
+      <van-field v-model="code" class="code-field" left-icon="shield-o" placeholder="请输入管理员发给你的授权码" clearable :border="false" @keyup.enter="submit"></van-field>
+      <p v-if="err" class="ma-err"><van-icon name="warning-o"></van-icon><span v-text="err"></span></p>
+      <van-button type="primary" block round :loading="loading" loading-text="验证中…" @click="submit">进入应用门户</van-button>
+      <p class="ma-help">没有授权码？请联系平台管理员获取</p>
+    </div>
+  </div>
+  <footer class="site-footer m-foot" :class="mc('beian')" :data-n="m('beian')">
+    <span class="foot-copy">© 2026 UAMP 统一应用管理平台 · 仅限授权用户访问</span>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a class="beian-ps" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
+  </footer>
+</div>
+</script>
+
+<!-- 手机：应用门户首页 -->
+<script type="text/x-template" id="tpl-m-portal">
+<div class="mp">
+  <van-nav-bar :title="$lang.now === 'en' ? 'Portal' : '应用门户'" :border="false" class="mp-nav" :class="mc('top', 'pm-lin')" :data-n="m('top')">
+    <template #right>
+      <button type="button" class="mp-admin" :class="mc('admin')" :data-n="m('admin')" @click="goAdmin"><van-icon name="manager-o"></van-icon><span v-text="$lang.now === 'en' ? 'Admin' : '管理后台'"></span></button>
+      <button type="button" class="mf-avatar" aria-label="打开会话信息" @click="sheet = true">合</button>
+    </template>
+  </van-nav-bar>
+  <div class="mp-search" :class="mc('search', 'pm-r')" :data-n="m('search')"><van-search v-model="q" shape="round" placeholder="搜索应用"></van-search></div>
+  <div class="mp-body">
+  <div ref="scroll" class="mp-scroll">
+    <div class="mp-hello"><b v-text="'你好，' + $d.portalUser"></b><i v-text="'当前授权码可访问 ' + appCount + ' 个应用 · 会话时长 7 天，持续使用会自动续期'"></i><span class="session-chip"><van-icon name="clock-o"></van-icon>剩余 6 天 21 小时</span></div>
+    <section v-for="g in groups" :key="g.name" class="mp-group" :class="'t-' + g.tone">
+      <div class="mp-group-head"><van-icon name="cluster-o"></van-icon><b v-text="g.name"></b></div>
+      <div class="mp-grid" :class="g === groups[0] ? mc('cards', 'pm-r') : null" :data-n="g === groups[0] ? m('cards') : null">
+        <button v-for="a in g.apps" :key="a.id" type="button" class="mp-app" :class="'t-' + a.tone" @click="$toast('原型示意：打开 ' + a.name)">
+          <img class="mp-ico" :src="a.ico" alt="">
+          <b v-text="a.name"></b>
+          <i v-text="a.desc"></i>
+        </button>
+      </div>
+    </section>
+    <van-empty v-if="!groups.length" description="没有匹配的应用"></van-empty>
+    <div class="m-bottom"></div>
+  </div>
+  <van-back-top v-if="scrollEl" :target="scrollEl" :teleport="null" :right="14" :bottom="16" :offset="200"></van-back-top>
+  </div>
+  <footer class="site-footer m-foot" :class="mc('beian', 'pm-in')" :data-n="m('beian')">
+    <span class="foot-copy">© 2026 UAMP 统一应用管理平台</span>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a class="beian-ps" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
+  </footer>
+
+  <!-- 会话信息：从底部弹出。语言切换与退出登录也在这里 -->
+  <van-popup :show="sheet" position="bottom" round closeable close-icon-position="top-left" class="m-pop" :style="{ height: '84%' }" @update:show="sheet = $event">
+    <div class="m-pop-title">会话信息</div>
+    <div class="m-pop-body">
+      <div class="m-user"><span class="avatar-grad">合</span><div class="m-item-text"><b v-text="$d.portalUser"></b><i v-text="$d.codes[0].mask"></i></div><van-tag type="success">在线</van-tag></div>
+      <van-cell-group inset>
+        <van-cell title="登录时间" value="2026-11-26 09:41"></van-cell>
+        <van-cell title="会话时长" value="7 天（管理员为该授权码设置）"></van-cell>
+        <van-cell title="剩余时间" value="6 天 21 小时"></van-cell>
+        <van-cell title="来源 IP" value="10.20.14.36" class="mono-cell"></van-cell>
+        <van-cell title="设备" value="Chrome 131 · Windows 11"></van-cell>
+        <van-cell title="可访问应用" value="3 个"></van-cell>
+      </van-cell-group>
+      <van-cell-group inset title="语言" class="m-group">
+        <van-cell title="中文 / EN"><template #value><lang-switch></lang-switch></template></van-cell>
+      </van-cell-group>
+      <div class="sess-renew m-renew"><van-icon name="replay"></van-icon><span>持续使用会自动续期，不需要手动操作</span></div>
+      <div class="m-pop-foot"><van-button block round plain type="primary" @click="sheet = false">返回门户</van-button><van-button block round type="danger" @click="logout">退出登录</van-button></div>
+    </div>
+  </van-popup>
+</div>
+</script>
+
+<!-- 手机：管理后台登录页 -->
+<script type="text/x-template" id="tpl-m-login">
+<div class="ma">
+  <div class="ma-scroll">
+    <div class="ma-brand" :class="mc('hero', 'pm-lin')" :data-n="m('hero')">
+      <span class="logo-grad">U</span>
+      <div class="ma-brand-text"><b>UAMP 管理后台</b><i>管理员入口</i></div>
+      <lang-switch class="ma-lang"></lang-switch>
+    </div>
+    <div class="ma-card card" :class="mc('form')" :data-n="m('form')">
+      <b class="ma-title">管理员登录</b>
+      <p class="ma-sub">使用管理员账号登录</p>
+      <van-cell-group :border="false">
+        <van-field v-model="user" label="用户名" left-icon="manager-o" placeholder="请输入用户名" clearable></van-field>
+        <van-field v-model="pwd" type="password" label="密码" left-icon="lock" placeholder="请输入密码" :right-icon="'closed-eye'"></van-field>
+      </van-cell-group>
+      <p v-if="err" class="ma-err"><van-icon name="warning-o"></van-icon><span v-text="err"></span></p>
+      <van-button type="primary" block round :loading="loading" loading-text="登录中…" @click="doLogin">登录</van-button>
+      <p class="ma-help">连续输错 5 次将锁定 10 分钟</p>
+    </div>
+  </div>
+  <footer class="site-footer m-foot" :class="mc('beian')" :data-n="m('beian')">
+    <span class="foot-copy">© 2026 UAMP 统一应用管理平台</span>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a class="beian-ps" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
+  </footer>
+</div>
 </script>
 
 <script src="doc-helper.js"></script>
 <script src="vendor/vue.global.prod.js"></script>
 <script src="vendor/element-plus/index.full.min.js"></script>
 <script src="vendor/element-plus/icons.iife.min.js"></script>
-<script src="proto.js?v=5"></script>
+<script src="vendor/vant/vant.min.js"></script>
+<script src="proto-pages.js?v=1"></script>
+<script src="proto.js?v=7"></script>
 </body>
 </html>

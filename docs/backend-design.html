@@ -18,7 +18,7 @@
 │   ├── __init__.py                 # 导入 Celery 应用
 │   ├── settings/
 │   │   ├── __init__.py
-│   │   ├── base.py                 # 公共配置：应用注册、数据库、缓存、Cookie、DRF
+│   │   ├── base.py                 # 公共配置：应用注册、数据库、缓存、Cookie、DRF、时区
 │   │   ├── dev.py                  # 本地开发：DEBUG、本地依赖、Agent 走 TCP
 │   │   └── prod.py                 # 生产：敏感项全部取自环境变量
 │   ├── urls.py                     # 总路由：/api/v1/ 下挂各 app 路由；/healthz、/readyz
@@ -41,7 +41,7 @@
 │       （每个 app 内部结构相同，见下）
 │
 ├── common/
-│   ├── models.py                   # BaseModel、LogModel、默认过滤逻辑删除的 Manager
+│   ├── models.py                   # BaseModel（统一的六个基础字段）、默认过滤已删除数据的 Manager、逻辑删除、当前管理员
 │   ├── pagination.py               # 统一分页：page / page_size → {list, total, page, page_size}
 │   ├── cache.py                    # Redis 键名常量与读写封装
 │   ├── throttling.py               # 验证频率、登录失败计数
@@ -101,18 +101,77 @@
         <tr><td><code>SECRET_KEY</code></td><td>Django 密钥，每个环境独立生成</td></tr>
         <tr><td><code>DEBUG</code></td><td>生产必须为 False</td></tr>
         <tr><td><code>ALLOWED_HOSTS</code></td><td>平台域名</td></tr>
+        <tr><td><code>TZ</code></td><td>容器时区，取值固定为 <code>Asia/Shanghai</code>，编排文件把它传给全部容器。规则见下面的<a href="#timezone">时间与时区</a></td></tr>
         <tr><td><code>CSRF_TRUSTED_ORIGINS</code></td><td>平台域名的 HTTPS 地址，后台接口的 Origin 校验依赖它</td></tr>
         <tr><td><code>MYSQL_HOST / PORT / DATABASE / USER / PASSWORD</code></td><td>数据库连接。MySQL 与 Redis 是平台专用的外部实例，连接信息来自部署配置，不写进代码</td></tr>
         <tr><td><code>REDIS_URL</code></td><td>Redis 连接，同时作为缓存与 Celery broker。形如 <code>redis://:密码@主机:6379/DB号</code>，密码做 URL 编码；DB 号只属于平台</td></tr>
         <tr><td><code>AUTH_CODE_PEPPER</code></td><td>授权码与会话令牌的哈希密钥，<strong>投入使用后不可更换</strong></td></tr>
         <tr><td><code>AGENT_SOCKET</code> / <code>AGENT_TOKEN</code></td><td>Agent 的 Unix socket 路径与共享令牌（开发环境可用 <code>AGENT_BASE_URL</code> 走 TCP）</td></tr>
         <tr><td><code>NGINX_INTERNAL_CIDRS</code></td><td>允许调用内部鉴权接口的来源网段（Nginx 所在网络）</td></tr>
-        <tr><td><code>MEDIA_ROOT</code></td><td>应用图标等上传文件的存放目录（挂载卷）</td></tr>
       </tbody>
   </table>
   </div>
   <p>与安全相关的固定配置写在 <code>base.py</code>，不开放为参数：后台会话 Cookie 名 <code>uamp_admin_session</code>、路径 <code>/api/v1</code>、HttpOnly、SameSite=Strict、空闲 30 分钟过期；授权会话 Cookie 名 <code>uamp_session</code>、路径 <code>/</code>、HttpOnly、SameSite=Lax；生产环境全部 Cookie 强制 Secure。</p>
+  <p>平台对外只提供 HTTPS，TLS 在 Nginx 终止。后端收到的是 Nginx 转发过来的明文请求，下面几项因此写成固定配置；与 HTTPS 相关的只有开发配置 <code>settings/dev.py</code> 可以例外（本地调试走 <code>http://localhost</code>，关闭 Cookie 的 <code>Secure</code>）：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>配置</th><th>取值</th><th>作用</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>SECURE_PROXY_SSL_HEADER</code></td><td><code>("HTTP_X_FORWARDED_PROTO", "https")</code></td><td>让 <code>request.is_secure()</code> 返回真。Nginx 转发时用 <code>$scheme</code> 覆盖 <code>X-Forwarded-Proto</code>，客户端自带的值到不了后端。CSRF 的来源校验（浏览器的 Origin 是 <code>https://</code> 地址）与拼绝对地址都依赖它</td></tr>
+        <tr><td><code>SESSION_COOKIE_SECURE</code>、<code>CSRF_COOKIE_SECURE</code></td><td><code>True</code></td><td>会话与 CSRF Cookie 只经 HTTPS 发送</td></tr>
+        <tr><td><code>SECURE_CONTENT_TYPE_NOSNIFF</code>、<code>X_FRAME_OPTIONS</code>、<code>SECURE_REFERRER_POLICY</code></td><td>开启、<code>DENY</code>、<code>strict-origin-when-cross-origin</code></td><td>平台接口响应的安全头，与 Nginx 给页面加的保持一致</td></tr>
+        <tr><td><code>SECURE_SSL_REDIRECT</code>、<code>SECURE_HSTS_SECONDS</code></td><td>不开启</td><td>跳转与 HSTS 都由 Nginx 负责：后端只对内，见不到用户的 HTTP 请求；HSTS 要连同应用代理的响应一起加，只在后端加会漏掉</td></tr>
+      </tbody>
+    </table>
+  </div>
   <p>系统参数的读取统一走 <code>system.services.get_config(key)</code>：先读 Redis（整包缓存），未命中再查库。参数保存后删除缓存键，下一次读取即为新值。</p>
+
+  <h3 id="timezone">时间与时区</h3>
+  <p>平台里的时间一律是北京时间（东八区）：数据库里存的、接口里传的、页面上显示的、Nginx 与 Agent 日志里写的都是同一个时区，彼此对照不需要换算。时间值一律<strong>不带时区信息</strong>，格式 <code>YYYY-MM-DD HH:mm:ss</code>。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>环节</th><th>设置</th><th>效果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>容器</td><td>环境变量 <code>TZ=Asia/Shanghai</code>，编排文件传给 web、worker、beat、nginx、nginx-manager</td><td>Nginx 的访问日志与错误日志、Agent 的审计日志、Gunicorn 的启动日志、容器里手工执行的命令都按北京时间计时</td></tr>
+        <tr><td>Django</td><td><code>USE_TZ = False</code>、<code>TIME_ZONE = 'Asia/Shanghai'</code></td><td><code>timezone.now()</code> 返回不带时区的北京时间，写进数据库的就是它。加载配置时 Django 会按 <code>TIME_ZONE</code> 设置进程自己的时区，所以只要加载了 Django 配置，取到的时间就一定是北京时间，与容器的 <code>TZ</code> 无关</td></tr>
+        <tr><td>接口</td><td><code>DATETIME_FORMAT</code> 与 <code>DATETIME_INPUT_FORMATS</code> 都是 <code>%Y-%m-%d %H:%M:%S</code></td><td>出参是 <code>2026-11-26 09:41:12</code> 这样的字符串，入参只接受这一种写法</td></tr>
+        <tr><td>Celery</td><td><code>timezone='Asia/Shanghai'</code>、<code>enable_utc=False</code></td><td>定时任务的时刻按北京时间解释：清理任务是北京时间凌晨 3 点</td></tr>
+        <tr><td>MySQL 连接</td><td>连接建立时执行 <code>SET time_zone = '+08:00'</code></td><td>只作用于平台自己的连接，不改共享实例的全局设置。<code>datetime</code> 列本身不带时区，这一步保证 SQL 里的 <code>NOW()</code> 一类函数（平台代码里不使用）也落在正确的时区</td></tr>
+        <tr><td>Nginx 日志</td><td>采集时按日志自带的时区偏移换算</td><td><code>$time_iso8601</code> 写出的是 <code>2026-11-26T09:41:12+08:00</code>。采集任务按这个偏移换算成北京时间后入库，不依赖采集任务所在容器的时区</td></tr>
+        <tr><td>前端</td><td>原样显示</td><td>接口返回的时间已经是北京时间，前端只调整显示格式，不做时区换算；浏览器所在时区不同，显示结果也一样</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code># file: config/settings/base.py
+TIME_ZONE = "Asia/Shanghai"             # 全平台统一北京时间，必须与编排文件传入的 TZ 一致
+USE_TZ = False                          # 存不带时区的本地时间：用数据库客户端直接查看，看到的就是北京时间
+
+DATABASES = {
+    "default": {
+        # …
+        "OPTIONS": {"init_command": "SET time_zone = '+08:00'"},   # 会话级设置，不动共享实例的全局时区
+    }
+}
+
+REST_FRAMEWORK = {
+    # …
+    "DATETIME_FORMAT": "%Y-%m-%d %H:%M:%S",
+    # 入参只接受不带时区的时间。DRF 默认接受带偏移量的 ISO 8601 写法（…Z、…+08:00）并把它换成 UTC 再存：
+    # 实测 09:02:03+08:00 会存成 01:02:03。限定格式之后，这类入参直接返回 10001
+    "DATETIME_INPUT_FORMATS": ["%Y-%m-%d %H:%M:%S"],
+}</code></pre>
+<pre><code># file: config/celery.py
+app.conf.update(
+    timezone="Asia/Shanghai",            # 定时任务的时刻按北京时间解释
+    enable_utc=False,
+    # …
+)</code></pre>
+  <p>两条约定：<strong>业务代码取当前时间一律用 <code>django.utils.timezone.now()</code></strong>，不要用 <code>datetime.utcnow()</code>、<code>datetime.now(timezone.utc)</code>，带时区的时间与库里不带时区的时间不能比较，Django 会直接抛 <code>TypeError</code>；确实要处理带时区的时间（目前只有采集 Nginx 访问日志）时，先换算成北京时间再去掉时区信息。<code>requirements/base.txt</code> 里固定带上 <code>tzdata</code>（纯 Python 的时区数据），Windows 这类没有系统时区数据的开发环境也能正常运行。</p>
+  <p>以上行为已逐条实测（Django 5.2、DRF 3.x、MySQL 8.4.13 与 Nginx 的 alpine 镜像）：<code>USE_TZ = False</code> 时 <code>manage.py check</code> 没有任何告警；容器不设 <code>TZ</code> 时，加载配置之后 <code>timezone.now()</code> 同样是北京时间；Nginx 容器设 <code>TZ=Asia/Shanghai</code> 后访问日志里写的是 <code>+08:00</code>，不设则是 <code>+00:00</code>；MySQL 实例的全局时区是 UTC 时，平台账号在连接上执行 <code>SET time_zone = '+08:00'</code> 后 <code>NOW()</code> 就是北京时间，不需要管理权限。</p>
 
   <h3>外部 MySQL 与 Redis 的使用约定</h3>
   <p>MySQL 与 Redis 是平台专用的外部实例——内网开发环境是 NAS 上按项目隔离的共享实例。实例不由平台管理，下面这些约定决定了代码在实例受限或数据丢失时的表现：</p>
@@ -124,7 +183,9 @@
       <tbody>
         <tr><td>连接要复用</td><td>到实例的网络往返省不掉：新建一个 MySQL 连接（含 TLS 握手）在 NAS 上实测 30 到 40 毫秒。<code>CONN_MAX_AGE</code> 设为 60，进程内的连接跨请求复用</td></tr>
         <tr><td>连接数有上限</td><td>实例的 <code>max_connections</code> 是全局的（NAS 上为 151，所有项目共用）。Gunicorn 3 个进程加 Celery 4 个并发各复用一个连接，平台合计约 7 个；调大进程或并发数之前先算这个数</td></tr>
-        <tr><td>账号只有本库权限</td><td>平台的账号对自己的库之外没有任何权限，也没有全局的 PROCESS、RELOAD 等管理权限。备份用 <code>mysqldump --no-tablespaces</code>；代码里不做 <code>FLUSH TABLES</code> 这类需要管理权限的操作</td></tr>
+        <tr><td>只有逻辑删除</td><td>全部表继承同一个 <code>BaseModel</code>，带 <code>id</code>、<code>created_by</code>、<code>created_at</code>、<code>updated_by</code>、<code>updated_at</code>、<code>is_deleted</code> 六个字段，日志表也一样。模型的 <code>delete()</code> 被改写成打标记，默认 Manager 过滤 <code>is_deleted = 0</code>；需要查已删除数据时显式用 <code>all_objects</code>。运行账号在数据库层面就没有删除权限（见下一行），代码里也没有任何物理删除的语句——清理任务只做分批的 <code>UPDATE</code>（见<a href="database-design.html">数据库设计</a>）</td></tr>
+        <tr><td>创建人与更新人自动填</td><td>认证中间件把当前管理员的 id 放进请求上下文（线程本地变量，请求结束清空），<code>BaseModel.save()</code> 从中取值写 <code>created_by</code> / <code>updated_by</code>；取不到（Celery 任务、管理命令、内部鉴权接口）就记 0。批量写入用 <code>bulk_create</code> 时显式传入，不走 <code>save()</code></td></tr>
+        <tr><td>两个数据库账号</td><td>运行账号对本库只有 <code>SELECT</code>、<code>INSERT</code>、<code>UPDATE</code>、<code>ALTER</code>：<code>ALTER</code> 是为了每月预建访问日志分区；<code>DELETE</code>、<code>TRUNCATE</code>、<code>DROP TABLE</code>、<code>DROP PARTITION</code>、表改名在数据库层就被拒绝，这是"不存在物理删除"的硬保证。建表与改表结构的迁移、恢复备份由发布账号执行，它对本库有全部权限，只在部署与升级时使用，凭据不进入常驻容器。两个账号对自己的库之外都没有任何权限，也没有全局的 PROCESS、RELOAD 等管理权限。备份用运行账号执行 <code>mysqldump --single-transaction --no-tablespaces</code>；代码里不做 <code>FLUSH TABLES</code> 这类需要管理权限的操作。以上权限组合与备份、恢复的账号分工已在 MySQL 8.4.13 上逐条实测，账号怎么建见<a href="deploy.html">部署文档</a></td></tr>
         <tr><td>字符集与排序规则</td><td>库固定为 utf8mb4 / utf8mb4_0900_ai_ci，建表语句显式写明，不依赖实例的默认值——实例级默认是 utf8mb4_unicode_ci，与其他项目保持一致即可。连接固定 utf8mb4</td></tr>
         <tr><td>认证插件与 TLS</td><td>账号用 MySQL 8 默认的 <code>caching_sha2_password</code>；实例启用了 TLS，mysqlclient 与 PyMySQL 默认都走 TLS（实测连接协商为 TLS_AES_256_GCM_SHA384）。PyMySQL 如果被显式配成不走 TLS，需要额外安装 <code>cryptography</code> 才能完成认证</td></tr>
         <tr><td>Redis 的数据随时可能消失</td><td>实例只做 RDB 快照，淘汰策略是 <code>allkeys-lru</code>：任何键都可能被淘汰，重启也可能丢掉最近几分钟的写入。Redis 里只放<strong>可重建</strong>的数据，权威数据一律在数据库；每个键都带过期时间，正确性靠"谁改数据谁删键"保证，不靠过期时间</td></tr>
@@ -147,7 +208,7 @@
         <tr><td><code>system</code></td><td>系统参数读写与缓存；数据清理、分区维护命令</td><td><code>get_config</code>、<code>set_config</code></td><td>common</td></tr>
         <tr><td><code>admin_user</code></td><td>管理员与角色的增删改查、登录、登出、改密、锁定</td><td><code>login</code>、<code>logout</code>、<code>change_password</code>、<code>user_permissions</code></td><td>common、system</td></tr>
         <tr><td><code>app_group</code></td><td>应用分组增删改查与排序</td><td><code>list_groups</code></td><td>common</td></tr>
-        <tr><td><code>application</code></td><td>应用增删改查、启停、图标上传；变更时清理相关缓存</td><td><code>authorized_menu</code> 的数据源、<code>invalidate_app_cache</code></td><td>common、app_group、system</td></tr>
+        <tr><td><code>application</code></td><td>应用增删改查、启停、图标探测与上传（<code>services/icon_probe.py</code>）；变更时清理相关缓存</td><td><code>authorized_menu</code> 的数据源、<code>invalidate_app_cache</code></td><td>common、app_group、system</td></tr>
         <tr><td><code>authorization</code></td><td>授权码生成、验证、状态管理、授权分配、使用记录</td><td><code>verify</code>、<code>generate_codes</code>、<code>assign_apps</code>、<code>revoke_sessions</code></td><td>common、application</td></tr>
         <tr><td><code>permission</code></td><td>授权会话的创建、加载、续期、吊销；鉴权接口；门户认证类</td><td><code>SessionStore</code>、<code>check_access</code></td><td>common、authorization、application、proxy</td></tr>
         <tr><td><code>portal</code></td><td>门户侧接口：验证、会话、应用菜单、平台公开信息</td><td>—</td><td>permission、authorization、application、app_group、system</td></tr>
@@ -294,12 +355,15 @@ class InternalOnly(BasePermission):
         <tr><td><code>monitor.check_app_health</code></td><td>io</td><td>由上一任务或"立即检查"触发</td><td>探测单个应用并更新摘要、写记录</td></tr>
         <tr><td><code>audit.ship_access_log</code></td><td>io</td><td>每 30 秒</td><td>增量读取并解析 Nginx 访问日志</td></tr>
         <tr><td><code>authorization.expire_sessions</code></td><td>default</td><td>每分钟</td><td>把已过期的 active 会话落库为 expired</td></tr>
-        <tr><td><code>system.cleanup_data</code></td><td>default</td><td>每日 03:00</td><td>按保留期清理会话、使用记录、日志、健康记录</td></tr>
-        <tr><td><code>system.maintain_partitions</code></td><td>default</td><td>每月 1 日 03:30</td><td>预建访问日志分区、删除过期分区</td></tr>
+        <tr><td><code>system.cleanup_data</code></td><td>default</td><td>每日 03:00</td><td>按保留期给过期的会话、使用记录、健康记录、操作日志打删除标记（只 <code>UPDATE</code>，不删行）；配置历史只保留最近 200 个版本可查</td></tr>
+        <tr><td><code>application.probe_app_icons</code></td><td>io</td><td>每日 03:40；保存应用后也会立即触发单个应用</td><td>到应用自己的访问页面探测图标，内容有变化才更新，规则见<a href="app-authz-design.html#icon">应用图标</a></td></tr>
+        <tr><td><code>audit.mark_access_log</code></td><td>io</td><td>每日 03:20</td><td>给过了保留期的访问日志打删除标记：按月分区、按主键范围每批 5000 行，批间停 0.2 秒；不阻塞采集任务写入</td></tr>
+        <tr><td><code>system.maintain_partitions</code></td><td>default</td><td>每月 1 日 03:30</td><td>预建访问日志分区。分区建立后不再删除，过期数据只打标记</td></tr>
       </tbody>
   </table>
   </div>
-  <p>两个队列：<code>default</code> 承载调度与轻量任务，<code>io</code> 承载网络探测与文件读取等阻塞操作。任务必须幂等：健康检查重复执行只是多写一条记录；日志采集以数据库里的采集位点为准，每批日志与新的位点在同一个事务里写入，任务中途失败则整批回滚，重跑时从上一次提交的位点继续，不会重复入库也不会丢。beat 全局只运行一个实例。</p>
+  <p>两个队列：<code>default</code> 承载调度与轻量任务，<code>io</code> 承载网络探测与文件读取等阻塞操作。任务必须幂等：健康检查重复执行只是多写一条记录；日志采集以数据库里的采集位点为准，每批日志与新的位点在同一个事务里写入，任务中途失败则整批回滚，重跑时从上一次提交的位点继续，不会重复入库也不会丢。beat 全局只运行一个实例。表里的时刻都是北京时间：Celery 配置 <code>timezone='Asia/Shanghai'</code>、<code>enable_utc=False</code>，见<a href="#timezone">时间与时区</a>。</p>
+  <p>图标探测（<code>application.probe_app_icons</code>，以及"保存应用后立即探测"）调用同一个服务 <code>application/services/icon_probe.py</code>，分三步：取页面、找到图标地址并下载、校验后转存 base64。网络请求用 <code>httpx</code>（与 Agent 客户端相同），图片处理用 <code>Pillow</code>（<code>requirements/base.txt</code> 里新增）。主机校验、跳转次数、超时与大小上限都在这一个服务里，别处不再直接对外发请求抓取内容。</p>
   <p>Celery 连接的就是 <code>REDIS_URL</code> 指向的 DB。worker 运行期间 Redis 里会留下几个不带过期时间的簿记键（<code>uamp:_kombu.binding*</code>，合计几百字节）：它们被淘汰不影响任务投递，实测把 Redis 里平台的键全部删掉之后，两个队列的任务照常执行。因此不需要为它们做持久化，也不要给共享实例开 AOF。</p>
   <h3>日志与可观测</h3>
   <ul>
@@ -323,7 +387,7 @@ class InternalOnly(BasePermission):
   </table>
   </div>
   <p>每个 app 的测试放在自己的 <code>tests/</code> 目录，文件名与被测模块对应（如 <code>tests/test_verify.py</code>、<code>tests/test_config.py</code>）。提交前必须通过全量单元测试与接口测试。</p>
-  <p>接口测试与集成测试直接用开发环境的外部 MySQL：Django 跑测试时会新建 <code>test_&lt;库名&gt;</code>（NAS 上是 <code>test_uamp_dev</code>）并在结束后删除，平台的数据库账号因此要对这个库名也有权限。NAS 上的 <code>uamp</code> 账号已按此授权，并且只对这一个名字有效。</p>
+  <p>接口测试与集成测试直接用开发环境的外部 MySQL：Django 跑测试时会新建 <code>test_&lt;库名&gt;</code>（NAS 上是 <code>test_uamp_dev</code>）并在结束后删除，运行账号建不了库，所以跑测试时 <code>MYSQL_USER</code> / <code>MYSQL_PASSWORD</code> 指向发布账号，实例管理员按 <code>GRANT ALL ON `test_&lt;库名&gt;%`.*</code> 给它授权（已在 MySQL 8.4.13 上验证这种写法能建、能删测试库）。NAS 上现有的 <code>uamp</code> 账号对本库是全部权限，已经包含这项授权。</p>
 
 </main>
 <script src="doc-helper.js"></script>

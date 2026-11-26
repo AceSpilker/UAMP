@@ -10,7 +10,7 @@
 <main class="doc">
 
   <h1>前端工程结构</h1>
-  <p class="lead">一个前端工程 <code>uamp-web</code>：门户（授权用户使用）与管理后台（平台管理员使用）在同一个工程里，一起开发、一起构建、部署在同一个域名下。两个模块各有自己的布局、路由和状态，只共用请求层、类型定义、通用组件和语言包。界面支持中文与英文切换，同一套页面适配桌面、平板与手机。</p>
+  <p class="lead">一个前端工程 <code>uamp-web</code>：门户（授权用户使用）与管理后台（平台管理员使用）在同一个工程里，一起开发、一起构建、部署在同一个域名下。两个模块各有自己的布局、路由和状态，只共用请求层、类型定义、业务逻辑和语言包。界面支持中文与英文切换。PC 与平板使用 Element Plus，手机使用 Vant：两端是两套视图组件，一个页面对应同一份逻辑，见下文<a href="#layout">布局方式与双端适配</a>。</p>
 
   <h2>工程总览</h2>
   <div class="table-wrap">
@@ -25,10 +25,11 @@
         <tr><td>加载方式</td><td>路由懒加载，独立分包</td><td>路由懒加载，独立分包。门户用户不会下载后台的代码</td></tr>
         <tr><td>状态管理</td><td>Pinia：会话与应用菜单</td><td>Pinia：管理员信息与权限点、平台参数、界面状态</td></tr>
         <tr><td>身份凭据</td><td><code>uamp_session</code> Cookie（HttpOnly）</td><td><code>uamp_admin_session</code> Cookie（HttpOnly）+ CSRF 令牌</td></tr>
-        <tr><td>共用部分</td><td colspan="2">一个 <code>package.json</code>、一个 Vite 开发服务（3006 端口）、一次构建；Element Plus 组件库；请求层、类型定义、通用组件、语言包</td></tr>
-        <tr><td>技术栈</td><td colspan="2">Vue 3（组合式 API + <code>&lt;script setup&gt;</code>）、TypeScript 5、Vite、Pinia、Vue Router 4、Axios、vue-i18n 9</td></tr>
-        <tr><td>布局方式</td><td colspan="2">统一使用 CSS Grid，不写 flex。写法见下文"布局方式与移动端适配"</td></tr>
-        <tr><td>屏幕适配</td><td colspan="2">桌面、平板、手机共用同一套页面与组件，按窗口宽度分三档（小于 768、768–959、960 及以上）。手机上是重新组织过的布局，不是缩小了的桌面布局</td></tr>
+        <tr><td>共用部分</td><td colspan="2">一个 <code>package.json</code>、一个 Vite 开发服务（3006 端口）、一次构建；请求层、类型定义、业务逻辑（composables）、语言包。组件库不共用：PC 与平板用 Element Plus，手机用 Vant，按端分开打包</td></tr>
+        <tr><td>技术栈</td><td colspan="2">Vue 3（组合式 API + <code>&lt;script setup&gt;</code>）、TypeScript 5、Vite、Pinia、Vue Router 4、Axios、vue-i18n 11；组件库两套：Element Plus（PC 与平板）、Vant（手机）</td></tr>
+        <tr><td>布局方式</td><td colspan="2">统一使用 CSS Grid，不写 flex。写法见下文<a href="#layout">布局方式与双端适配</a></td></tr>
+        <tr><td>屏幕适配</td><td colspan="2">按窗口宽度 768 分成两套视图：PC 与平板是 Element Plus 视图，手机是 Vant 视图；768–959（平板、小窗口）是 PC 视图的紧凑形态。每个页面由同一份逻辑驱动，手机上是按手机习惯重新组织的页面，不是缩小了的桌面布局</td>
+        <tr><td>滚动方式</td><td colspan="2">PC 上外壳固定为一屏，只有右侧内容区滚动；列表页里检索区、工具栏、表头、分页固定，只有表体滚动。手机上顶栏与检索区固定，内容区滚动。两端滚动超过阈值后都在滚动区域右下角出现"回到顶部"</td></tr></tr>
       </tbody>
     </table>
   </div>
@@ -36,7 +37,10 @@
     <strong>为什么是一个工程</strong>门户和后台调用同一个后端、部署在同一个域名下，接口类型与请求约定完全一样。拆成两个工程意味着两份依赖、两个开发服务、两次构建，相同的类型定义要维护两遍，而两者真正不同的只有页面。合成一个工程后这些只保留一份；需要留意的是按路由懒加载，把两个模块分开打包，门户用户只下载门户那一部分。
   </div>
   <div class="callout note">
-    <strong>布局统一用 CSS Grid，不写 flex</strong>所有页面与组件，从页面骨架到卡片行、表单行，一律用 CSS Grid 排版，项目代码里不出现 <code>display: flex</code> 与 <code>flex-*</code>（Element Plus 组件内部的实现不受影响）。页面骨架用命名区域，各档屏幕下只改区域划分与轨道尺寸；需要换结构的（表格换成卡片、导航换成抽屉）在模板里用 <code>v-if</code> 切换。<a href="ui-prototype.html">页面结构与原型</a>里的 18 张原型图（9 张桌面、9 张手机）就是按这套写法实现的，可以直接当作参照。完整约定见下文"布局方式与移动端适配"。
+    <strong>布局统一用 CSS Grid，不写 flex</strong>所有页面与组件，从页面骨架到卡片行、表单行，一律用 CSS Grid 排版，项目代码里不出现 <code>display: flex</code> 与 <code>flex-*</code>（Element Plus 组件内部的实现不受影响）。页面骨架用命名区域，紧凑档里只改轨道尺寸；PC 与手机结构不同的地方（表格换成卡片、抽屉换成底部弹层）分成 <code>Pc.vue</code> 与 <code>Mobile.vue</code> 两个文件，不在一个模板里用 <code>v-if</code> 切换。<a href="ui-prototype.html">页面结构与原型</a>里的 62 张原型图（26 张 PC、36 张手机）就是按这套写法实现的，可以直接当作参照。完整约定见下文<a href="#layout">布局方式与双端适配</a>。
+  </div>
+  <div class="callout note">
+    <strong>为什么 PC 与手机是两套组件</strong>Element Plus 面向鼠标与宽屏，表格、抽屉这些交互在触屏上不好用；Vant 面向触屏与窄屏，下拉刷新、底部弹层、动作面板是手机用户习惯的操作方式。所以不让一套组件勉强适配两端，而是一个页面写两份视图（<code>Pc.vue</code> 与 <code>Mobile.vue</code>），共用同一份逻辑。代价是每个页面多写一个文件；换来的是两端各自符合平台习惯，并且两端分开打包，手机不下载 Element Plus，PC 不下载 Vant。后台 18 个菜单页面在两种端上都有原型。
   </div>
   <div class="callout note">
     <strong>为什么资源放在 <code>/static/assets/</code> 下</strong>整站只有一个 <code>index.html</code>，放在域名根路径。如果沿用构建工具默认的资源目录 <code>/assets/</code>，就会多占用一个二级路径，应用无法再使用它。把资源目录设为 <code>static/assets</code>（<code>vite.config.ts</code> 里的 <code>build.assetsDir</code>）后，构建产物落在 <code>/static/assets/</code> 下，平台给应用保留的路径集合保持不变（9 个，见<a href="nginx-config.html">Nginx 代理与动态配置</a>）。
@@ -47,12 +51,12 @@
 ├── public/
 │   └── favicon.ico
 ├── src/
-│   ├── api/                        # 接口层，门户与后台共用
-│   │   ├── http.ts                 # axios 工厂：携带 Cookie 与 Accept-Language，统一解包
+│   ├── api/                        # 接口层，门户与后台共用（不引用任何组件库）
+│   │   ├── http.ts                 # axios 工厂：携带 Cookie 与 Accept-Language，统一解包；提示走 ui/feedback
 │   │   ├── portal.ts               # 门户接口：验证、会话、自动续期、退出、应用菜单、平台公开信息
 │   │   └── admin/                  # 后台接口，按后端模块拆分
 │   │       ├── auth.ts             # 登录、登出、当前管理员、改密
-│   │       ├── app.ts              # 应用、分组、门户菜单
+│   │       ├── app.ts              # 应用、分组、门户菜单、图标探测
 │   │       ├── authCode.ts         # 授权码、授权分配、使用记录、会话
 │   │       ├── proxyRule.ts        # 代理规则、冲突检测
 │   │       ├── nginx.ts            # 配置预览、校验、发布、回滚、状态、错误日志
@@ -67,33 +71,54 @@
 │   │       └── en-US.json          # 英文语言包
 │   ├── assets/                     # 图片、字体；beian.png 是公安备案徽标，用在页脚
 │   ├── styles/                     # 全局样式、主题变量、状态色映射；_breakpoints.scss 定义断点
-│   ├── components/                 # 门户与后台共用的通用组件
-│   │   ├── LangSwitch/             # 语言切换（中文 / EN）
-│   │   ├── MobileList/             # 手机上的卡片列表：表格在手机上的替代，与表格共用同一份列定义
-│   │   ├── SiteFooter/             # 页脚：版权、ICP 备案号、带徽标的公安备案号
-│   │   ├── AppIcon/                # 应用图标（图片 / 首字母兜底）
-│   │   ├── StatusTag/              # 状态标签（统一的状态 → 颜色映射）
-│   │   ├── ConfirmAction/          # 危险操作二次确认（支持展示影响范围）
-│   │   ├── ConfigDiff/             # 配置版本对比
-│   │   ├── CodeRevealDialog/       # 授权码明文一次性展示
-│   │   ├── PermissionTree/         # 权限点树（角色编辑用）
-│   │   ├── AppTreeSelect/          # 应用树（授权分配用）
-│   │   └── LogViewer/              # 日志尾部查看（错误日志）
-│   ├── composables/                # usePagination、usePermission、useLocaleFormat、useResponsive（手机 / 平板 / 桌面）
+│   ├── ui/                         # 与组件库打交道的统一出口：用到组件库的公共代码都在这里
+│   │   ├── feedback.ts             # toast()、confirm()：按当前端选用 Element Plus 或 Vant，用到时才加载
+│   │   └── elementLocale.ts        # Element Plus 的语言包（写在 PC 布局的 el-config-provider 上）
+│   ├── components/
+│   │   ├── common/                 # 不依赖任何组件库，两端共用
+│   │   │   ├── SiteFooter/         # 页脚：版权、ICP 备案号、带徽标的公安备案号
+│   │   │   ├── AppIcon/            # 应用图标（接口返回的 base64 图片 / 首字母兜底）
+│   │   │   ├── StatusTag/          # 状态 → 颜色的映射表（两端的状态标签都用它）
+│   │   │   ├── ConfigDiff/         # 配置版本对比（只负责算出每一行是新增、修改还是删除）
+│   │   │   ├── Brand/              # 平台名称与 Logo
+│   │   │   ├── NginxStatusCard/    # Nginx 状态卡
+│   │   │   └── PendingChangesPill/ # "待发布变更"提醒
+│   │   ├── pc/                     # 只用 Element Plus（不出现 van-*，不 import vant）
+│   │   │   ├── LangSwitch/         # 语言切换
+│   │   │   ├── ListPage/           # 列表页骨架：检索区、工具栏、表头、分页固定，表体滚动，带回到顶部
+│   │   │   ├── FormDrawer/         # 新增 / 编辑表单的右侧抽屉
+│   │   │   ├── DetailDrawer/       # 详情抽屉
+│   │   │   ├── CodeRevealDialog/   # 授权码明文一次性展示
+│   │   │   ├── PermissionTree/     # 权限点树（角色编辑用）
+│   │   │   ├── AppTreeSelect/      # 应用树（授权分配用）
+│   │   │   ├── LogViewer/          # 日志尾部查看（错误日志）
+│   │   │   ├── SideMenu/           # 左侧导航菜单
+│   │   │   └── NoticeBell/         # 通知入口
+│   │   └── mobile/                 # 只用 Vant（不出现 el-*，不 import element-plus）
+│   │       ├── LangSwitch/         # 语言切换
+│   │       ├── CardList/           # 列表页骨架：检索区固定，卡片列表滚动（下拉刷新、上拉加载），带回到顶部
+│   │       ├── FormSheet/          # 新增 / 编辑表单的底部弹层
+│   │       ├── DetailSheet/        # 详情底部弹层
+│   │       ├── PermissionTree/     # 权限点树（复选框分组列表）
+│   │       ├── AppPicker/          # 应用选择（复选列表）
+│   │       ├── SideMenu/           # 导航菜单（分组列表，渲染在导航弹层里）
+│   │       └── NoticeBell/         # 通知入口
+│   ├── composables/                # usePagination、usePermission、useLocaleFormat、useResponsive（isMobile 等）
 │   ├── stores/platform.ts          # 平台公开信息：名称、Logo、默认语言、两项备案号；门户与后台共用
 │   ├── router/
 │   │   ├── index.ts                # 路由实例、语言探测、页面标题、全局守卫
-│   │   └── routes.ts               # 路由表：门户与后台分两组，meta 中声明权限点
-│   ├── types/                      # 实体与接口的 TS 类型（与后端文档一一对应）
+│   │   └── routes.ts               # 路由表：门户与后台分两组，meta 中声明权限点；路由不区分端
+│   ├── types/                      # index.ts：实体与接口的 TS 类型（与后端文档一一对应）；router.d.ts：路由元信息；
+│   │                               # shims.d.ts：第三方包缺失的类型声明；components.d.ts：构建时生成的组件类型
 │   ├── utils/                      # 工具函数：时间格式化、下载、剪贴板
 │   ├── portal/                     # 门户模块（按路由懒加载）
-│   │   ├── PortalLayout.vue        # 顶栏 + 内容区 + 页脚；手机上顶栏只留品牌、剩余时间与头像
-│   │   ├── components/
-│   │   │   ├── VerifyForm/         # 授权码输入（自动格式化、粘贴识别）
-│   │   │   ├── AppCard/            # 应用卡片
-│   │   │   ├── AppGroupSection/    # 分组区（标题 + 卡片行，Grid 等分：桌面三个、窄屏两个）
-│   │   │   ├── SessionPanel/       # 会话信息面板：桌面是右侧抽屉，手机是从底部弹出
-│   │   │   └── SessionExpiryAlert/ # 会话即将过期提醒条
+│   │   ├── layouts/
+│   │   │   ├── index.vue           # 选端：手机用 MobileLayout，其余用 PortalLayout
+│   │   │   ├── PortalLayout.vue    # PC 与平板：顶栏 + 内容区 + 页脚（Element Plus）
+│   │   │   ├── MobileLayout.vue    # 手机：导航栏 + 固定的搜索栏 + 滚动的内容区 + 页脚（Vant）
+│   │   │   └── BlankLayout.vue     # 验证页：不依赖组件库
+│   │   ├── components/             # VerifyForm/、AppCard/、AppGroupSection/、SessionPanel/、SessionExpiryAlert/
+│   │   │                           # 每个目录下再分 Pc.vue 与 Mobile.vue，逻辑在同目录的 ts 文件里
 │   │   ├── composables/
 │   │   │   ├── useSession.ts       # 会话状态、恢复、剩余时间
 │   │   │   └── useAutoRenew.ts     # 活动检测与自动续期心跳
@@ -101,38 +126,37 @@
 │   │   ├── utils/
 │   │   │   ├── authCode.ts         # 授权码规范化、分组显示
 │   │   │   └── redirect.ts         # 回跳地址校验（只接受站内路径）
-│   │   └── views/
-│   │       ├── Verify.vue
-│   │       └── Portal.vue
+│   │   └── views/                  # 每个页面一个目录：index.vue、Pc.vue、Mobile.vue、use&lt;Page&gt;.ts
+│   │       ├── verify/
+│   │       └── portal/
 │   ├── admin/                      # 管理后台模块（按路由懒加载）
-│   │   ├── AdminLayout.vue         # 左侧导航 + 顶部栏 + 内容区；平板上导航收成一列图标，手机上收进抽屉
+│   │   ├── layouts/
+│   │   │   ├── index.vue           # 选端：手机用 MobileLayout，其余用 AdminLayout
+│   │   │   ├── AdminLayout.vue     # PC 与平板：左侧导航 + 顶栏 + 内容区，固定一屏，内容区滚动（Element Plus）
+│   │   │   ├── MobileLayout.vue    # 手机：导航栏 + 内容区 + 导航弹层（Vant）
+│   │   │   └── BlankLayout.vue     # 登录页：不依赖组件库（表单本体是登录页自己的 Pc / Mobile 视图）
 │   │   ├── components/
-│   │   │   ├── Brand/               # 左上角的平台名称与 Logo
-│   │   │   ├── SideMenu/            # 左侧导航菜单；手机上渲染在导航抽屉里
-│   │   │   ├── NginxStatusCard/     # 导航底部的 Nginx 状态卡
-│   │   │   ├── NoticeBell/          # 顶栏的通知入口
-│   │   │   ├── PendingChangesPill/  # 顶栏的"待发布变更"提醒
-│   │   │   ├── AdminDropdown/       # 管理员菜单：个人信息、修改密码、退出登录
-│   │   │   └── NavDrawer/          # 手机上的导航抽屉：菜单、语言切换、待发布提醒、管理员菜单
-│   │   ├── BlankLayout.vue         # 登录页、错误页
+│   │   │   ├── pc/                 # AdminDropdown/（管理员菜单，el-dropdown）
+│   │   │   └── mobile/             # AdminActions/（导航弹层底部的改密、退出）
 │   │   ├── stores/
 │   │   │   ├── user.ts             # 当前管理员、权限点、菜单
-│   │   │   └── app.ts              # 待发布变更提醒、通知、侧栏状态；平台名称与 Logo 在共用的 platform.ts 里
-│   │   └── views/
+│   │   │   └── app.ts              # 待发布变更提醒、通知；平台名称与 Logo 在共用的 platform.ts 里
+│   │   └── views/                  # 每个页面一个目录：index.vue、Pc.vue、Mobile.vue、use&lt;Page&gt;.ts
 │   │       ├── login/
 │   │       ├── dashboard/
-│   │       ├── app/                # list.vue、group.vue、menu.vue
-│   │       ├── auth/               # code.vue、assign.vue、usage.vue
-│   │       ├── proxy/              # rule.vue、nginx.vue、publish.vue、history.vue
-│   │       ├── monitor/            # health.vue、nginx.vue、access-log.vue
-│   │       ├── system/             # admin.vue、role.vue、config.vue、operation-log.vue
-│   │       └── error/              # 403.vue、404.vue
+│   │       ├── app/                # list/、group/、menu/
+│   │       ├── auth/               # code/、assign/、usage/
+│   │       ├── proxy/              # rule/、nginx/、publish/、history/
+│   │       ├── monitor/            # health/、nginx/、access-log/
+│   │       ├── system/             # admin/、role/、config/、operation-log/
+│   │       └── error/              # 403/、404/
 │   ├── App.vue
 │   └── main.ts
 ├── scripts/
-│   └── check-i18n.mjs              # 构建前检查：两种语言包的键必须一致
+│   ├── check-i18n.mjs              # 构建前检查：两种语言包的键必须一致
+│   └── check-ui-libs.mjs           # 构建前检查：PC 视图里没有 Vant，手机视图里没有 Element Plus
 ├── index.html
-├── vite.config.ts                  # 资源输出到 static/assets/；开发代理 /api → 后端
+├── vite.config.ts                  # 组件按需引入；资源输出到 static/assets/；开发代理 /api → 后端
 ├── tsconfig.json
 ├── .env.development
 ├── .env.production
@@ -161,10 +185,17 @@
     <li><strong>后台守卫</strong>先请求 <code>GET /api/v1/admin/auth/me/</code>：返回 401 则跳转登录页并记录来源地址；已登录访问登录页时直接进入工作台；目标路由需要的权限点不在当前管理员的权限点集合中时进入 403 页。</li>
   </ul>
   <p>侧边菜单由路由表按权限点过滤生成，与守卫使用同一份权限数据，不存在"菜单里看得到但进不去"的情况。</p>
+  <ul>
+    <li><strong>路由不区分端</strong>：同一个地址在 PC 与手机上打开是同一个页面，只是 <code>index.vue</code> 选了不同的视图；PC 与手机共用同一个地址，也方便把链接发到另一台设备上打开。</li>
+    <li><strong>门户进入后台的快捷入口</strong>：门户顶栏右侧有"管理后台"按钮（手机上在导航栏右侧），在新标签页打开 <code>/admin/login</code>，不用手敲地址。后台已有登录状态时守卫直接放进工作台；没有登录就停在登录页，登录后回到之前记下的来源地址。它只是一个入口，不跳过任何登录与权限校验。</li>
+  </ul>
 <pre><code>// file: uamp-web/vite.config.ts
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
+import { VantResolver } from '@vant/auto-import-resolver'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
@@ -173,6 +204,11 @@ export default defineConfig({
     vue(),
     VueI18nPlugin({                     // 语言包在构建时预编译，切换语言时不需要再解析
       include: [fileURLToPath(new URL('./src/i18n/locales/*.json', import.meta.url))],
+    }),
+    Components({                      // 两套组件库都按需引入：模板里用到哪个组件，就只打包那个组件和它的样式
+      dirs: [],                       // 不扫描 components/ 目录：PC 与手机有同名组件（如两端的 LangSwitch），自己的组件一律显式 import
+      resolvers: [ElementPlusResolver({ importStyle: 'css' }), VantResolver()],
+      dts: 'src/types/components.d.ts',   // 组件的类型声明，提交到仓库
     }),
   ],
   resolve: {
@@ -193,13 +229,14 @@ export default defineConfig({
 })
 </code></pre>
   <p><code>@intlify/unplugin-vue-i18n</code> 的版本要和 Vite 对上：Vite 8 需要 11.1.2 及以上（从这个版本起声明支持 Vite 8），更早的版本在 Vite 8 下构建会报 <code>builtin:vite-json</code> 解析错误。</p>
+  <p>组件库相关的依赖：<code>element-plus</code> 2.14 及以上、<code>vant</code> 4.10 及以上、<code>unplugin-vue-components</code> 32 及以上、<code>@vant/auto-import-resolver</code> 1.3 及以上。全站不做全量注册（不写 <code>app.use(ElementPlus)</code>、<code>app.use(Vant)</code>）：全量注册会把两套组件库整个打进首屏，分开打包就失效了。</p>
 
-  <h3>请求层</h3>
-  <p>门户与后台各用一个 axios 实例，出自同一个工厂。身份都靠 Cookie，因此都设置 <code>withCredentials</code>；后台的非 GET 请求自动带上 CSRF 令牌；响应统一按 <code>{code, message, data}</code> 解包，错误集中处理，页面代码只关心业务数据：</p>
+  <h3 id="req">请求层</h3>
+  <p>门户与后台各用一个 axios 实例，出自同一个工厂。身份都靠 Cookie，因此都设置 <code>withCredentials</code>；后台的非 GET 请求自动带上 CSRF 令牌；响应统一按 <code>{code, message, data}</code> 解包，错误集中处理，页面代码只关心业务数据。请求层是公共代码，不能引用某一套组件库，所以出错时的提示走 <code>ui/feedback.ts</code> 的 <code>toast()</code>，由它按当前端选用 Element Plus 的 <code>ElMessage</code> 或 Vant 的 <code>showToast</code>：</p>
 <pre><code>// file: uamp-web/src/api/http.ts
 import axios, { AxiosError } from 'axios'
-import { ElMessage } from 'element-plus'
 import { i18n, currentLocale } from '@/i18n'
+import { toast } from '@/ui/feedback'
 
 /** 后端统一错误：code 为业务错误码，0 表示成功。 */
 export class BizError extends Error {
@@ -238,11 +275,11 @@ export function createHttp(opt: HttpOptions = {}) {
       if (status === 401 || body?.code === 40004) {                       // 会话过期
         opt.onUnauthorized?.()
       } else if (body?.code === 40007) {
-        ElMessage.error(t('common.csrfExpired'))                          // CSRF 失效
+        void toast(t('common.csrfExpired'), 'error')                          // CSRF 失效
       } else if ((status ?? 0) &gt;= 500 || !error.response) {
-        ElMessage.error(body?.data?.trace_id
+        void toast(body?.data?.trace_id
           ? t('common.serverErrorWithTrace', { trace: body.data.trace_id })
-          : t('common.networkError'))
+          : t('common.networkError'), 'error')
       }
       return Promise.reject(new BizError(body?.code ?? 10005, body?.message ?? t('common.requestFailed'), body?.data))
     },
@@ -262,6 +299,67 @@ export const adminHttp = createHttp({
   },
 })</code></pre>
   <p>403 不在请求层统一弹提示：页面会根据权限点隐藏入口，出现 403 通常意味着权限在操作途中被收回，由页面决定提示方式。</p>
+  <p><code>ui/feedback.ts</code> 是两端与组件库之间唯一的公共出口。组件库在这里按需 <code>import()</code>：哪一端在用就加载哪一套，所以请求层、状态管理这些公共代码不会把两套组件库一起拉进首屏。</p>
+<pre><code>// file: uamp-web/src/ui/feedback.ts
+import { isMobile } from '@/composables/useResponsive'
+
+type ToastType = 'success' | 'error' | 'info'
+
+export interface ConfirmOptions {
+  title: string
+  message: string
+  confirmText?: string
+  cancelText?: string
+  danger?: boolean                  // 危险操作：确认按钮标红
+}
+
+/** 轻提示。按当前端选用组件库；组件库用到时才加载，手机不会因此下载 Element Plus，PC 不会下载 Vant。 */
+export async function toast(message: string, type: ToastType = 'success') {
+  if (isMobile.value) {
+    const { showSuccessToast, showFailToast, showToast } = await import('vant')
+    await import('vant/es/toast/style')
+    if (type === 'success') showSuccessToast(message)
+    else if (type === 'error') showFailToast(message)
+    else showToast(message)
+    return
+  }
+  const { ElMessage } = await import('element-plus')
+  await import('element-plus/es/components/message/style/css')
+  ElMessage({ message, type })
+}
+
+/** 确认框，返回 true 表示用户确认了。 */
+export async function confirm(opt: ConfirmOptions): Promise&lt;boolean&gt; {
+  if (isMobile.value) {
+    const { showConfirmDialog } = await import('vant')
+    await import('vant/es/dialog/style')
+    try {
+      await showConfirmDialog({
+        title: opt.title,
+        message: opt.message,
+        confirmButtonText: opt.confirmText,
+        cancelButtonText: opt.cancelText,
+        confirmButtonColor: opt.danger ? '#dc2626' : undefined,
+      })
+      return true
+    } catch {
+      return false                  // 取消时 Vant 抛出 rejection
+    }
+  }
+  const { ElMessageBox } = await import('element-plus')
+  await import('element-plus/es/components/message-box/style/css')
+  try {
+    await ElMessageBox.confirm(opt.message, opt.title, {
+      confirmButtonText: opt.confirmText,
+      cancelButtonText: opt.cancelText,
+      type: opt.danger ? 'warning' : 'info',
+    })
+    return true
+  } catch {
+    return false                   // 取消时 Element Plus 抛出 rejection
+  }
+}</code></pre>
+
   <h3>回跳地址校验</h3>
   <p>验证页的 <code>redirect</code> 参数来自 URL，必须校验后才能使用，否则会被利用为开放重定向：</p>
 <pre><code>// file: uamp-web/src/portal/utils/redirect.ts
@@ -280,29 +378,572 @@ export function safeRedirect(raw: string | null): string | null {
     <li>任意接口返回 401 时清空本地状态并回到验证页；退出登录调用接口后无论成功与否都清空本地状态。</li>
   </ul>
 
-  <h2>布局方式与移动端适配</h2>
-  <h3>断点与各端形态</h3>
-  <p>门户与后台是同一套页面组件，按浏览器窗口宽度分成三档。判断只看宽度、不看设备类型：桌面浏览器把窗口拉窄，得到的就是窄屏布局。手机端不另做一套页面，而是把桌面页面的结构重新组织，所以不会出现"缩小了的桌面布局"。各端形态的静态原型见<a href="ui-prototype.html">页面结构与原型</a>。</p>
+  <h2 id="layout">布局方式与双端适配</h2>
+  <h3>端的划分与两套组件</h3>
+  <p>PC 与平板使用 Element Plus，手机使用 Vant。判断只看浏览器窗口宽度、不看设备类型：小于 768 是手机，其余是 PC，其中 768–959（平板、小窗口）是 PC 布局的紧凑形态。桌面浏览器把窗口拉窄到 768 以下，页面就换成手机视图；所以手机端是另一套视图组件，不是把桌面页面缩小。两端的静态原型见<a href="ui-prototype.html">页面结构与原型</a>。</p>
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>档位</th><th>窗口宽度</th><th>管理后台</th><th>用户门户</th><th>验证页 / 登录页</th></tr>
+        <tr><th>端</th><th>窗口宽度</th><th>组件库</th><th>管理后台</th><th>用户门户</th><th>验证页 / 登录页</th></tr>
       </thead>
       <tbody>
-        <tr><td>手机</td><td>小于 768</td><td>不显示左侧导航；顶栏固定在顶部，只留菜单按钮、页面标题、通知与头像；导航收进左侧抽屉；列表换成卡片；对话框与抽屉全屏</td><td>顶栏只留品牌、会话剩余时间与头像；应用卡片一行两个；会话信息从底部弹出，语言切换与退出登录放在面板里</td><td>上下排列：标题 + 表单，卖点不显示</td></tr>
-        <tr><td>平板 / 小窗口</td><td>768–959</td><td>左侧导航收成一列图标（68px）；面包屑、语言切换、通知保留；统计卡一行三个；多栏内容两栏或上下排列</td><td>应用卡片一行两个</td><td>上下排列：标题与三个卖点横排在上，表单在下</td></tr>
-        <tr><td>桌面</td><td>960 及以上</td><td>左侧导航（200px）+ 顶栏 + 内容区；多列统计、表格</td><td>顶栏完整；应用卡片一行三个</td><td>左右分栏：品牌区 + 表单</td></tr>
+        <tr><td>手机</td><td>小于 768</td><td>Vant</td><td>顶栏（菜单按钮、页面标题、通知、头像）+ 内容区；导航在左侧弹出的弹层里。列表换成卡片，表单与详情从底部弹出</td><td>导航栏（标题、"管理后台"入口、头像）+ 固定的搜索栏 + 滚动的内容区 + 两行的页脚；会话信息从底部弹出</td><td>上下排列：标题 + 表单，卖点不显示</td></tr>
+        <tr><td>平板 / 小窗口</td><td>768–959</td><td>Element Plus</td><td>左侧导航收成一列图标（68px）；面包屑、语言切换、通知保留；统计卡一行三个</td><td>应用卡片一行两个</td><td>上下排列：标题与三个卖点横排在上，表单在下</td></tr>
+        <tr><td>桌面</td><td>960 及以上</td><td>Element Plus</td><td>左侧导航（200px）+ 顶栏 + 内容区；多列统计、表格</td><td>顶栏完整；应用卡片一行三个</td><td>左右分栏：品牌区 + 表单</td></tr>
       </tbody>
     </table>
   </div>
-  <p>每个页面在三种宽度下的具体形态（列数、显隐、结构变化）见<a href="ui-prototype.html">页面结构与原型</a>里"移动端原型"一节的对照表。</p>
+  <p>每个页面四个文件，各管一件事：</p>
+  <ul>
+    <li><code>index.vue</code> 选端：手机渲染 <code>Mobile.vue</code>，其余渲染 <code>Pc.vue</code>。两份视图都是异步组件，用到哪份才下载哪份。</li>
+    <li><code>Pc.vue</code> 只用 Element Plus，<code>Mobile.vue</code> 只用 Vant，两个文件里不出现对方的组件。</li>
+    <li><code>use&lt;Page&gt;.ts</code> 是这个页面的全部逻辑：筛选条件、分页、请求、弹层的开关。它由 <code>index.vue</code> 持有，所以窗口跨过断点、两份视图互换时，筛选条件与分页不会丢。</li>
+    <li>接口、类型、路由、状态管理、请求层这些公共代码不引用任何组件库；要弹提示、弹确认框时走 <code>ui/</code> 下的两个函数（见上文<a href="#req">请求层</a>），由它们按端选用组件库。两端因此可以分开打包：手机不下载 Element Plus，PC 不下载 Vant。</li>
+  </ul>
+<pre><code>&lt;!-- file: uamp-web/src/admin/views/app/list/index.vue --&gt;
+&lt;script setup lang="ts"&gt;
+import { defineAsyncComponent } from 'vue'
+import { useResponsive } from '@/composables/useResponsive'
+import { useAppList } from './useAppList'
+
+// 两个视图都是异步组件：PC 只下载 Pc.vue 和它用到的 Element Plus，手机只下载 Mobile.vue 和它用到的 Vant
+const PcView = defineAsyncComponent(() =&gt; import('./Pc.vue'))
+const MobileView = defineAsyncComponent(() =&gt; import('./Mobile.vue'))
+const { isMobile } = useResponsive()
+
+// 状态放在这个文件里，窗口跨过断点、两份视图互换时筛选条件与分页不丢
+const state = useAppList()
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;component :is="isMobile ? MobileView : PcView" v-bind="state" /&gt;
+&lt;/template&gt;</code></pre>
+<pre><code>// file: uamp-web/src/admin/views/app/list/useAppList.ts
+import { computed, reactive, ref } from 'vue'
+import { adminApi } from '@/api/admin/app'
+import type { Application } from '@/types'
+
+export interface AppListQuery {
+  kw: string
+  group: string
+  is_active: '' | '1' | '0'
+  page: number
+  page_size: number
+}
+
+/** 应用列表的状态与操作。不依赖组件库：Pc.vue 与 Mobile.vue 都从这里取数据、调方法。 */
+export function useAppList() {
+  const query = reactive&lt;AppListQuery&gt;({ kw: '', group: '', is_active: '', page: 1, page_size: 10 })
+  const rows = ref&lt;Application[]&gt;([])
+  const total = ref(0)
+  const loading = ref(false)
+
+  async function load() {
+    loading.value = true
+    try {
+      const data = await adminApi.listApps(query)           // 返回 { items, total }
+      rows.value = data.items
+      total.value = data.total
+    } finally {
+      loading.value = false
+    }
+  }
+  function search() {
+    query.page = 1
+    void load()
+  }
+  function reset() {
+    Object.assign(query, { kw: '', group: '', is_active: '', page: 1 })
+    void load()
+  }
+
+  return {
+    query,
+    rows,
+    total,
+    loading,
+    page: computed({ get: () =&gt; query.page, set: (v: number) =&gt; { query.page = v } }),
+    pageSize: computed({ get: () =&gt; query.page_size, set: (v: number) =&gt; { query.page_size = v } }),
+    load,
+    search,
+    reset,
+  }
+}</code></pre>
+  <p>布局按同样的办法分：<code>admin/layouts/index.vue</code> 与 <code>portal/layouts/index.vue</code> 在 <code>AdminLayout.vue</code>（Element Plus）和 <code>MobileLayout.vue</code>（Vant）之间选一个，写法与上面的页面一致。布局互换时里面的页面会重新挂载，所以列表页把筛选条件与页码同步到地址栏，刷新或互换后能恢复。隔离靠工具保证：<code>scripts/check-ui-libs.mjs</code> 在构建的第一步检查 <code>Pc*.vue</code>、<code>pc/</code> 目录下没有 Vant，<code>Mobile*.vue</code>、<code>mobile/</code> 目录下没有 Element Plus，违反了构建失败。</p>
+<pre><code>// file: uamp-web/scripts/check-ui-libs.mjs
+// 两套组件库的隔离检查（构建的第一步）：
+//   Pc*.vue 与 pc/ 目录下不能出现 Vant 组件（&lt;van-）、不能 import 'vant'；
+//   Mobile*.vue 与 mobile/ 目录下不能出现 Element Plus 组件（&lt;el-）、不能 import 'element-plus'。
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = 'src'
+const files = []
+const walk = (dir) =&gt;
+  readdirSync(dir).forEach((name) =&gt; {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) walk(p)
+    else if (p.endsWith('.vue')) files.push(p)
+  })
+walk(ROOT)
+
+const problems = []
+for (const file of files) {
+  const code = readFileSync(file, 'utf8')
+  const mobile = /(^|\/)Mobile[^/]*\.vue$/.test(file) || /(^|\/)mobile\//.test(file)
+  const pc = /(^|\/)Pc[^/]*\.vue$/.test(file) || /(^|\/)pc\//.test(file)
+  if (mobile &amp;&amp; (/&lt;el-[\w-]/.test(code) || /from ['"]element-plus/.test(code))) {
+    problems.push(`${file}：手机视图里用了 Element Plus`)
+  }
+  if (pc &amp;&amp; (/&lt;van-[\w-]/.test(code) || /from ['"]vant['"]/.test(code))) problems.push(`${file}：PC 视图里用了 Vant`)
+}
+
+if (problems.length &gt; 0) {
+  console.error(problems.join('\n'))
+  process.exit(1)
+}
+console.log(`组件库隔离检查通过（${files.length} 个文件）`)</code></pre>
+  <h3>PC：内容区撑满一屏，局部滚动</h3>
+  <p>后台外壳的高度等于浏览器窗口的高度（<code>100dvh</code>）：左侧导航与顶栏不动，右侧内容区占满剩余的高度、自己滚动，页面本身不出现整页滚动条。窗口再矮也是如此。</p>
+<pre><code>&lt;!-- file: uamp-web/src/admin/layouts/AdminLayout.vue --&gt;
+&lt;script setup lang="ts"&gt;
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { useResponsive } from '@/composables/useResponsive'
+import { elementLocale } from '@/ui/elementLocale'
+import Brand from '@/components/common/Brand/Brand.vue'
+import NginxStatusCard from '@/components/common/NginxStatusCard/NginxStatusCard.vue'
+import PendingChangesPill from '@/components/common/PendingChangesPill/PendingChangesPill.vue'
+import LangSwitch from '@/components/pc/LangSwitch/LangSwitch.vue'
+import SideMenu from '@/components/pc/SideMenu/SideMenu.vue'
+import NoticeBell from '@/components/pc/NoticeBell/NoticeBell.vue'
+import AdminDropdown from '@/admin/components/pc/AdminDropdown/AdminDropdown.vue'
+
+const route = useRoute()
+const { t } = useI18n()
+const { isCompact } = useResponsive()
+const pageTitle = computed(() =&gt; t(route.meta.title))
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;el-config-provider :locale="elementLocale"&gt;
+    &lt;div class="admin-layout" :class="{ 'admin-layout--compact': isCompact }"&gt;
+      &lt;aside class="admin-layout__side"&gt;
+        &lt;Brand /&gt;
+        &lt;SideMenu :collapsed="isCompact" /&gt;                 &lt;!-- 平板与小窗口：只显示图标 --&gt;
+        &lt;NginxStatusCard v-if="!isCompact" /&gt;
+      &lt;/aside&gt;
+
+      &lt;header class="admin-layout__head"&gt;
+        &lt;el-breadcrumb separator="/"&gt;
+          &lt;el-breadcrumb-item :to="{ path: '/admin/dashboard' }"&gt;&#123;&#123; t('admin.menu.dashboard') &#125;&#125;&lt;/el-breadcrumb-item&gt;
+          &lt;el-breadcrumb-item&gt;&#123;&#123; pageTitle &#125;&#125;&lt;/el-breadcrumb-item&gt;
+        &lt;/el-breadcrumb&gt;
+        &lt;div class="admin-layout__actions"&gt;
+          &lt;LangSwitch /&gt;
+          &lt;PendingChangesPill v-if="!isCompact" /&gt;
+          &lt;NoticeBell /&gt;
+          &lt;AdminDropdown /&gt;
+        &lt;/div&gt;
+      &lt;/header&gt;
+
+      &lt;!-- 外层只负责定位，内层负责滚动：回到顶部按钮挂在外层，不会跟着内容滚走 --&gt;
+      &lt;div class="admin-layout__main"&gt;
+        &lt;main id="admin-main" class="admin-layout__scroll"&gt;&lt;RouterView /&gt;&lt;/main&gt;
+        &lt;el-backtop target="#admin-main" :visibility-height="120" :right="24" :bottom="24" /&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/el-config-provider&gt;
+&lt;/template&gt;
+
+&lt;style scoped lang="scss"&gt;
+.admin-layout {
+  display: grid;
+  grid-template-areas: 'side head' 'side main';    // 左边导航，右边上下两行
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;                                  // 整个外壳固定为一屏：导航与顶栏不动，只有内容区滚动
+  min-height: 0;
+
+  &amp;--compact { --side-width: 68px; }               // 平板与小窗口：导航收成一列图标
+}
+
+.admin-layout__side {
+  grid-area: side;
+  width: var(--side-width, 200px);
+}
+
+.admin-layout__head {
+  grid-area: head;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;      // 面包屑 | 操作区
+  align-items: center;
+  gap: 12px;
+  height: 54px;
+  padding: 0 18px;
+}
+
+.admin-layout__actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-layout__main {
+  grid-area: main;
+  position: relative;                              // 回到顶部按钮（绝对定位）的参照
+  min-width: 0;
+  min-height: 0;
+}
+
+.admin-layout__scroll {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+}
+
+.admin-layout__main :deep(.el-backtop) {
+  position: absolute;                              // Element Plus 默认 fixed（相对浏览器窗口），这里要相对内容区
+}
+&lt;/style&gt;</code></pre>
+  <ul>
+    <li><strong>滚动容器外面再包一层</strong>（<code>admin-layout__main</code>）：它不滚动，只作为回到顶部按钮的定位参照。按钮如果放进滚动容器里，会跟着内容一起滚走。</li>
+    <li><strong>内容区是 Grid 的 <code>minmax(0, 1fr)</code> 行，并写了 <code>min-height: 0</code></strong>：Grid 的行默认不小于内容的高度，不加这一句内容区会被内容撑高，外壳跟着超出一屏，滚动条就跑到页面上去了。</li>
+    <li>高度用 <code>100dvh</code>，不用 <code>100vh</code>：<code>100vh</code> 不随手机地址栏的收放变化，会多出一截。</li>
+    <li>验证页、登录页、门户首页没有后台外壳，内容超过一屏时按普通网页整页滚动；门户首页的内容区同样固定在一屏内、自己滚动，也有回到顶部。</li>
+  </ul>
+  <h3>PC：列表页只有表体滚动</h3>
+  <p>全站列表页用同一个骨架 <code>ListPage</code>：检索区、工具栏、表头、分页固定不动，只有表体滚动。不管当前页有多少行数据，外壳都不动。</p>
+<pre><code>&lt;!-- file: uamp-web/src/components/pc/ListPage/ListPage.vue --&gt;
+&lt;script setup lang="ts"&gt;
+import { computed, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+/** PC 与平板的列表页骨架：检索区、工具栏、表头、分页都不动，只有表体滚动 */
+defineProps&lt;{
+  rows: { id: number }[]            // 表格数据（当前页）
+  total: number                     // 总条数
+  loading: boolean
+  page: number
+  pageSize: number
+  actionWidth?: number              // 行内操作列的宽度（像素），默认 120
+}&gt;()
+const emit = defineEmits&lt;{
+  'update:page': [value: number]
+  'update:pageSize': [value: number]
+  search: []                        // 每页条数变了：回到第一页重新查询
+}&gt;()
+const { t } = useI18n()
+
+// el-backtop 的 target 是选择器，内部用 document.querySelector 找元素，所以必须全页唯一
+const tableId = useId()
+const scrollTarget = computed(() =&gt; `#${tableId} .el-scrollbar__wrap`)
+
+function onSizeChange(size: number) {
+  emit('update:pageSize', size)
+  emit('search')
+}
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class="list-page"&gt;
+    &lt;el-form v-if="$slots.search" class="list-page__search" @submit.prevent&gt;
+      &lt;slot name="search" /&gt;
+    &lt;/el-form&gt;
+
+    &lt;div class="list-page__card"&gt;
+      &lt;div class="list-page__toolbar"&gt;
+        &lt;slot name="toolbar" /&gt;
+      &lt;/div&gt;
+
+      &lt;div :id="tableId" class="list-page__table"&gt;
+        &lt;!-- height="100%"：表格撑满这一格，表体在表格内部滚动，表头不动 --&gt;
+        &lt;el-table :data="rows" v-loading="loading" height="100%" row-key="id"&gt;
+          &lt;slot /&gt;
+          &lt;el-table-column v-if="$slots.actions" :label="t('common.actions')" :width="actionWidth ?? 120" fixed="right"&gt;
+            &lt;template #default="{ row }"&gt;&lt;slot name="actions" :row="row" /&gt;&lt;/template&gt;
+          &lt;/el-table-column&gt;
+        &lt;/el-table&gt;
+      &lt;/div&gt;
+
+      &lt;div class="list-page__pager"&gt;
+        &lt;el-pagination
+          :current-page="page"
+          :page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="emit('update:page', $event)"
+          @size-change="onSizeChange"
+        /&gt;
+      &lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;!-- 回到顶部：挂在卡片这一层（不在滚动容器里），跟随表体的滚动，滚动超过 120px 才出现 --&gt;
+    &lt;el-backtop :target="scrollTarget" :visibility-height="120" :right="22" :bottom="76" /&gt;
+  &lt;/div&gt;
+&lt;/template&gt;
+
+&lt;style scoped lang="scss"&gt;
+.list-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);        // 检索区 + 列表卡片；卡片占满剩余高度
+  gap: 12px;
+  height: 100%;                                   // 撑满内容区：页面本身不滚动
+  min-height: 0;
+
+  &amp;__search {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));   // 每列不小于 190px，字段多时自动换行
+    gap: 12px;
+    padding: 14px 16px;
+
+    :deep(.el-form-item) { margin: 0; min-width: 0; }
+    :deep(.el-date-editor) { width: 100%; }       // 日期范围选择器默认定宽，这里撑满格子
+    :deep(.span-2) { grid-column: span 2; }       // 关键字、时间范围这类需要更宽的检索项占两格
+  }
+
+  &amp;__card {
+    position: relative;                           // 回到顶部按钮（绝对定位）的参照
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto; // 工具栏 + 表格 + 分页；表格占满剩余高度
+    min-height: 0;
+  }
+
+  &amp;__toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  &amp;__table { min-height: 0; }
+
+  &amp;__pager {
+    display: grid;
+    justify-content: end;
+    padding: 10px 16px;
+  }
+
+  :deep(.el-backtop) {
+    position: absolute;                           // Element Plus 默认 fixed（相对浏览器窗口），这里要相对列表卡片
+  }
+}
+&lt;/style&gt;</code></pre>
+  <ul>
+    <li><strong><code>el-table</code> 写 <code>height="100%"</code></strong>：表格的高度等于所在格子的高度，Element Plus 用"表格高度减去表头高度"算出表体的高度，表体在自己的容器里滚动，表头不动。数据只有两三行时表格也照样撑满，分页栏始终贴在卡片底部。</li>
+    <li><strong>列表页根节点写 <code>height: 100%</code></strong>：正好等于内容区的高度，内容区就不出现滚动条，滚动全部发生在表体里。工作台、系统参数、Nginx 配置这类不是列表的页面不写这句，整体在内容区里滚动。</li>
+    <li><strong>检索区自动换行</strong>：<code>grid-template-columns: repeat(auto-fill, minmax(190px, 1fr))</code>，每列不小于 190px、平分宽度；窗口变窄，或者字段多的页面（访问日志、操作日志），会自动换到第二行，不会把搜索按钮挤出卡片。</li>
+    <li><strong>行内操作列固定在右侧</strong>（<code>fixed="right"</code>）：表格需要横向滚动时，操作列始终可见。</li>
+    <li>每页条数变化时回到第一页重新查询；翻页由页面自己监听 <code>page</code> 重新请求。</li>
+  </ul>
+  <h3>手机：外壳与列表页（Vant）</h3>
+  <p>手机外壳固定为一屏：顶部是导航栏，下面是内容区，只有内容区滚动。导航、语言切换、待发布提醒与管理员操作都收在左侧弹出的导航弹层里。列表页用 <code>CardList</code>：检索区固定在顶栏下面，卡片列表滚动，支持下拉刷新与上拉加载。</p>
+<pre><code>&lt;!-- file: uamp-web/src/admin/layouts/MobileLayout.vue --&gt;
+&lt;script setup lang="ts"&gt;
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { Locale as vantLocale } from 'vant'
+import { useUserStore } from '@/admin/stores/user'
+import Brand from '@/components/common/Brand/Brand.vue'
+import PendingChangesPill from '@/components/common/PendingChangesPill/PendingChangesPill.vue'
+import LangSwitch from '@/components/mobile/LangSwitch/LangSwitch.vue'
+import SideMenu from '@/components/mobile/SideMenu/SideMenu.vue'
+import NoticeBell from '@/components/mobile/NoticeBell/NoticeBell.vue'
+
+const route = useRoute()
+const { t, locale } = useI18n()
+const userStore = useUserStore()
+const navOpen = ref(false)
+
+// Vant 自带的文案（取消、确定、加载中…）跟着界面语言走；Vant 内置 zh-CN 与 en-US
+watch(locale, (v) =&gt; vantLocale.use(v === 'en-US' ? 'en-US' : 'zh-CN'), { immediate: true })
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class="mobile-layout"&gt;
+    &lt;van-nav-bar :title="t(route.meta.title)" :border="false" safe-area-inset-top class="mobile-layout__bar"&gt;
+      &lt;template #left&gt;
+        &lt;button type="button" class="mobile-layout__menu" :aria-label="t('common.menu')" @click="navOpen = true"&gt;
+          &lt;van-icon name="wap-nav" /&gt;
+        &lt;/button&gt;
+      &lt;/template&gt;
+      &lt;template #right&gt;
+        &lt;PendingChangesPill /&gt;
+        &lt;NoticeBell /&gt;
+        &lt;button type="button" class="mobile-layout__avatar" :aria-label="t('common.adminMenu')" @click="navOpen = true"&gt;
+          &#123;&#123; userStore.initial &#125;&#125;
+        &lt;/button&gt;
+      &lt;/template&gt;
+    &lt;/van-nav-bar&gt;
+
+    &lt;!-- 内容区：整屏固定，只有这里滚动 --&gt;
+    &lt;main class="mobile-layout__main"&gt;&lt;RouterView /&gt;&lt;/main&gt;
+
+    &lt;!-- 导航弹层：菜单、语言切换、待发布提醒、Nginx 状态与管理员操作 --&gt;
+    &lt;van-popup
+      :show="navOpen"
+      position="left"
+      class="mobile-layout__nav"
+      :style="{ width: '82%', height: '100%' }"
+      @update:show="navOpen = $event"
+    &gt;
+      &lt;Brand /&gt;
+      &lt;SideMenu /&gt;
+      &lt;LangSwitch /&gt;
+    &lt;/van-popup&gt;
+  &lt;/div&gt;
+&lt;/template&gt;
+
+&lt;style scoped lang="scss"&gt;
+.mobile-layout {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);        // 顶栏 + 内容区，整体固定为一屏
+  height: 100dvh;
+  min-height: 0;
+}
+
+.mobile-layout__menu,
+.mobile-layout__avatar {
+  display: inline-grid;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eff0ff;
+  color: #4338ca;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mobile-layout__main {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.mobile-layout__nav {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;    // 品牌 | 可滚动的菜单 | 语言切换
+  grid-template-columns: minmax(0, 1fr);
+}
+&lt;/style&gt;</code></pre>
+<pre><code>&lt;!-- file: uamp-web/src/components/mobile/CardList/CardList.vue --&gt;
+&lt;script setup lang="ts"&gt;
+import { useTemplateRef } from 'vue'
+
+/** 手机的列表页骨架：检索区固定在上，卡片列表滚动（下拉刷新、上拉加载），右下角是回到顶部 */
+const loading = defineModel&lt;boolean&gt;('loading', { default: false })        // 正在加载下一页（van-list 触发 load 前会把它置为 true）
+const refreshing = defineModel&lt;boolean&gt;('refreshing', { default: false })  // 正在下拉刷新
+defineProps&lt;{ finished: boolean; empty: boolean }&gt;()   // finished：已是最后一页；empty：当前筛选条件下没有数据
+const emit = defineEmits&lt;{ refresh: []; load: [] }&gt;()
+const scrollEl = useTemplateRef&lt;HTMLElement&gt;('scrollEl')
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class="card-list"&gt;
+    &lt;!-- 检索区：不在滚动容器里，固定在顶栏下面 --&gt;
+    &lt;div v-if="$slots.search" class="card-list__search"&gt;
+      &lt;slot name="search" /&gt;
+    &lt;/div&gt;
+
+    &lt;!-- 外层只负责定位，内层负责滚动：回到顶部按钮挂在外层，不会跟着列表滚走 --&gt;
+    &lt;div class="card-list__body"&gt;
+      &lt;div ref="scrollEl" class="card-list__scroll"&gt;
+        &lt;van-pull-refresh v-model="refreshing" @refresh="emit('refresh')"&gt;
+          &lt;van-list v-model="loading" :finished="finished" :immediate-check="false" @load="emit('load')"&gt;
+            &lt;slot /&gt;
+          &lt;/van-list&gt;
+          &lt;van-empty v-if="empty &amp;&amp; !loading" /&gt;
+        &lt;/van-pull-refresh&gt;
+      &lt;/div&gt;
+      &lt;!-- :teleport="null"：按钮就渲染在这里（默认会传送到 body、固定在浏览器窗口右下角） --&gt;
+      &lt;van-back-top :target="scrollEl" :teleport="null" :offset="200" :right="14" :bottom="16" /&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+&lt;/template&gt;
+
+&lt;style scoped lang="scss"&gt;
+.card-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);        // 检索区 + 列表区，整体撑满内容区
+  height: 100%;
+  min-height: 0;
+
+  &amp;__search {
+    position: relative;
+    z-index: 2;
+    background: #fff;
+  }
+
+  &amp;__body {
+    position: relative;                           // 回到顶部按钮（绝对定位）的参照
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  &amp;__scroll {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;                 // 滚到头时不带动后面的页面
+    padding: 0 12px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  :deep(.van-back-top) {
+    position: absolute;                           // Vant 默认 fixed（相对浏览器窗口），这里要相对列表区
+  }
+}
+&lt;/style&gt;</code></pre>
+  <ul>
+    <li>手机的检索区是"搜索框 + 下拉筛选（<code>van-dropdown-menu</code>）+ 时间范围"，放在滚动容器外面；筛选条件变了从第一页重新加载。</li>
+    <li>手机不显示分页条：每页 20 条，滚到底部自动加载下一页，下拉刷新回到第一页。</li>
+    <li>行内操作：最高频的两三个做成卡片底部的按钮，其余收进"更多"（<code>van-action-sheet</code>）。</li>
+    <li>新增、编辑、详情都是从底部弹出的弹层（<code>van-popup position="bottom"</code>），高度不超过屏幕的 94%：里面的字段区滚动，保存与取消固定在弹层底部，字段少时也贴着底。</li>
+    <li>弹层挂在自己的页面里（<code>teleport</code> 指向页面根节点），不传送到 <code>body</code>：滚动锁定、安全区、下拉筛选的展开位置才按手机页面的尺寸计算。</li>
+  </ul>
+  <h3>回到顶部</h3>
+  <p>两端都有：内容滚动超过阈值后，在滚动区域的右下角出现一个圆形按钮，点击平滑滚回顶部；滚回阈值以内自动隐藏。按钮是绝对定位的，始终贴在滚动区域的右下角，不跟着内容滚走。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>位置</th><th>组件</th><th>监听哪个容器滚动</th><th>出现阈值</th><th>按钮位置</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>PC 后台内容区（工作台、Nginx 配置、系统参数等）</td><td><code>el-backtop</code></td><td>后台外壳的内容区</td><td>120px</td><td>内容区右下角（距右 24、距下 24）</td></tr>
+        <tr><td>PC 列表页</td><td><code>el-backtop</code></td><td>表格内部的表体</td><td>120px</td><td>列表卡片右下角、分页栏上方（距右 22、距下 76）</td></tr>
+        <tr><td>PC 门户首页</td><td><code>el-backtop</code></td><td>门户内容区</td><td>120px</td><td>内容区右下角</td></tr>
+        <tr><td>手机后台内容区</td><td><code>van-back-top</code></td><td>外壳的内容区</td><td>200px</td><td>内容区右下角（距右 14、距下 16）</td></tr>
+        <tr><td>手机列表页</td><td><code>van-back-top</code></td><td>卡片列表区</td><td>200px</td><td>列表区右下角，不压住最后一张卡片的内容</td></tr>
+        <tr><td>手机门户首页</td><td><code>van-back-top</code></td><td>搜索栏下方的内容区</td><td>200px</td><td>内容区右下角</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>两个组件默认都是 <code>position: fixed</code></strong>（相对浏览器窗口）。不处理的话，按钮会盖在固定的分页栏或底部按钮上，位置也和滚动区域对不上。所以统一改成 <code>position: absolute</code>，放进滚动容器外面那一层（那一层写 <code>position: relative</code>），监听里层的滚动。</li>
+    <li><strong><code>el-backtop</code> 的 <code>target</code> 是选择器</strong>，内部用 <code>document.querySelector</code> 找元素，必须全页唯一：骨架组件用 <code>useId()</code> 给每个实例生成一个 id，选择器里带上它。</li>
+    <li><strong><code>van-back-top</code> 的 <code>target</code> 可以直接传元素</strong>，并且要写 <code>:teleport="null"</code>，否则按钮会被传送到 <code>body</code>、固定在浏览器窗口的右下角。</li>
+    <li>按钮直径 40px、主题色、带阴影。阈值 PC 120px、手机 200px；右下角有固定按钮的页面把 <code>bottom</code> 调到那个按钮上方。</li>
+  </ul>
   <h3>断点的定义</h3>
-  <p>样式用 SCSS，断点只有一处定义。样式里通过两个 mixin 使用，JS 侧的 <code>useResponsive()</code> 用同一组数值，改动时两处一起改：</p>
+  <p>PC 与手机的分界（768）只在 JS 里判断：<code>useResponsive.ts</code> 的 <code>isMobile</code> 决定渲染哪一份视图，所以手机专用的样式直接写在手机视图里，不需要媒体查询。样式里留两个 mixin，只给"两端共用、按宽度微调"的组件用（页脚、应用图标），以及 PC 布局自己的紧凑档（960）。JS 与 SCSS 用同一组数值，改动时两处一起改：</p>
 <pre><code>// file: uamp-web/src/styles/_breakpoints.scss
-// 三档断点：&lt; 768 手机，768–959 平板 / 小窗口，≥ 960 桌面。
-// JS 侧的 useResponsive.ts 用同一组数值，改动时两处一起改。
+// 手机与 PC 的分界（768）由 JS 判断：useResponsive.ts 的 isMobile 决定渲染哪一份视图，
+// 所以手机专用的样式直接写在手机视图里，不需要媒体查询。
+// 这里留两个 mixin，给"两端共用、只按宽度微调"的组件用：页脚、应用图标，以及 PC 布局自己的紧凑档。
 $mobile-max: 767.98px;      // 上限写成 767.98px：窗口宽度可能是小数，767.5 也算手机
-$tablet-max: 959.98px;
+$tablet-max: 959.98px;      // 与 useResponsive.ts 的 TABLET_MAX 保持一致
 
 @mixin tablet-down {        // 平板与小窗口（含手机）
   @media (max-width: $tablet-max) { @content; }
@@ -312,7 +953,7 @@ $tablet-max: 959.98px;
   @media (max-width: $mobile-max) { @content; }
 }</code></pre>
 <pre><code>// file: uamp-web/src/composables/useResponsive.ts
-import { computed, getCurrentInstance, onUnmounted, readonly, ref } from 'vue'
+import { computed, reactive, readonly } from 'vue'
 
 /** 与 styles/_breakpoints.scss 保持一致 */
 const MOBILE_MAX = 767.98
@@ -327,35 +968,25 @@ function current(): Viewport {
   return mobileQuery.matches ? 'mobile' : tabletQuery.matches ? 'tablet' : 'desktop'
 }
 
-const viewport = ref&lt;Viewport&gt;(current())
-let users = 0
-function sync() { viewport.value = current() }
+const state = reactive({ viewport: current() })
+const sync = () =&gt; { state.viewport = current() }
+mobileQuery.addEventListener('change', sync)      // 全应用只有这两个监听，不管组件里有没有调用 useResponsive() 都会更新
+tabletQuery.addEventListener('change', sync)
 
-/** 当前端：mobile / tablet / desktop。窗口宽度变化时自动更新，全应用共用同一份状态。 */
+/** 是不是手机：决定用哪套组件库、哪一份视图。不限于组件内使用，请求层、工具函数里也能用 */
+export const isMobile = computed(() =&gt; state.viewport === 'mobile')
+
+/** 当前端：mobile / tablet / desktop，窗口宽度变化时自动更新，全应用共用同一份状态 */
 export function useResponsive() {
-  if (users++ === 0) {                 // 第一个使用者开始监听
-    sync()                             // 没有使用者期间窗口可能已经变了，先同步一次
-    mobileQuery.addEventListener('change', sync)
-    tabletQuery.addEventListener('change', sync)
-  }
-  if (getCurrentInstance()) {          // 在组件里使用时，组件卸载后不再占用监听
-    onUnmounted(() => {
-      if (--users === 0) {
-        mobileQuery.removeEventListener('change', sync)
-        tabletQuery.removeEventListener('change', sync)
-      }
-    })
-  }
   return {
-    viewport: readonly(viewport),
-    isMobile: computed(() =&gt; viewport.value === 'mobile'),
-    isTablet: computed(() =&gt; viewport.value === 'tablet'),
-    isDesktop: computed(() =&gt; viewport.value === 'desktop'),
+    viewport: computed(() =&gt; readonly(state).viewport),
+    isMobile,
+    isTablet: computed(() =&gt; state.viewport === 'tablet'),
+    isCompact: computed(() =&gt; state.viewport !== 'desktop'),   // 平板与小窗口：PC 布局的紧凑形态
   }
 }</code></pre>
-  <p>断点一律用窗口宽度（媒体查询）。不用容器查询判断档位：它取决于容器自身的尺寸，同一个组件放进弹窗、抽屉后宽度不同，会得到错误的档位。</p>
-  <h3>Grid 写法</h3>
-  <p>所有排版用 CSS Grid，项目代码里不写 <code>display: flex</code> 与 <code>flex-*</code>。固定下面几种写法：</p>
+  <p>判断档位一律用窗口宽度（媒体查询）。不用容器查询：它取决于容器自身的尺寸，同一个组件放进弹窗、抽屉后宽度不同，会得到错误的档位。</p>
+  <h3>Grid 写法</h3>  <p>所有排版用 CSS Grid，项目代码里不写 <code>display: flex</code> 与 <code>flex-*</code>。固定下面几种写法：</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -365,159 +996,57 @@ export function useResponsive() {
         <tr><td>单行横排（工具栏、按钮组、图标 + 文字）</td><td><code>display: grid; grid-auto-flow: column; grid-auto-columns: max-content; align-items: center; gap: 8px</code>；整体对齐用 <code>justify-content: start | end | space-between</code></td><td>每一项保持自身宽度，不被拉伸；一行的宽度由内容决定</td></tr>
         <tr><td>多列（分栏、卡片行）</td><td>等分写 <code>grid-template-columns: repeat(n, minmax(0, 1fr))</code>；比例不等的写 <code>1.3fr 1fr 1fr</code>；一侧定宽写 <code>258px minmax(0, 1fr)</code></td><td>等分一定用 <code>minmax(0, 1fr)</code>，不直接写 <code>1fr</code>：<code>1fr</code> 的最小值是内容的最小宽度，长内容会把这一列顶宽</td></tr>
         <tr><td>纵向堆叠（表单、卡片内容）</td><td><code>display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px</code></td><td>写明只有一列 <code>minmax(0, 1fr)</code>。默认的隐式 <code>auto</code> 列会被宽表格、长代码行撑开，把整页顶出横向滚动条</td></tr>
-        <tr><td>页面骨架</td><td><code>grid-template-areas</code> 给每块区域起名字，断点里只改区域划分与轨道尺寸</td><td>见下方"页面骨架"</td></tr>
+        <tr><td>字段数量不固定的横排（检索区）</td><td><code>grid-template-columns: repeat(auto-fill, minmax(190px, 1fr))</code></td><td>列数随宽度自动增减，放不下自动换行；最小值取最窄的一个输入框的宽度</td></tr>
+        <tr><td>固定高度的区域里分块（内容区、列表卡片）</td><td><code>grid-template-rows: auto minmax(0, 1fr) auto</code>，并写 <code>min-height: 0</code></td><td>中间一块占满剩余高度并在自己内部滚动，见上文两个列表页骨架</td></tr>
+        <tr><td>页面骨架</td><td><code>grid-template-areas</code> 给每块区域起名字，紧凑档里只改轨道尺寸</td><td>见上文 <code>AdminLayout.vue</code></td></tr>
         <tr><td>居中的图标块、头像</td><td><code>display: inline-grid; place-content: center</code></td><td>不占满一行，随外层文字排版</td></tr>
         <tr><td>图标 + 文字的小组合（表格单元格、列表项）</td><td><code>display: inline-grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px</code></td><td>文字列可收缩，长名称省略而不是把列撑宽</td></tr>
       </tbody>
     </table>
   </div>
   <ul>
-    <li>Element Plus 组件内部的 flex 实现不受影响，照常使用；不使用它自带的 <code>el-row</code> / <code>el-col</code> 栅格（它们是 flex 实现，24 列的划分也与这里的列数、断点对不上）。</li>
-    <li>列数、间距、显隐这类排布变化全部写在样式里；需要换 DOM 结构的变化（表格换成卡片、导航换成抽屉、弹窗全屏）用 <code>useResponsive()</code> 在模板里用 <code>v-if</code> 切换。</li>
+    <li>Element Plus 与 Vant 组件内部的 flex 实现不受影响，照常使用；不使用 Element Plus 自带的 <code>el-row</code> / <code>el-col</code> 栅格（它们是 flex 实现，24 列的划分也与这里的列数、断点对不上）。</li>
+    <li>列数、间距、显隐这类排布变化写在样式里；PC 与手机之间结构不同的地方（表格换成卡片、导航换成弹层、抽屉换成底部弹层）不写 <code>v-if</code>，而是分成 <code>Pc.vue</code> 与 <code>Mobile.vue</code> 两个文件，由 <code>index.vue</code> 选端。</li>
     <li><strong>工具检查</strong>：Stylelint 禁止 <code>display: flex / inline-flex</code> 与 <code>flex</code>、<code>flex-*</code> 声明，规则随脚手架一起提交（见下文<a href="#dev">开发与构建</a>）；页面原型的样式也按同一条规则检查（见<a href="doc-guide.html">文档中心指南</a>的发布前检查清单）。</li>
   </ul>
-  <h3>页面骨架</h3>
-  <p>后台外壳是一个命名区域的 Grid。桌面与平板是"左导航 + 右主体"，右主体里再分"顶栏 + 内容区"；手机上去掉左列、整体固定为一屏，只有内容区滚动，这样抽屉、底部面板、全屏对话框都贴着屏幕边缘。登录页、验证页是"两栏 + 页脚"的 Grid，窄屏时两栏改成上下两行。门户布局是三行的 Grid：顶栏、内容区、页脚。</p>
-<pre><code>&lt;!-- file: uamp-web/src/admin/AdminLayout.vue --&gt;
-&lt;template&gt;
-  &lt;div class="admin-layout" :class="{ 'is-tablet': isTablet, 'is-mobile': isMobile }"&gt;
-    &lt;aside v-if="!isMobile" class="admin-layout__side"&gt;
-      &lt;Brand /&gt;
-      &lt;SideMenu :collapsed="isTablet" /&gt;                 &lt;!-- 平板上只显示图标 --&gt;
-      &lt;NginxStatusCard v-if="!isTablet" /&gt;
-    &lt;/aside&gt;
-
-    &lt;header class="admin-layout__head"&gt;
-      &lt;el-button v-if="isMobile" text class="admin-layout__menu" :aria-label="t('common.menu')" @click="navOpen = true"&gt;
-        &lt;el-icon&gt;&lt;Menu /&gt;&lt;/el-icon&gt;
-      &lt;/el-button&gt;
-      &lt;el-breadcrumb v-else separator="/"&gt;
-        &lt;el-breadcrumb-item :to="{ path: '/admin/dashboard' }"&gt;&#123;&#123; t('admin.menu.dashboard') &#125;&#125;&lt;/el-breadcrumb-item&gt;
-        &lt;el-breadcrumb-item&gt;&#123;&#123; t(route.meta.title) &#125;&#125;&lt;/el-breadcrumb-item&gt;
-      &lt;/el-breadcrumb&gt;
-      &lt;span v-if="isMobile" class="admin-layout__title"&gt;&#123;&#123; t(route.meta.title) &#125;&#125;&lt;/span&gt;   &lt;!-- 手机上用页面标题代替面包屑 --&gt;
-      &lt;div class="admin-layout__actions"&gt;
-        &lt;LangSwitch v-if="!isMobile" /&gt;
-        &lt;PendingChangesPill v-if="!isTablet" /&gt;
-        &lt;NoticeBell /&gt;
-        &lt;AdminDropdown v-if="!isMobile" /&gt;
-        &lt;button v-else type="button" class="admin-layout__avatar" :aria-label="t('common.adminMenu')" @click="navOpen = true"&gt;
-          &#123;&#123; userStore.initial &#125;&#125;
-        &lt;/button&gt;
-      &lt;/div&gt;
-    &lt;/header&gt;
-
-    &lt;main class="admin-layout__main"&gt;&lt;RouterView /&gt;&lt;/main&gt;
-    &lt;NavDrawer v-if="isMobile" v-model="navOpen" /&gt;    &lt;!-- 手机：导航、语言切换、待发布提醒、管理员菜单 --&gt;
-  &lt;/div&gt;
-&lt;/template&gt;
-
-&lt;script setup lang="ts"&gt;
-import { ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { Menu } from '@element-plus/icons-vue'
-import { useResponsive } from '@/composables/useResponsive'
-import { useUserStore } from '@/admin/stores/user'
-import LangSwitch from '@/components/LangSwitch/LangSwitch.vue'
-import Brand from './components/Brand/Brand.vue'
-import SideMenu from './components/SideMenu/SideMenu.vue'
-import NginxStatusCard from './components/NginxStatusCard/NginxStatusCard.vue'
-import NoticeBell from './components/NoticeBell/NoticeBell.vue'
-import PendingChangesPill from './components/PendingChangesPill/PendingChangesPill.vue'
-import AdminDropdown from './components/AdminDropdown/AdminDropdown.vue'
-import NavDrawer from './components/NavDrawer/NavDrawer.vue'
-
-const route = useRoute()
-const { t } = useI18n()
-const { isMobile, isTablet } = useResponsive()
-const userStore = useUserStore()
-const navOpen = ref(false)
-&lt;/script&gt;
-
-&lt;style scoped lang="scss"&gt;
-@use '../styles/breakpoints' as *;
-
-.admin-layout {
-  display: grid;
-  grid-template-areas: 'side head' 'side main';        // 桌面与平板：左边导航，右边上下两行
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: 100dvh;
-
-  @include mobile {                                     // 手机：去掉左列，整屏固定，内容区自己滚动
-    grid-template-areas: 'head' 'main';
-    grid-template-columns: minmax(0, 1fr);
-    height: 100dvh;
-  }
-}
-
-.admin-layout__side {
-  grid-area: side;
-  width: 200px;
-
-  @include tablet-down { width: 68px; }
-}
-
-.admin-layout__head {
-  grid-area: head;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;           // 面包屑 | 操作区
-  align-items: center;
-  gap: 12px;
-  height: 54px;
-  padding: 0 18px;
-
-  @include mobile {
-    grid-template-columns: auto minmax(0, 1fr) auto;    // 菜单按钮 | 页面标题 | 通知与头像
-    height: 52px;
-    padding: 0 8px 0 6px;
-  }
-}
-
-.admin-layout__main {
-  grid-area: main;
-  min-width: 0;
-  min-height: 0;
-  padding: 14px 16px;
-
-  @include mobile { overflow: auto; padding: 12px 12px calc(20px + env(safe-area-inset-bottom)); }
-}
-&lt;/style&gt;</code></pre>
-  <p>三个断点下变的是同一份模板：<code>v-if="!isMobile"</code> 决定左侧导航是否存在，<code>:collapsed="isTablet"</code> 决定导航是否只显示图标。<code>NavDrawer</code> 里放的是同一份菜单组件，外加语言切换、待发布提醒、Nginx 状态卡与管理员菜单——也就是桌面上分散在顶栏和左侧导航底部的那几样。</p>
-  <h3>手机上的组件对应关系</h3>
+  <h3>PC 与手机的组件对应关系</h3>
+  <p>同一个功能在两端的实现不同，但定义只有一份：列、检索项、行内操作、表单字段都写在页面的 <code>use&lt;Page&gt;.ts</code> 里，两份视图都按它渲染。</p>
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>桌面与平板</th><th>手机</th><th>做法</th></tr>
+        <tr><th>功能</th><th>PC 与平板（Element Plus）</th><th>手机（Vant）</th></tr>
       </thead>
       <tbody>
-        <tr><td>左侧导航 <code>el-menu</code></td><td>左侧抽屉 <code>el-drawer direction="ltr"</code></td><td>同一个菜单组件渲染两次，用 <code>v-if</code> 二选一；<code>collapse</code> 只在平板上生效</td></tr>
-        <tr><td>顶栏：面包屑、语言切换、待发布提醒、管理员下拉菜单</td><td>菜单按钮、页面标题、通知、头像按钮</td><td>后三样移进导航抽屉；页面标题取路由 <code>meta.title</code></td></tr>
-        <tr><td><code>el-table</code> 列表</td><td>卡片列表 <code>MobileList</code></td><td>列定义只写一份（字段、标题、格式化），表格与卡片都由它渲染，模板里 <code>v-if="isMobile"</code> 二选一；行内操作放在卡片底部，等宽铺满一行</td></tr>
-        <tr><td>只读的日志、记录表格</td><td>保留 <code>el-table</code></td><td>放在可横向滚动的卡片里，隐藏次要列，不做卡片化</td></tr>
-        <tr><td>搜索区一行排开 <code>el-form inline</code></td><td>两列 Grid，关键字与按钮各占整行</td><td>占整行的表单项加 <code>class="span-2"</code>；搜索与重置两个按钮等宽</td></tr>
-        <tr><td><code>el-dialog</code> 居中</td><td>全屏</td><td><code>:fullscreen="isMobile"</code>，手机上关闭 <code>align-center</code>；底部按钮两个等宽并排，内容超出时中间滚动</td></tr>
-        <tr><td>右侧表单抽屉</td><td><code>size="100%"</code>，标签在输入框上方</td><td><code>:size</code> 与 <code>label-position</code> 跟随 <code>isMobile</code></td></tr>
-        <tr><td>会话信息：右侧抽屉</td><td><code>el-drawer direction="btt"</code></td><td>面板里放语言开关与整行的退出按钮，底部留出安全区</td></tr>
-        <tr><td><code>el-pagination</code> 完整布局</td><td><code>size="small"</code>，只有上一页、页码、下一页</td><td><code>:layout</code> 与 <code>:size</code> 跟随 <code>isMobile</code></td></tr>
-        <tr><td>鼠标悬停提示 <code>el-tooltip</code></td><td>不使用</td><td>改为直接显示完整内容，或用点击触发的 <code>el-popover</code></td></tr>
-        <tr><td>危险操作确认 <code>ElMessageBox.confirm</code></td><td>不变</td><td>宽度限制为屏幕减去两侧各 16px，按钮上下排列；确认文案与影响范围提示与桌面一致</td></tr>
-        <tr><td>拖拽排序（应用菜单、分组）</td><td>"上移 / 下移"按钮</td><td>调用同一个排序接口</td></tr>
+        <tr><td>后台外壳</td><td><code>AdminLayout</code>：左侧导航 + 顶栏 + 内容区</td><td><code>MobileLayout</code>：<code>van-nav-bar</code> + 内容区 + 左侧弹出的导航弹层</td></tr>
+        <tr><td>导航菜单</td><td><code>el-menu</code>（平板与小窗口收成一列图标）</td><td>分组列表（<code>van-cell-group</code>），渲染在导航弹层里</td></tr>
+        <tr><td>列表</td><td><code>el-table</code>：表体滚动，操作列固定在右侧</td><td><code>CardList</code>：一条记录一张卡片，<code>van-pull-refresh</code> + <code>van-list</code></td></tr>
+        <tr><td>检索</td><td><code>el-form</code> + <code>el-input</code> / <code>el-select</code> / <code>el-date-picker</code></td><td><code>van-search</code> + <code>van-dropdown-menu</code>；时间范围用 <code>van-action-sheet</code> 选快捷项</td></tr>
+        <tr><td>分页</td><td><code>el-pagination</code></td><td>不分页：上拉加载、下拉刷新</td></tr>
+        <tr><td>行内操作</td><td>文字按钮 + "更多"下拉（<code>el-dropdown</code>）</td><td>卡片底部的 <code>van-button</code>（最多两个）+ "更多"（<code>van-action-sheet</code>）</td></tr>
+        <tr><td>新增 / 编辑</td><td>右侧抽屉 <code>el-drawer</code> + <code>el-form</code></td><td>底部弹层 <code>van-popup</code> + <code>van-form</code> / <code>van-field</code></td></tr>
+        <tr><td>详情、版本内容、发布详情</td><td>右侧抽屉</td><td>底部弹层</td></tr>
+        <tr><td>选择类字段</td><td><code>el-select</code></td><td><code>van-picker</code>（单选）、复选列表（多选）、<code>van-date-time-picker</code>（时间）</td></tr>
+        <tr><td>开关</td><td><code>el-switch</code></td><td><code>van-switch</code></td></tr>
+        <tr><td>状态标签</td><td><code>el-tag</code></td><td><code>van-tag</code>（颜色取同一份映射表）</td></tr>
+        <tr><td>权限点树、应用树</td><td><code>el-tree</code></td><td><code>van-checkbox-group</code> 分组列表</td></tr>
+        <tr><td>轻提示 / 确认框</td><td><code>ElMessage</code> / <code>ElMessageBox</code></td><td><code>showToast</code> / <code>showConfirmDialog</code>（都通过 <code>ui/feedback.ts</code>）</td></tr>
+        <tr><td>回到顶部</td><td><code>el-backtop</code></td><td><code>van-back-top</code></td></tr>
+        <tr><td>鼠标悬停提示</td><td><code>el-tooltip</code></td><td>不使用：改为直接显示完整内容，或点击后用弹层展示</td></tr>
+        <tr><td>拖拽排序（应用菜单、分组）</td><td>拖拽</td><td>卡片上的"上移 / 下移 / 移动到分组"按钮（调用同一个排序接口）</td></tr>
       </tbody>
     </table>
   </div>
   <h3>手机端的硬性规则</h3>
   <ul>
     <li><strong>视口</strong>：<code>index.html</code> 写 <code>&lt;meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"&gt;</code>。不设置 <code>user-scalable=no</code>，不禁止用户缩放。</li>
-    <li><strong>高度</strong>：手机上外壳高度用 <code>100dvh</code>，不用 <code>100vh</code>（iOS 上 <code>100vh</code> 包含地址栏的高度，贴底的内容会被地址栏挡住）。桌面与平板上外壳是 <code>min-height: 100dvh</code>，整页滚动。</li>
+    <li><strong>高度</strong>：手机上外壳高度用 <code>100dvh</code>，不用 <code>100vh</code>（iOS 上 <code>100vh</code> 包含地址栏的高度，贴底的内容会被地址栏挡住）。导航栏开启 <code>safe-area-inset-top</code>，避开刘海与状态栏。</li>
     <li><strong>输入框</strong>：字号不小于 16px。iOS Safari 上小于 16px 的输入框在聚焦时会自动放大整个页面，而且不会自动还原。</li>
     <li><strong>触控目标</strong>：按钮高度不小于 40px，提交、保存、发布这类主要操作 44px；相邻的可点击区域间距不小于 8px。桌面表格里的文字链接（"编辑""删除"）在手机的卡片里换成按钮。</li>
     <li><strong>安全区</strong>：贴着屏幕底部的元素（底部面板的按钮行、页脚）加 <code>padding-bottom: env(safe-area-inset-bottom)</code>，iPhone 的 Home 条才不会压住内容。</li>
     <li><strong>滚动</strong>：抽屉、底部面板内的滚动区域加 <code>overscroll-behavior: contain</code>，滚到头时不带动后面的页面。</li>
     <li><strong>悬浮类交互</strong>：<code>title</code> 属性和鼠标悬停才出现的信息在触屏上无法触发，手机上改为直接显示或点击查看；悬停样式写在 <code>@media (hover: hover)</code> 里；去掉点击时的高亮（<code>-webkit-tap-highlight-color: transparent</code>）。</li>
     <li><strong>键盘</strong>：授权码输入框设置 <code>autocapitalize="characters"</code>、<code>autocomplete="off"</code>、<code>spellcheck="false"</code>；纯数字输入用 <code>inputmode="numeric"</code>。</li>
-    <li><strong>性能</strong>：不为手机单独打包。后台在手机上只要求可用，不做性能优化；门户首屏沿用性能基线（见<a href="test-cases.html">测试用例</a>NFR-003）。</li>
+    <li><strong>性能</strong>：手机视图与 PC 视图分开打包，手机不下载 Element Plus，PC 不下载 Vant。后台在手机上只要求可用，不做进一步的性能优化；门户首屏沿用性能基线（见<a href="test-cases.html">测试用例</a>NFR-003）。</li>
     <li><strong>浏览器范围</strong>：iOS Safari 15 及以上、Android Chrome 最近两个大版本、微信内置浏览器。</li>
   </ul>
 
@@ -530,11 +1059,11 @@ const navOpen = ref(false)
       </thead>
       <tbody>
         <tr><td>语言</td><td><code>zh-CN</code>（默认）、<code>en-US</code>。语言包在 <code>src/i18n/locales/</code> 下，键名按模块划分命名空间：<code>common.*</code>、<code>portal.*</code>、<code>admin.login.*</code>、<code>admin.menu.*</code>、<code>admin.auth.*</code> 等</td></tr>
-        <tr><td>组件库文案</td><td>Element Plus 的内置文案（分页、空数据、弹窗关闭按钮等）通过 <code>&lt;el-config-provider :locale&gt;</code> 跟随切换</td></tr>
-        <tr><td>切换入口</td><td><code>LangSwitch</code> 组件，"中文 / EN"两段式按钮：验证页右上角、门户顶栏、后台登录页、后台顶栏各一个。手机上位置随布局变化、组件不变：后台的在导航抽屉里，门户的在会话信息面板里</td></tr>
+        <tr><td>组件库文案</td><td>Element Plus 的内置文案（分页的"共 N 条"、空数据等）通过 <code>&lt;el-config-provider :locale&gt;</code> 跟随切换，写在 PC 布局组件上，语言包来自 <code>ui/elementLocale.ts</code>；Vant 的内置文案（取消、确定、加载中、没有更多了等）在手机布局里用 <code>Locale.use()</code> 切换，Vant 自带 <code>zh-CN</code> 与 <code>en-US</code> 两种语言</td></tr>
+        <tr><td>切换入口</td><td><code>LangSwitch</code> 组件，"中文 / EN"两段式按钮，两端各有一个实现（PC 用 Element Plus，手机用 Vant），调用的都是同一个 <code>setLocale()</code>。位置：PC 上在验证页右上角、门户顶栏、后台登录页、后台顶栏；手机上在导航弹层、门户的会话信息面板、验证页与登录页的右上角</td></tr>
         <tr><td>语言来源</td><td>依次取地址栏 <code>?lang=</code>、浏览器本地存储 <code>uamp_lang</code>、系统参数 <code>platform.default_locale</code>。切换后写入本地存储，刷新和下次访问保持</td></tr>
         <tr><td>即时生效</td><td>切换不刷新页面：界面文案、组件库文案、<code>&lt;html lang&gt;</code>、页面标题同时更新</td></tr>
-        <tr><td>时间与数字</td><td>day.js 按语言加载 locale。两种语言统一用 24 小时制的 <code>YYYY-MM-DD HH:mm</code>；相对时间（"3 分钟前" / "3 min ago"）随语言变化</td></tr>
+        <tr><td>时间与数字</td><td>day.js 按语言加载 locale。两种语言统一用 24 小时制的 <code>YYYY-MM-DD HH:mm</code>；相对时间（"3 分钟前" / "3 min ago"）随语言变化。接口返回的时间是<strong>北京时间</strong>（<code>YYYY-MM-DD HH:mm:ss</code>，不带时区），前端原样显示，不做时区换算，英文界面也一样；换显示格式时用 <code>dayjs(value, 'YYYY-MM-DD HH:mm:ss')</code> 解析（自定义解析插件），不要用 <code>new Date()</code> 解析后再格式化，那会按浏览器所在的时区改写时间；日期范围选择器写明 <code>value-format="YYYY-MM-DD HH:mm:ss"</code>，选出来的值原样提交</td></tr>
         <tr><td>不翻译的内容</td><td>管理员录入或系统产生的业务数据（应用名称、描述、分组名、授权码名称、日志内容）原样展示；枚举值（状态、类型）在语言包里按取值映射；导出的 CSV 由后端生成，列名与内容不随界面语言变化</td></tr>
         <tr><td>接口提示</td><td>每个请求带 <code>Accept-Language</code>。接口返回的 <code>message</code> 是中文，只作兜底：常见错误码与跳转原因码（<code>reason=expired</code>、<code>forbidden</code>）在语言包里有对应文案；表单校验以前端本地校验为主</td></tr>
         <tr><td>平台信息</td><td>平台名称有中英文两个参数（<code>platform.name</code>、<code>platform.name_en</code>），由公开接口一起下发，前端按当前语言取用</td></tr>
@@ -574,6 +1103,15 @@ export function setLocale(locale: Locale) {
   document.documentElement.lang = locale
   dayjs.locale(locale === 'en-US' ? 'en' : 'zh-cn')
 }</code></pre>
+<pre><code>// file: uamp-web/src/ui/elementLocale.ts
+import { computed } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import en from 'element-plus/es/locale/lang/en'
+import { currentLocale } from '@/i18n'
+
+/** Element Plus 的语言包，随界面语言变化。写在 PC 布局的 el-config-provider 上；手机布局不引用这个文件 */
+export const elementLocale = computed(() =&gt; (currentLocale() === 'en-US' ? en : zhCn))</code></pre>
+  <p>英文比中文长：表头、按钮、标签都要按英文检查一遍。规则是定宽的列与按钮在英文下按文字长度放宽（放不下时表格横向滚动，操作列仍固定在右侧），不截断单词；卡片里较长的说明文字允许换行。</p>
   <p>语言包是普通的 JSON 文件，一句话一个键，变量用具名占位，不在代码里拼接句子：</p>
 <pre><code>// file: uamp-web/src/i18n/locales/zh-CN.json
 {
@@ -584,6 +1122,7 @@ export function setLocale(locale: Locale) {
     "serverErrorWithTrace": "服务异常（追踪号 {trace}）",
     "menu": "菜单",
     "adminMenu": "管理员菜单",
+    "actions": "操作",
     "language": "语言",
     "csrfExpired": "页面已过期，请刷新后重试",
     "requestFailed": "请求失败，请稍后重试"
@@ -617,6 +1156,7 @@ export function setLocale(locale: Locale) {
     "serverErrorWithTrace": "Server error (trace ID {trace})",
     "menu": "Menu",
     "adminMenu": "Admin menu",
+    "actions": "Actions",
     "language": "Language",
     "csrfExpired": "The page has expired. Refresh and try again",
     "requestFailed": "Request failed. Please try again later"
@@ -741,7 +1281,7 @@ export interface PortalSession {
 export interface PortalApp {
   code: string
   name: string
-  icon: string
+  icon: string                        // 图标：data URL 形式的 base64 图片，空 = 显示首字母
   description: string
   url: string                         // 统一访问地址，如 /data/
 }
@@ -757,7 +1297,9 @@ export interface Application {
   id: number
   code: string
   name: string
-  icon: string
+  icon: string                        // 图标：data URL 形式的 base64 图片，空 = 显示首字母
+  icon_source: 'auto' | 'manual' | '' // 图标来源：自动探测 / 手动上传 / 还没有图标
+  icon_auto_refresh: boolean          // 图标变化时自动更新（只对自动探测的图标生效）
   description: string
   group_id: number | null
   group_name?: string
@@ -816,6 +1358,10 @@ declare module 'vue-router' {
 
 export {}
 </code></pre>
+<pre><code>// file: uamp-web/src/types/shims.d.ts
+// Element Plus 的样式入口没有类型声明（Vant 的有）：ui/feedback.ts 按需加载样式的动态 import 需要这条声明，
+// 否则 vue-tsc 报 TS7016。构建不受影响，只是类型检查过不了
+declare module 'element-plus/es/components/*/style/css'</code></pre>
   <h2 id="dev">开发与构建</h2>
   <div class="table-wrap">
     <table>
@@ -827,12 +1373,15 @@ export {}
         <tr><td>路径别名</td><td><code>@/</code> 指向 <code>src/</code>。<code>vite.config.ts</code> 的 <code>resolve.alias</code> 与 <code>tsconfig.json</code> 的 <code>compilerOptions.paths</code>（<code>"@/*": ["./src/*"]</code>）写成同一个映射，否则 <code>vue-tsc</code> 解析不了 <code>@/</code> 开头的导入</td></tr>
         <tr><td>开发代理</td><td><code>/api</code> → <code>http://127.0.0.1:8000</code>，<code>changeOrigin: false</code> 保留原始 Origin 供后端做 CSRF 与 Origin 校验</td></tr>
         <tr><td>环境变量</td><td><code>VITE_API_BASE</code>（默认 <code>/api/v1</code>）；构建时写入</td></tr>
-        <tr><td>类型检查</td><td><code>vue-tsc --noEmit</code>，提交前必须通过。<code>vite.config.ts</code> 用到了 <code>node:url</code>，开发依赖里要有 <code>@types/node</code></td></tr>
+        <tr><td>类型检查</td><td><code>vue-tsc --noEmit</code>，提交前必须通过。TypeScript 固定在 5.x：vue-tsc 依赖它的编译器入口，7.x 不兼容。<code>vite.config.ts</code> 用到了 <code>node:url</code>，开发依赖里要有 <code>@types/node</code>；Element Plus 的样式入口没有类型声明，靠 <code>src/types/shims.d.ts</code> 补上</td></tr>
         <tr><td>代码检查</td><td>ESLint + Prettier，统一风格；启用 <code>@intlify/eslint-plugin-vue-i18n</code>，模板里直接写中文会报错，提醒改用 <code>t()</code></td></tr>
+        <tr><td>依赖</td><td><code>element-plus</code>、<code>@element-plus/icons-vue</code>、<code>vant</code>（运行时）；<code>unplugin-vue-components</code>、<code>@vant/auto-import-resolver</code>（开发时，组件按需引入）</td></tr>
         <tr><td>样式检查</td><td><code>pnpm lint:style</code>，即 <code>stylelint "src/**/*.{css,scss,vue}"</code>：只检查 <code>src/</code> 下自己写的样式，<code>.vue</code> 文件只看 <code>&lt;style&gt;</code> 块。禁止 <code>display: flex / inline-flex</code> 与 <code>flex</code>、<code>flex-*</code> 声明，配置见下表之后；断点只能通过 <code>_breakpoints.scss</code> 里的 mixin 使用</td></tr>
-        <tr><td>移动端自测</td><td>需要真机调试时给 <code>pnpm dev</code> 加 <code>--host</code>，用手机经局域网访问；平时用 Chrome DevTools 的设备模拟，按 390、768、820、1024、1440 五种宽度逐页检查</td></tr>
+        <tr><td>双端自测</td><td>需要真机调试时给 <code>pnpm dev</code> 加 <code>--host</code>，用手机经局域网访问；平时用 Chrome DevTools 的设备模拟，按 390、767、768、820、1024、1440 六种宽度逐页检查，重点看 767 / 768 两侧视图是否正确切换</td></tr>
+        <tr><td>产物检查</td><td>构建后 <code>dist/static/assets/</code> 下应有 PC 视图与手机视图各自的分包：用手机打开页面，开发者工具的网络面板里不应出现 Element Plus 的文件；用 PC 打开，不应出现 Vant 的文件</td></tr>
         <tr><td>语言包检查</td><td><code>pnpm i18n:check</code>：两种语言包的键集合必须一致，构建的第一步执行</td></tr>
-        <tr><td>单元测试</td><td>Vitest：工具函数（授权码规范化、回跳校验、请求层解包、语言探测）、断点判断（<code>useResponsive</code>，用 mock 的 <code>matchMedia</code> 覆盖三档宽度）、语言包键一致性、关键组件</td></tr>
+        <tr><td>组件库隔离检查</td><td><code>pnpm ui:check</code>（<code>scripts/check-ui-libs.mjs</code>）：PC 视图里没有 Vant，手机视图里没有 Element Plus。构建的第一步执行，写在 <code>package.json</code> 的 <code>build</code> 脚本里（<code>ui:check</code> → <code>i18n:check</code> → <code>vite build</code>）</td></tr>
+        <tr><td>单元测试</td><td>Vitest：工具函数（授权码规范化、回跳校验、请求层解包、语言探测）、选端判断（<code>useResponsive</code>，用 mock 的 <code>matchMedia</code> 让窗口跨过 768：视图互换、状态保留）、语言包键一致性、关键组件（PC 与手机各测各的）</td></tr>
         <tr><td>构建</td><td><code>pnpm build</code> → <code>dist/</code>（<code>index.html</code> 与 <code>static/assets/</code>）</td></tr>
         <tr><td>部署映射</td><td><code>dist/</code> 整体放入 <code>deploy/www/</code>，对应容器内 <code>/srv/uamp</code></td></tr>
       </tbody>
@@ -852,6 +1401,9 @@ export default {
       '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:__[a-z0-9]+(?:-[a-z0-9]+)*)?(?:--[a-z0-9]+(?:-[a-z0-9]+)*)?$',
       { message: '类名用 BEM 写法：block、block__element、block--modifier' },
     ],
+
+    // Vue 的 :deep() 是 scoped 样式穿透用的伪类，Stylelint 不认识，要显式豁免
+    'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['deep', 'global', 'slotted'] }],
 
     // 页面骨架的 areas / columns / rows 分开写，不合并成 grid-template 简写
     'declaration-block-no-redundant-longhand-properties': [true, { ignoreShorthands: ['grid-template'] }],

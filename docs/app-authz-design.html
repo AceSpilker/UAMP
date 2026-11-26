@@ -25,7 +25,8 @@
       <tbody>
         <tr><td><code>code</code> 应用编码</td><td>必填，唯一，<code>^[A-Z][A-Z0-9_]{1,63}$</code></td><td>创建后不可修改；用于日志、鉴权响应头与代码引用</td></tr>
         <tr><td><code>name</code> 应用名称</td><td>必填，≤ 128 字符</td><td>门户卡片与后台列表显示</td></tr>
-        <tr><td><code>icon</code> 应用图标</td><td>可选，上传图片或图标地址</td><td>建议 128×128 的 PNG / SVG；未上传时按编码首字母生成默认图标</td></tr>
+        <tr><td><code>icon</code> 应用图标</td><td>可选；由系统探测或管理员上传，以 base64 保存在数据库里</td><td>保存应用后自动到应用的访问页面上探测图标，探测不到时可以上传图片；没有图标时按名称首字母显示默认图标。详见下文<a href="#icon">应用图标</a></td></tr>
+        <tr><td><code>icon_auto_refresh</code> 图标变化时自动更新</td><td>开 / 关，默认开</td><td>只对探测得到的图标生效：每天重新探测一次，应用的图标换了就跟着更新</td></tr>
         <tr><td><code>description</code> 应用描述</td><td>可选，≤ 512 字符</td><td>门户卡片上的一句话说明</td></tr>
         <tr><td><code>group_id</code> 所属分组</td><td>可选</td><td>为空时在门户归入"其他应用"；分组被删除时自动置空</td></tr>
         <tr><td><code>sort</code> 排序</td><td>整数，默认 0</td><td>同组内升序；在"应用菜单管理"中调整</td></tr>
@@ -40,11 +41,41 @@
   <ul>
     <li><strong>编码不可变</strong>：编码会写入访问日志与操作记录，修改会造成历史数据无法对应。</li>
     <li><strong>禁用立即生效</strong>：保存后立即删除"启用应用"缓存，在线用户的下一次请求即被拒绝，不需要重新发布 Nginx 配置。</li>
-    <li><strong>删除为逻辑删除</strong>：删除前二次确认并列出影响范围——关联了多少授权码、有多少条代理规则会被一并停用、是否需要重新发布配置。删除后：其全部代理规则停用、授权关联移除、在线会话失去该应用（下一次请求即 403）、健康检查停止。</li>
+    <li><strong>删除为逻辑删除</strong>：删除前二次确认并列出影响范围——关联了多少授权码、有多少条代理规则会被一并停用、是否需要重新发布配置。删除后：其全部代理规则一并打删除标记并停用、授权关联一并打标记、在线会话失去该应用（下一次请求即 403）、健康检查停止。</li>
     <li><strong>至少一条规则</strong>：新建应用时自动创建主规则；主规则被删除时自动把该应用剩余规则中 id 最小的一条提升为主规则；没有任何启用规则的应用不出现在门户菜单中。</li>
     <li><strong>立即检查</strong>：详情与列表提供"立即检查"，触发一次健康检查任务并刷新摘要，不等待下一个调度周期。</li>
-    <li><strong>图标上传</strong>：只接受 PNG / JPEG / SVG，≤ 512 KB；文件重命名后存放于媒体卷的 <code>app-icons/</code> 目录，不保留原始文件名。</li>
+    <li><strong>图标以 base64 入库</strong>：不落盘，没有图标目录与媒体卷。探测与上传的规则见下文<a href="#icon">应用图标</a>。</li>
   </ul>
+
+  <h3 id="icon">应用图标</h3>
+  <p>应用图标显示在门户的应用卡片、后台的应用列表与授权分配的应用树上。图标以 base64（data URL）的形式保存在数据库的应用表里：不落盘，不需要图标目录与静态资源地址，接口返回应用对象时直接带上 <code>icon</code>，前端写成 <code>&lt;img src="…"&gt;</code> 就能显示。图标有两个来源，存成同一种形式。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>规则</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>自动探测</td><td>系统到应用自己的访问页面上找图标，找到就保存，来源记为 <code>auto</code>。新增应用保存成功后自动探测一次；编辑时改了访问路径或目标服务，保存后重新探测；也可以随时手动触发（应用表单里的"自动探测"、列表"更多"里的"重新探测图标"）</td></tr>
+        <tr><td>手动上传</td><td>探测不到（应用没有图标、内网不通）时由管理员上传图片，来源记为 <code>manual</code>。只接受 PNG / JPEG / SVG，≤ 256 KB。上传的图片不参与每天的自动更新，直到再点一次"自动探测"</td></tr>
+        <tr><td>怎么找</td><td>请求应用首页（主规则的目标服务 + 目标路径），解析 <code>&lt;head&gt;</code> 里的 <code>&lt;link rel="icon" / "shortcut icon" / "apple-touch-icon"&gt;</code>，优先带 <code>sizes</code> 且尺寸最大的一个；都没有时再试 <code>/favicon.ico</code>。相对地址按页面地址补全</td></tr>
+        <tr><td>校验与转存</td><td>原图不超过 256 KB，类型限 PNG / JPEG / GIF / WebP / ICO / SVG。位图统一转成 PNG、最长边缩到 64px 以内再存（只有几 KB）；SVG 不缩放，原样以 base64 保存，只允许用在 <code>&lt;img&gt;</code> 标签上，不内联进页面</td></tr>
+        <tr><td>有没有变化</td><td>转存后的内容算 SHA-256 存进 <code>icon_hash</code>。重新探测时哈希没变，只更新 <code>icon_checked_at</code>；变了才替换 <code>icon</code></td></tr>
+        <tr><td>图标变了跟着更新</td><td>应用上的"图标变化时自动更新"开关（<code>icon_auto_refresh</code>，默认开）。打开时每天 03:40 重新探测一次，应用的图标换了就跟着换；可以在系统参数 <code>app.icon_daily_probe_enabled</code> 里整体关掉</td></tr>
+        <tr><td>探测失败</td><td>不影响应用保存。原因记在 <code>icon_status</code> 与 <code>icon_error</code>（没找到 / 类型或内容不合法 / 超过大小 / 连接失败或超时），图标一栏显示原因并提供"上传图片"；已有的图标保持不变</td></tr>
+        <tr><td>没有图标时</td><td>前端按应用名称的首字母显示一个带分组颜色的默认图标</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <strong>探测只能访问应用自己的服务器</strong>探测会从平台发起请求，必须把范围限定死，不能变成一个可以访问任意地址的接口：<ul>
+      <li>只抓 <code>http</code> / <code>https</code>；不带任何凭据、Cookie 与管理员会话。</li>
+      <li>图标地址的主机必须就是应用的目标服务（域名解析后的 IP 相同）。应用把图标放在别的主机（例如 CDN）上时不抓取，由管理员上传。</li>
+      <li>最多跟随 3 次跳转，每一跳都按同样的规则校验主机。</li>
+      <li>单次请求超时取系统参数 <code>app.icon_probe_timeout_seconds</code>（默认 5 秒）；响应体读到 256 KB 就中断。</li>
+      <li>位图经 Pillow 重新解码、重新编码后保存，原文件里夹带的内容不会进数据库；SVG 只出现在 <code>&lt;img&gt;</code> 的 <code>src</code> 里。</li>
+    </ul>
+  </div>
+  <p>手动触发探测记一条操作日志（动作 <code>app.icon.probe</code>，说明里写结果）；每天的重探测只在图标真的变了时记一条，操作人记为系统。接口见<a href="api-reference.html">API 文档</a>的"应用与分组"。</p>
 
   <h2>应用分组管理</h2>
   <div class="table-wrap">
@@ -99,7 +130,7 @@
       {
         "code": "DATA_MGMT", "name": "数据管理", "icon": "",
         "apps": [
-          { "code": "DATA_SYS",    "name": "数据管理系统", "icon": "/api/v1/media/app-icons/1.png",
+          { "code": "DATA_SYS",    "name": "数据管理系统", "icon": "data:image/png;base64,iVBORw0KGgo…",
             "description": "业务数据的录入、查询与维护", "url": "/data/" },
           { "code": "ANALYSIS_SYS", "name": "数据分析系统", "icon": "",
             "description": "多维报表与可视化分析", "url": "/analysis/" }
@@ -192,7 +223,7 @@
       </tbody>
   </table>
   </div>
-  <p>使用记录只增不改，按时间范围、结果、授权码名称、IP 筛选，支持导出。保留期与访问日志一致，到期由清理任务删除。</p>
+  <p>使用记录只增不改，按时间范围、结果、授权码名称、IP 筛选，支持导出。保留期与访问日志一致，到期由清理任务打删除标记（行保留在表里）。</p>
   <h3>会话管理</h3>
   <ul>
     <li>授权码详情与"在线 / 并发"列可查看该授权码的会话列表：会话 id、状态、来源 IP、设备、创建时间、最近活动、过期时间、结束原因。</li>
