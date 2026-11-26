@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RESTful API 接口文档 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>RESTful API 接口文档</h1>
+  <p class="lead">全部 HTTP 接口的约定与清单：四组接口（管理员认证、门户、内部、管理），统一响应体与错误码。资源用复数名词，子操作用动词子路径；权限点与接口一一对应，声明在接口清单的"权限点"列。</p>
+
+  <h2>通用约定</h2>
+  <h3>分组与认证方式</h3>
+  <p>所有接口位于 <code>https://uamp.example.com/api/v1</code> 之下，按调用方分为四组：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>分组</th><th>前缀</th><th>调用方</th><th>认证方式</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>管理员认证</td><td><code>/admin/auth/</code></td><td>管理后台页面</td><td>后台会话 Cookie（<code>uamp_admin_session</code>）</td></tr>
+        <tr><td>门户</td><td><code>/portal/</code></td><td>门户页面</td><td>授权会话 Cookie（<code>uamp_session</code>）；验证与平台公开信息两个接口匿名</td></tr>
+        <tr><td>内部</td><td><code>/internal/</code></td><td>仅 Nginx 子请求</td><td>来源地址校验；外部访问一律 404</td></tr>
+        <tr><td>管理</td><td><code>/manage/</code></td><td>管理后台页面</td><td>后台会话 Cookie + CSRF + 角色权限点</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>身份凭据只在 HttpOnly Cookie 中，请求头不携带任何令牌，页面脚本读不到凭据。</li>
+    <li>管理接口与认证接口的<strong>非 GET 请求</strong>必须携带 <code>X-CSRFToken</code> 请求头（值取自 <code>csrftoken</code> Cookie），且 <code>Origin</code> 必须是平台域名；否则返回 403 / 40007。</li>
+    <li>请求体与响应体均为 JSON（<code>application/json; charset=utf-8</code>）。例外：图标上传为 <code>multipart/form-data</code>；导出接口返回文件流。</li>
+    <li>时间一律 <code>YYYY-MM-DD HH:mm:ss</code>；布尔值为 <code>true</code> / <code>false</code>；"不限"用 <code>0</code> 表示；可空字段为 <code>null</code>。</li>
+    <li>每个响应都带 <code>X-Trace-Id</code> 响应头，报障时提供该值可直接定位服务端日志。</li>
+    <li>所有写操作（POST / PUT / DELETE）都会记入操作日志。</li>
+    <li>请求可带 <code>Accept-Language</code>（<code>zh-CN</code> / <code>en-US</code>）标明界面语言，只用于日志与排障。接口返回的 <code>message</code> 始终是中文，界面上的提示由前端按错误码取语言包里的文案，<code>message</code> 只作兜底。</li>
+  </ul>
+  <h3>响应体</h3>
+<pre><code>// 成功
+{ "code": 0, "message": "ok", "data": { … } }
+
+// 失败：HTTP 状态码与业务错误码同时表达含义
+{ "code": 20003, "message": "授权码已过期，请联系管理员", "data": null }
+
+// 参数校验失败：data.errors 给出字段级错误，供表单内联展示
+{ "code": 10001, "message": "参数错误",
+  "data": { "errors": [ { "field": "access_path", "message": "访问路径为平台保留路径" } ] } }</code></pre>
+  <h3>分页、筛选与排序</h3>
+  <ul>
+    <li>分页：<code>?page=1&amp;page_size=20</code>，<code>page_size</code> 最大 100；返回 <code>data = {list, total, page, page_size}</code>。</li>
+    <li>筛选：字段名直接作为查询参数（<code>?status=active&amp;group_id=3</code>）；时间范围用 <code>start_time</code> / <code>end_time</code>；模糊搜索用 <code>keyword</code>。</li>
+    <li>排序：<code>?ordering=-created_at</code>，只接受接口声明允许的字段，防止全表扫描。</li>
+    <li>批量操作用 <code>POST</code> + 请求体 <code>{"ids": [...]}</code>，不在 DELETE 中放请求体。</li>
+    <li>更新接口为整体替换语义：请求体中未出现的可选字段会被置空；只改个别字段时先 GET 再整体 PUT。</li>
+  </ul>
+  <h3>错误码表</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>code</th><th>HTTP</th><th>含义</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0</td><td>200</td><td>成功</td><td>—</td></tr>
+        <tr><td>10001</td><td>400</td><td>参数错误</td><td><code>data.errors</code> 为字段级错误</td></tr>
+        <tr><td>10002</td><td>404</td><td>资源不存在</td><td>—</td></tr>
+        <tr><td>10003</td><td>409</td><td>数据冲突</td><td>唯一约束冲突等</td></tr>
+        <tr><td>10004</td><td>429</td><td>请求过于频繁</td><td>—</td></tr>
+        <tr><td>10005</td><td>500</td><td>服务器内部错误</td><td><code>data.trace_id</code> 可用于报障</td></tr>
+        <tr><td>10006</td><td>403</td><td>无操作权限</td><td>权限点不足</td></tr>
+        <tr><td>20001</td><td>401</td><td>授权码不存在或输入有误</td><td>格式错误与不存在共用</td></tr>
+        <tr><td>20002</td><td>403</td><td>授权码已被禁用</td><td>—</td></tr>
+        <tr><td>20003</td><td>403</td><td>授权码已过期</td><td>—</td></tr>
+        <tr><td>20004</td><td>403</td><td>授权码尚未生效</td><td>未到开始时间</td></tr>
+        <tr><td>20005</td><td>403</td><td>授权码尚未启用</td><td>待启用</td></tr>
+        <tr><td>20006</td><td>403</td><td>授权码使用次数已达上限</td><td>—</td></tr>
+        <tr><td>20007</td><td>403</td><td>在线会话数已达上限</td><td>—</td></tr>
+        <tr><td>20008</td><td>403</td><td>授权码未分配可访问应用</td><td>—</td></tr>
+        <tr><td>20009</td><td>429</td><td>验证失败次数过多</td><td>按来源 IP 限流</td></tr>
+        <tr><td>20010</td><td>403</td><td>当前 IP 不允许访问</td><td>IP 黑名单</td></tr>
+        <tr><td>20011</td><td>401</td><td>会话未登录或已失效</td><td>门户接口与被代理的应用接口</td></tr>
+        <tr><td>20012</td><td>403</td><td>无权访问该应用</td><td>不在授权范围内</td></tr>
+        <tr><td>20013</td><td>403</td><td>应用已停用</td><td>—</td></tr>
+        <tr><td>20014</td><td>422</td><td>自定义授权码不符合要求</td><td>长度、字符或复杂度不满足规则，<code>data.detail</code> 给出具体原因</td></tr>
+        <tr><td>20015</td><td>409</td><td>授权码已被使用</td><td>与已有授权码重复</td></tr>
+        <tr><td>20016</td><td>403</td><td>未开放自定义授权码</td><td>系统参数 <code>authcode.custom_enabled</code> 已关闭</td></tr>
+        <tr><td>30001</td><td>409</td><td>应用编码已存在</td><td>—</td></tr>
+        <tr><td>30002</td><td>422</td><td>访问路径格式非法</td><td>—</td></tr>
+        <tr><td>30003</td><td>409</td><td>访问路径与已有规则冲突</td><td><code>data</code> 给出冲突的规则</td></tr>
+        <tr><td>30004</td><td>422</td><td>访问路径为平台保留路径</td><td>—</td></tr>
+        <tr><td>30005</td><td>422</td><td>目标地址不在允许范围</td><td>—</td></tr>
+        <tr><td>30006</td><td>422</td><td>配置内容未通过安全校验</td><td><code>data.detail</code> 给出原因</td></tr>
+        <tr><td>30007</td><td>422</td><td>Nginx 配置语法校验失败</td><td><code>data.output</code> 为带文件与行号的 emerg 行</td></tr>
+        <tr><td>30008</td><td>409</td><td>已有发布任务进行中</td><td>—</td></tr>
+        <tr><td>30009</td><td>409</td><td>规则已变更，请重新预览</td><td>预览之后规则被修改</td></tr>
+        <tr><td>30010</td><td>503</td><td>Agent 不可用</td><td>—</td></tr>
+        <tr><td>30011</td><td>502</td><td>配置发布失败，已回滚</td><td>线上已恢复上一版本</td></tr>
+        <tr><td>30012</td><td>502</td><td>配置回滚失败，需人工处理</td><td>触发最高级别告警</td></tr>
+        <tr><td>40001</td><td>401</td><td>用户名或密码错误</td><td>不区分是哪一项错误</td></tr>
+        <tr><td>40002</td><td>403</td><td>账号已锁定</td><td>—</td></tr>
+        <tr><td>40003</td><td>403</td><td>账号已禁用</td><td>—</td></tr>
+        <tr><td>40004</td><td>401</td><td>管理员未登录或会话过期</td><td>—</td></tr>
+        <tr><td>40005</td><td>422</td><td>原密码错误</td><td>—</td></tr>
+        <tr><td>40006</td><td>403</td><td>当前 IP 无权访问管理后台</td><td>—</td></tr>
+        <tr><td>40007</td><td>403</td><td>CSRF 校验失败</td><td>刷新页面后重试</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>认证、门户与内部接口</h2>
+  <h3>管理员认证</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/admin/auth/csrf/</code></td><td>下发 <code>csrftoken</code> Cookie，登录页加载时调用</td></tr>
+        <tr><td>POST</td><td><code>/admin/auth/login/</code></td><td>登录。<code>{username, password}</code>；成功返回管理员信息、权限点、菜单</td></tr>
+        <tr><td>POST</td><td><code>/admin/auth/logout/</code></td><td>登出，会话立即失效</td></tr>
+        <tr><td>GET</td><td><code>/admin/auth/me/</code></td><td>当前管理员：<code>{id, username, display_name, is_superuser, permissions[], menus[]}</code></td></tr>
+        <tr><td>PUT</td><td><code>/admin/auth/password/</code></td><td>修改密码。<code>{old_password, new_password}</code>；新密码至少 10 位且包含字母与数字；成功后其他会话失效</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>门户</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/portal/platform/</code></td><td>匿名。平台公开信息：<code>{name, name_en, logo, default_locale, icp_number, icp_link}</code>，用于验证页与登录页、默认界面语言、页脚的备案号</td></tr>
+        <tr><td>POST</td><td><code>/portal/verify/</code></td><td>匿名。验证授权码并创建会话。<code>{code}</code>；可带查询参数 <code>redirect</code></td></tr>
+        <tr><td>GET</td><td><code>/portal/session/</code></td><td>当前会话：<code>{name, logged_in_at, expires_at, last_seen_at, duration_minutes, ip, device, app_count}</code>；无会话返回 20011。请求本身算一次活动</td></tr>
+        <tr><td>POST</td><td><code>/portal/renew/</code></td><td>自动续期心跳，门户每 60 秒调用一次，返回新的 <code>expires_at</code> 与 <code>duration_minutes</code>；系统参数关闭自动续期时原值返回</td></tr>
+        <tr><td>POST</td><td><code>/portal/logout/</code></td><td>退出，清除 Cookie</td></tr>
+        <tr><td>GET</td><td><code>/portal/apps/</code></td><td>应用菜单，按分组组织，见<a href="app-authz-design.html">应用菜单</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>内部鉴权</h3>
+  <p>由 Nginx 的 <code>auth_request</code> 与 <code>error_page</code> 发起，浏览器无法直接访问。鉴权接口只返回状态码与响应头，不带响应体。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>输入</th><th>输出</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/internal/auth/verify/</code></td><td>Cookie、<code>X-Original-URI</code>、<code>X-Original-Method</code>、<code>X-Real-IP</code></td><td>200（附 <code>X-Uamp-Session</code>、<code>X-Uamp-Code</code>、<code>X-Uamp-App</code> 响应头）/ 401 / 403</td></tr>
+        <tr><td>GET</td><td><code>/internal/auth/unauthenticated/</code></td><td>同上，另带原始 <code>Accept</code>、<code>Sec-Fetch-Dest</code></td><td>页面导航：302 到 <code>/?redirect=…</code>；否则 401 JSON（20011）</td></tr>
+        <tr><td>GET</td><td><code>/internal/auth/forbidden/</code></td><td>同上</td><td>页面导航：302 到 <code>/portal?forbidden=…</code>；否则 403 JSON（20012 或 20013）</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>管理接口：应用与授权</h2>
+  <h3>应用与分组</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/apps/</code></td><td><code>app:application:list</code></td><td>分页列表。<code>keyword</code>、<code>group_id</code>、<code>is_active</code>、<code>health_status</code>、<code>config_status</code> 筛选；每项含主规则的接入字段与健康摘要</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/</code></td><td><code>app:application:create</code></td><td>新增应用与主规则，见<a href="#接口示例">接口示例</a></td></tr>
+        <tr><td>GET</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:view</code></td><td>详情，含该应用的全部规则</td></tr>
+        <tr><td>PUT</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:update</code></td><td>更新业务字段；编码不可修改</td></tr>
+        <tr><td>DELETE</td><td><code>/manage/apps/{id}/</code></td><td><code>app:application:delete</code></td><td>逻辑删除，连带停用规则、移除授权关联</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/{id}/enable/</code> · <code>disable/</code></td><td><code>app:application:enable</code></td><td>启用 / 停用，立即生效</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/{id}/check-health/</code></td><td><code>monitor:health:check</code></td><td>立即执行一次健康检查，返回结果</td></tr>
+        <tr><td>POST</td><td><code>/manage/apps/upload-icon/</code></td><td><code>app:application:create</code></td><td>上传图标（<code>multipart/form-data</code>，字段名 <code>file</code>），返回图标地址</td></tr>
+        <tr><td>GET · POST</td><td><code>/manage/app-groups/</code></td><td><code>app:group:list</code> · <code>create</code></td><td>分组列表（含组内应用数）· 新增</td></tr>
+        <tr><td>GET · PUT · DELETE</td><td><code>/manage/app-groups/{id}/</code></td><td><code>app:group:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 删除（组内须无应用；内置分组不可删）</td></tr>
+        <tr><td>PUT</td><td><code>/manage/app-groups/sort/</code></td><td><code>app:group:update</code></td><td>批量排序。<code>{orders: [{id, sort}]}</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>门户菜单配置</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/portal-menus/</code></td><td><code>app:menu:view</code></td><td>分组到应用的树，含排序与显示开关，供"应用菜单管理"页编辑与预览</td></tr>
+        <tr><td>PUT</td><td><code>/manage/portal-menus/</code></td><td><code>app:menu:update</code></td><td>批量保存排序与显隐。<code>{groups: [{id, sort}], apps: [{id, sort, show_in_portal, group_id}]}</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>授权码</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/auth-codes/</code></td><td><code>auth:code:list</code></td><td>分页列表。<code>keyword</code>（名称 / 掩码）、<code>status</code>、时间范围筛选；<code>status</code> 为实时计算的状态；含生成方式、会话时长、在线会话数与已授权应用数</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/</code></td><td><code>auth:code:create</code></td><td>生成或自定义，由 <code>kind</code> 决定：<code>generated</code>（默认）传 <code>{kind, name, remark, prefix?, count?, …}</code>；<code>custom</code> 传 <code>{kind: "custom", code, name, remark, …}</code>，<code>code</code> 是管理员录入的明文。其余字段：<code>start_at</code>、<code>expire_at</code>、<code>max_usage</code>、<code>max_concurrent_sessions</code>、<code>session_duration_minutes</code>、<code>app_ids</code>、<code>enable_now</code>。<code>count</code> 默认 1、最大 100。响应的 <code>data.codes[]</code> 含明文，<strong>仅此一次</strong></td></tr>
+        <tr><td>GET</td><td><code>/manage/auth-codes/{id}/</code></td><td><code>auth:code:view</code></td><td>详情（只有掩码）</td></tr>
+        <tr><td>PUT</td><td><code>/manage/auth-codes/{id}/</code></td><td><code>auth:code:update</code></td><td>编辑名称、备注、有效期、使用次数上限、并发上限、会话时长（只影响之后建立的会话）</td></tr>
+        <tr><td>DELETE</td><td><code>/manage/auth-codes/{id}/</code></td><td><code>auth:code:delete</code></td><td>逻辑删除，会话全部失效</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/{id}/enable/</code> · <code>disable/</code></td><td><code>auth:code:enable</code></td><td>启用 / 禁用；禁用使会话全部失效</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/{id}/extend/</code></td><td><code>auth:code:extend</code></td><td>调整结束时间。<code>{expire_at}</code>；早于当前时间即提前失效</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/{id}/reissue/</code></td><td><code>auth:code:reissue</code></td><td>重新签发。<code>{kind: "generated"}</code> 由系统生成新码，<code>{kind: "custom", code}</code> 用管理员录入的新码；旧明文作废、会话失效；响应含新明文，仅此一次</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/reissue/</code></td><td><code>auth:code:reissue</code></td><td>批量重新签发（只限系统生成）。<code>{ids: [...], kind: "generated"}</code>；结果弹窗里的"重新生成"用的就是它。响应的 <code>data.codes[]</code> 含新明文，仅此一次</td></tr>
+        <tr><td>POST</td><td><code>/manage/auth-codes/{id}/revoke-sessions/</code></td><td><code>auth:code:revoke-session</code></td><td>强制下线。<code>{session_id?}</code>，不传则下线该授权码全部会话；返回受影响会话数</td></tr>
+        <tr><td>GET · PUT</td><td><code>/manage/auth-codes/{id}/applications/</code></td><td><code>auth:code:view</code> · <code>assign</code></td><td>读取 / 整体替换授权的应用。<code>{app_ids: [...]}</code>；返回 <code>{affected_sessions}</code></td></tr>
+        <tr><td>GET</td><td><code>/manage/auth-codes/{id}/sessions/</code></td><td><code>auth:code:view</code></td><td>该授权码的会话列表。<code>status</code> 默认 active</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>授权使用记录</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/auth-usage/</code></td><td><code>auth:usage:list</code></td><td>分页列表。<code>start_time</code> / <code>end_time</code>、<code>result</code>、<code>reason</code>、<code>code_id</code>、<code>ip</code> 筛选</td></tr>
+        <tr><td>GET</td><td><code>/manage/auth-usage/export/</code></td><td><code>auth:usage:export</code></td><td>按当前筛选条件导出 CSV</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>管理接口：代理、Nginx 与监控</h2>
+  <h3>代理规则</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/proxy-rules/</code></td><td><code>proxy:rule:list</code></td><td>分页列表。<code>application_id</code>、<code>is_active</code>、<code>config_status</code> 筛选</td></tr>
+        <tr><td>POST</td><td><code>/manage/proxy-rules/</code></td><td><code>proxy:rule:create</code></td><td>新增规则（为已有应用追加路径）；保存时执行冲突检测与目标地址校验</td></tr>
+        <tr><td>GET · PUT · DELETE</td><td><code>/manage/proxy-rules/{id}/</code></td><td><code>proxy:rule:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 物理删除（内容保留在配置历史中）</td></tr>
+        <tr><td>POST</td><td><code>/manage/proxy-rules/{id}/enable/</code> · <code>disable/</code></td><td><code>proxy:rule:enable</code></td><td>启用 / 停用；启用时重新执行冲突检测</td></tr>
+        <tr><td>POST</td><td><code>/manage/proxy-rules/check-conflicts/</code></td><td><code>proxy:rule:list</code></td><td>表单输入时的实时检测。<code>{access_path, target_host, exclude_id?}</code>；返回冲突类型、对象与目标是否在允许网段内</td></tr>
+        <tr><td>POST</td><td><code>/manage/proxy-rules/precheck/</code></td><td><code>proxy:rule:list</code></td><td>目标连通性预检。<code>{target_scheme, target_host, target_port, target_path}</code>；返回是否可达、状态码、耗时</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>Nginx 配置与状态</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/nginx/status/</code></td><td><code>nginx:config:view</code></td><td>运行状态、版本、当前生效版本、待发布变更数、Agent 是否可达、是否漂移</td></tr>
+        <tr><td>POST</td><td><code>/manage/nginx/config/preview/</code></td><td><code>nginx:config:view</code></td><td>按当前规则生成预览：配置内容、内容哈希、规则指纹、变更清单、冲突与连通性预检结果。不调用 Agent</td></tr>
+        <tr><td>POST</td><td><code>/manage/nginx/config/validate/</code></td><td><code>nginx:config:validate</code></td><td>校验。<code>{rules_hash}</code>；后端内容自检 + Agent 暂存校验</td></tr>
+        <tr><td>POST</td><td><code>/manage/nginx/config/publish/</code></td><td><code>nginx:config:publish</code></td><td>发布。<code>{rules_hash, confirmed: true}</code>；同步执行，返回版本号与分步结果</td></tr>
+        <tr><td>POST</td><td><code>/manage/nginx/config/rollback/</code></td><td><code>nginx:config:rollback</code></td><td>回滚。<code>{version_id, confirmed: true}</code>；只能回滚到成功且非当前的版本</td></tr>
+        <tr><td>GET</td><td><code>/manage/nginx/config/current/</code></td><td><code>nginx:config:view</code></td><td>线上生效的片段内容、哈希，以及与当前版本是否一致（漂移标记）</td></tr>
+        <tr><td>GET</td><td><code>/manage/nginx/config/history/</code></td><td><code>nginx:config:view</code></td><td>发布记录（全部尝试）。<code>status</code>、<code>trigger_type</code>、时间范围、操作人筛选</td></tr>
+        <tr><td>GET</td><td><code>/manage/nginx/config/history/{id}/</code></td><td><code>nginx:config:view</code></td><td>版本详情，含完整内容、校验输出、分步结果</td></tr>
+        <tr><td>GET</td><td><code>/manage/nginx/config/history/{id}/diff/</code></td><td><code>nginx:config:view</code></td><td>与另一版本对比。<code>?against={id}</code>；按规则粒度返回新增、修改、移除</td></tr>
+        <tr><td>POST</td><td><code>/manage/nginx/reload/</code></td><td><code>nginx:config:reload</code></td><td>重载当前配置（不改变文件）</td></tr>
+        <tr><td>GET</td><td><code>/manage/nginx/error-log/</code></td><td><code>nginx:log:view</code></td><td>错误日志尾部。<code>?lines=200</code>，最大 1000</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>监控与日志</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/monitor/apps/health/</code></td><td><code>monitor:health:view</code></td><td>全部启用应用的健康状态汇总；异常在前。<code>force_refresh=true</code> 时跳过缓存读取最新结果</td></tr>
+        <tr><td>GET</td><td><code>/manage/monitor/apps/{id}/health-records/</code></td><td><code>monitor:health:view</code></td><td>单应用的检查记录（趋势）。<code>status</code>、时间范围筛选</td></tr>
+        <tr><td>GET</td><td><code>/manage/monitor/nginx/</code></td><td><code>monitor:nginx:view</code></td><td>Nginx 状态详情：master 与 worker、启动时间、最近重载、片段文件信息</td></tr>
+        <tr><td>GET</td><td><code>/manage/logs/access/</code></td><td><code>monitor:access-log:list</code></td><td>访问日志。时间范围（必填其一：<code>start_time</code> 或最近 N 小时 <code>recent_hours</code>）、<code>application_id</code>、<code>session_id</code>、<code>ip</code>、<code>status_code</code>、<code>method</code>、<code>path</code>（前缀）筛选</td></tr>
+        <tr><td>GET</td><td><code>/manage/logs/access/export/</code></td><td><code>monitor:access-log:export</code></td><td>按当前筛选条件导出 CSV（单次最多 10 万行）</td></tr>
+        <tr><td>GET</td><td><code>/manage/logs/operations/</code></td><td><code>audit:operation-log:list</code></td><td>操作日志。时间范围、<code>admin_id</code>、<code>module</code>、<code>action</code>、<code>result</code> 筛选</td></tr>
+        <tr><td>GET</td><td><code>/manage/logs/operations/{id}/</code></td><td><code>audit:operation-log:list</code></td><td>操作详情，含脱敏后的请求参数</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>管理接口：系统与工作台</h2>
+  <h3>管理员与角色</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET · POST</td><td><code>/manage/admins/</code></td><td><code>system:admin:list</code> · <code>create</code></td><td>管理员列表 · 新增。<code>{username, password, display_name, role_ids[], email?, phone?}</code></td></tr>
+        <tr><td>GET · PUT</td><td><code>/manage/admins/{id}/</code></td><td><code>system:admin:list</code> · <code>update</code></td><td>详情 · 更新（显示名、角色、联系方式）；管理员不提供删除</td></tr>
+        <tr><td>POST</td><td><code>/manage/admins/{id}/enable/</code> · <code>disable/</code></td><td><code>system:admin:enable</code></td><td>启用 / 禁用；不能对自己操作；禁用后会话立即失效</td></tr>
+        <tr><td>POST</td><td><code>/manage/admins/{id}/reset-password/</code></td><td><code>system:admin:reset-password</code></td><td>重置密码。<code>{new_password}</code>；该管理员的其他会话失效</td></tr>
+        <tr><td>GET · POST</td><td><code>/manage/roles/</code></td><td><code>system:role:list</code> · <code>create</code></td><td>角色列表 · 新增。<code>{code, name, description, permissions[]}</code></td></tr>
+        <tr><td>GET · PUT · DELETE</td><td><code>/manage/roles/{id}/</code></td><td><code>system:role:list</code> · <code>update</code> · <code>delete</code></td><td>详情 · 更新 · 删除（内置角色不可删；仍有管理员使用时不可删）</td></tr>
+        <tr><td>GET</td><td><code>/manage/roles/permissions/</code></td><td><code>system:role:list</code></td><td>权限点目录（按模块分组），供权限树渲染</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>系统参数</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>权限点</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/configs/</code></td><td><code>system:config:view</code></td><td>全部参数，按 <code>group</code> 分组返回；含类型、说明、是否只读</td></tr>
+        <tr><td>PUT</td><td><code>/manage/configs/</code></td><td><code>system:config:update</code></td><td>批量保存。<code>{items: [{config_key, config_value}]}</code>；逐项校验类型与取值范围，保存后缓存立即失效</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>工作台与健康探针</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/manage/dashboard/overview/</code></td><td>登录即可。统计卡数据：应用总数 / 启用 / 异常、授权码正常 / 7 天内过期、Nginx 状态与待发布变更数</td></tr>
+        <tr><td>GET</td><td><code>/healthz</code>（不在 <code>/api/v1</code> 下）</td><td>存活探针，进程可用即返回 200；Nginx 上另有一处同名 location 直接返回 200</td></tr>
+        <tr><td>GET</td><td><code>/readyz</code></td><td>就绪探针：数据库与 Redis 连通、迁移已执行才返回 200</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>接口示例</h2>
+  <h3>授权码验证</h3>
+<pre><code>POST /api/v1/portal/verify/?redirect=%2Fdata%2Flist
+Origin: https://uamp.example.com
+Content-Type: application/json
+
+{ "code": "UAMP ABCDE FGHIJ KLMNP" }          // 分隔符随意，服务端统一规范化
+
+200 OK
+Set-Cookie: uamp_session=&lt;32 字节随机令牌&gt;; Path=/; HttpOnly; Secure; SameSite=Lax
+{
+  "code": 0, "message": "ok",
+  "data": {
+    "redirect": "/data/list",                  // 回跳地址经校验；不带 redirect 时为 /portal
+    "session": {
+      "name": "合作伙伴-A",
+      "logged_in_at": "2026-11-25 21:30:00",
+      "expires_at": "2026-11-25 23:30:00",
+      "app_count": 2
+    }
+  }
+}</code></pre>
+  <h3>新增应用</h3>
+<pre><code>POST /api/v1/manage/apps/
+X-CSRFToken: &lt;csrftoken Cookie 的值&gt;
+
+{
+  "code": "DATA_SYS",
+  "name": "数据管理系统",
+  "group_id": 3,
+  "description": "业务数据的录入、查询与维护",
+  "show_in_portal": true,
+  "rule": {                                    // 主代理规则，随应用一起创建
+    "access_path": "/data",
+    "target_scheme": "http",
+    "target_host": "10.0.0.11",
+    "target_port": 8081,
+    "target_path": "/",
+    "path_mode": "strip"
+  }
+}
+
+200 OK
+{
+  "code": 0, "message": "ok",
+  "data": {
+    "id": 12, "code": "DATA_SYS", "name": "数据管理系统", "is_active": true,
+    "access_path": "/data", "config_status": "pending",       // 待发布
+    "health": { "status": "unknown", "last_check_at": null },
+    "precheck": { "reachable": true, "status_code": 200, "latency_ms": 8 }
+  }
+}</code></pre>
+  <h3>配置发布全流程</h3>
+  <p>三个接口按顺序调用，前一步的结果作为后一步的输入。规则指纹贯穿全程，保证发布的内容就是管理员预览并确认过的内容。</p>
+<pre><code>① 预览（不调用 Agent）
+POST /api/v1/manage/nginx/config/preview/
+→ 200
+{ "code": 0, "data": {
+    "content": "# ===== UAMP 自动生成 …",           // 将要发布的片段全文
+    "content_hash": "9f2c…", "rules_hash": "7b31…", "rule_count": 3,
+    "changes": [ { "type": "added",    "access_path": "/task", "app_code": "TASK_SYS" },
+                 { "type": "modified", "access_path": "/data", "app_code": "DATA_SYS",
+                   "fields": [{ "name": "read_timeout", "old": 60, "new": 120 }] } ],
+    "conflicts": [],                                // 必须为空才能发布
+    "precheck": [ { "access_path": "/task", "reachable": false, "error": "connection refused" } ]
+} }
+
+② 校验
+POST /api/v1/manage/nginx/config/validate/        { "rules_hash": "7b31…" }
+→ 200  { "code": 0, "data": { "valid": true, "output": "" } }
+   校验不通过时：
+→ 422  { "code": 30007, "message": "Nginx 配置语法校验失败",
+         "data": { "output": "nginx: [emerg] unknown directive \"foo\" in /etc/nginx/uamp/uamp.conf:12" } }
+
+③ 发布（页面确认框勾选后才允许 confirmed = true）
+POST /api/v1/manage/nginx/config/publish/         { "rules_hash": "7b31…", "confirmed": true }
+→ 200  { "code": 0, "data": {
+          "version_no": 24, "content_hash": "9f2c…", "status": "success",
+          "duration_ms": 1640, "rolled_back": false,
+          "steps": [ { "step": "validate", "ok": true, "ms": 180 }, … ]
+        } }
+   典型失败：
+→ 409  { "code": 30009, "message": "规则已变更，请重新预览" }        // 指纹不一致
+→ 409  { "code": 30008, "message": "已有发布任务进行中" }
+→ 503  { "code": 30010, "message": "Agent 不可用" }
+→ 502  { "code": 30011, "message": "配置发布失败，已回滚", "data": { "detail": "…[emerg]…" } }</code></pre>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

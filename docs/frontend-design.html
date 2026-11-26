@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>前端工程结构 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>前端工程结构</h1>
+  <p class="lead">一个前端工程 <code>uamp-web</code>：门户（授权用户使用）与管理后台（平台管理员使用）在同一个工程里，一起开发、一起构建、部署在同一个域名下。两个模块各有自己的布局、路由和状态，只共用请求层、类型定义、通用组件和语言包。界面支持中文与英文切换。</p>
+
+  <h2>工程总览</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>门户模块</th><th>管理后台模块</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>目录</td><td><code>src/portal/</code></td><td><code>src/admin/</code></td></tr>
+        <tr><td>使用者</td><td>授权用户</td><td>平台管理员</td></tr>
+        <tr><td>路由</td><td><code>/</code>（验证页）、<code>/portal</code>（首页）</td><td><code>/admin/login</code> 与 <code>/admin/</code> 下 20 余个页面，带守卫与按权限过滤的菜单</td></tr>
+        <tr><td>加载方式</td><td>路由懒加载，独立分包</td><td>路由懒加载，独立分包。门户用户不会下载后台的代码</td></tr>
+        <tr><td>状态管理</td><td>Pinia：会话与应用菜单</td><td>Pinia：管理员信息与权限点、平台参数、界面状态</td></tr>
+        <tr><td>身份凭据</td><td><code>uamp_session</code> Cookie（HttpOnly）</td><td><code>uamp_admin_session</code> Cookie（HttpOnly）+ CSRF 令牌</td></tr>
+        <tr><td>共用部分</td><td colspan="2">一个 <code>package.json</code>、一个 Vite 开发服务（3006 端口）、一次构建；Element Plus 组件库；请求层、类型定义、通用组件、语言包</td></tr>
+        <tr><td>技术栈</td><td colspan="2">Vue 3（组合式 API + <code>&lt;script setup&gt;</code>）、TypeScript 5、Vite、Pinia、Vue Router 4、Axios、vue-i18n 9</td></tr>
+        <tr><td>布局方式</td><td colspan="2">统一使用 flex 布局，不使用 CSS Grid。写法见下方说明</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout note">
+    <strong>为什么是一个工程</strong>门户和后台调用同一个后端、部署在同一个域名下，接口类型与请求约定完全一样。拆成两个工程意味着两份依赖、两个开发服务、两次构建，相同的类型定义要维护两遍，而两者真正不同的只有页面。合成一个工程后这些只保留一份；需要留意的是按路由懒加载，把两个模块分开打包，门户用户只下载门户那一部分。
+  </div>
+  <div class="callout note">
+    <strong>布局统一用 flex，不用 CSS Grid</strong>所有页面与组件，从页面骨架到卡片行、表单行，一律用 flex 布局，不引入 Grid。Element Plus 的 <code>el-row</code> / <code>el-col</code> 本身就是 flex 实现，可以照常使用。约定三种固定写法：
+    <ul>
+      <li><strong>骨架与分栏</strong>：容器 <code>display: flex</code>，子项 <code>flex: 1 1 0; min-width: 0</code>；要不等宽就改 <code>flex-grow</code>（如 1.3 : 1 : 1），要定宽就写 <code>flex: 0 0 258px</code>。所有子项都带 <code>min-width: 0</code>，否则表格与长文本会把分栏撑开。</li>
+      <li><strong>等宽卡片行</strong>（统计卡、应用卡片、快捷入口）：容器 <code>display: flex; flex-wrap: wrap</code>，子项 <code>flex: 0 0 calc(100% / n - 间距)</code>，放不下自动换行。</li>
+      <li><strong>窄屏</strong>：按容器宽度改子项的 <code>flex-basis</code>，或把容器改成 <code>flex-direction: column</code>，不改 DOM 结构。</li>
+    </ul>
+    <a href="ui-prototype.html">页面结构与原型</a>里的 9 张原型图就是按这套写法实现的，可以直接当作参照。
+  </div>
+  <div class="callout note">
+    <strong>为什么构建基础路径是 <code>/static/</code></strong>整站只有一个 <code>index.html</code>，放在域名根路径。如果沿用构建工具默认的资源前缀 <code>/assets/</code>，就会多占用一个二级路径，应用无法再使用它。把基础路径设为 <code>/static/</code> 后，构建产物落在 <code>/static/assets/</code> 下，平台给应用保留的路径集合保持不变（9 个，见<a href="nginx-config.html">Nginx 代理与动态配置</a>）。
+  </div>
+
+  <h2>工程结构</h2>
+<pre><code>uamp-web/
+├── public/
+│   └── favicon.ico
+├── src/
+│   ├── api/                        # 接口层，门户与后台共用
+│   │   ├── http.ts                 # axios 工厂：携带 Cookie 与 Accept-Language，统一解包
+│   │   ├── portal.ts               # 门户接口：验证、会话、自动续期、退出、应用菜单、平台公开信息
+│   │   └── admin/                  # 后台接口，按后端模块拆分
+│   │       ├── auth.ts             # 登录、登出、当前管理员、改密
+│   │       ├── app.ts              # 应用、分组、门户菜单
+│   │       ├── authCode.ts         # 授权码、授权分配、使用记录、会话
+│   │       ├── proxyRule.ts        # 代理规则、冲突检测
+│   │       ├── nginx.ts            # 配置预览、校验、发布、回滚、状态、错误日志
+│   │       ├── monitor.ts          # 健康检查、Nginx 状态
+│   │       ├── log.ts              # 访问日志、操作日志
+│   │       ├── admin.ts            # 管理员、角色、权限点目录
+│   │       └── config.ts           # 系统参数、工作台统计
+│   ├── i18n/
+│   │   ├── index.ts                # createI18n、语言探测与切换
+│   │   └── locales/
+│   │       ├── zh-CN.json          # 中文语言包（默认语言，键名以它为准）
+│   │       └── en-US.json          # 英文语言包
+│   ├── assets/                     # 图片、字体
+│   ├── styles/                     # 全局样式、主题变量、状态色映射
+│   ├── components/                 # 门户与后台共用的通用组件
+│   │   ├── LangSwitch/             # 语言切换（中文 / EN）
+│   │   ├── SiteFooter/             # 页脚：版权与 ICP 备案号
+│   │   ├── AppIcon/                # 应用图标（图片 / 首字母兜底）
+│   │   ├── StatusTag/              # 状态标签（统一的状态 → 颜色映射）
+│   │   ├── ConfirmAction/          # 危险操作二次确认（支持展示影响范围）
+│   │   ├── ConfigDiff/             # 配置版本对比
+│   │   ├── CodeRevealDialog/       # 授权码明文一次性展示
+│   │   ├── PermissionTree/         # 权限点树（角色编辑用）
+│   │   ├── AppTreeSelect/          # 应用树（授权分配用）
+│   │   └── LogViewer/              # 日志尾部查看（错误日志）
+│   ├── composables/                # usePagination、usePermission、useLocaleFormat
+│   ├── router/
+│   │   ├── index.ts                # 路由实例、语言探测、页面标题、全局守卫
+│   │   └── routes.ts               # 路由表：门户与后台分两组，meta 中声明权限点
+│   ├── types/                      # 实体与接口的 TS 类型（与后端文档一一对应）
+│   ├── utils/                      # 工具函数：时间格式化、下载、剪贴板
+│   ├── portal/                     # 门户模块（按路由懒加载）
+│   │   ├── PortalLayout.vue        # 顶栏 + 内容区 + 页脚
+│   │   ├── components/
+│   │   │   ├── VerifyForm/         # 授权码输入（自动格式化、粘贴识别）
+│   │   │   ├── AppCard/            # 应用卡片
+│   │   │   ├── AppGroupSection/    # 分组区（标题 + 卡片行，flex 换行）
+│   │   │   ├── SessionPanel/       # 会话信息抽屉
+│   │   │   └── SessionExpiryAlert/ # 会话即将过期提醒条
+│   │   ├── composables/
+│   │   │   ├── useSession.ts       # 会话状态、恢复、剩余时间
+│   │   │   └── useAutoRenew.ts     # 活动检测与自动续期心跳
+│   │   ├── stores/session.ts       # 会话信息与应用菜单
+│   │   ├── utils/
+│   │   │   ├── authCode.ts         # 授权码规范化、分组显示
+│   │   │   └── redirect.ts         # 回跳地址校验（只接受站内路径）
+│   │   └── views/
+│   │       ├── Verify.vue
+│   │       └── Portal.vue
+│   ├── admin/                      # 管理后台模块（按路由懒加载）
+│   │   ├── AdminLayout.vue         # 左侧导航 + 顶部栏 + 内容区
+│   │   ├── BlankLayout.vue         # 登录页、错误页
+│   │   ├── stores/
+│   │   │   ├── user.ts             # 当前管理员、权限点、菜单
+│   │   │   └── app.ts              # 平台名称 / Logo、侧栏折叠、待发布变更提醒
+│   │   └── views/
+│   │       ├── login/
+│   │       ├── dashboard/
+│   │       ├── app/                # list.vue、group.vue、menu.vue
+│   │       ├── auth/               # code.vue、assign.vue、usage.vue
+│   │       ├── proxy/              # rule.vue、nginx.vue、publish.vue、history.vue
+│   │       ├── monitor/            # health.vue、nginx.vue、access-log.vue
+│   │       ├── system/             # admin.vue、role.vue、config.vue、operation-log.vue
+│   │       └── error/              # 403.vue、404.vue
+│   ├── App.vue
+│   └── main.ts
+├── scripts/
+│   └── check-i18n.mjs              # 构建前检查：两种语言包的键必须一致
+├── index.html
+├── vite.config.ts                  # base: '/static/'；开发代理 /api → 后端
+├── tsconfig.json
+├── .env.development
+├── .env.production
+├── eslint.config.js
+└── package.json</code></pre>
+  <h3>路由与守卫</h3>
+  <p>路由全部静态声明（页面数量有限，不值得做动态路由），分两组，各用各的布局：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>分组</th><th>路由</th><th>布局</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>门户</td><td><code>/</code></td><td>空白布局</td><td>验证页。已有有效会话时进入 <code>redirect</code> 指定的站内地址，没有则进入 <code>/portal</code></td></tr>
+        <tr><td>门户</td><td><code>/portal</code></td><td>门户布局</td><td>首页。无有效会话时回到 <code>/</code>，并带上 <code>reason=expired</code></td></tr>
+        <tr><td>后台</td><td><code>/admin/login</code></td><td>空白布局</td><td>登录页。已登录访问时直接进入工作台</td></tr>
+        <tr><td>后台</td><td><code>/admin/…</code></td><td>后台布局</td><td>其余全部页面。未登录时跳到登录页并记录来源地址；权限点不足时进入 403 页</td></tr>
+        <tr><td>兜底</td><td>其他路径</td><td>—</td><td>回到 <code>/</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>每个后台路由在 <code>meta.permission</code> 中声明进入所需的权限点。两组路由各用一个守卫，互不干扰，同一个浏览器里既是门户用户又是管理员也没问题：</p>
+  <ul>
+    <li><strong>门户守卫</strong>以 <code>GET /api/v1/portal/session/</code> 的结果为准，不在前端根据时间自行判断，避免客户端时钟不准导致误判。</li>
+    <li><strong>后台守卫</strong>先请求 <code>GET /api/v1/admin/auth/me/</code>：返回 401 则跳转登录页并记录来源地址；已登录访问登录页时直接进入工作台；目标路由需要的权限点不在当前管理员的权限点集合中时进入 403 页。</li>
+  </ul>
+  <p>侧边菜单由路由表按权限点过滤生成，与守卫使用同一份权限数据，不存在"菜单里看得到但进不去"的情况。</p>
+<pre><code>// file: uamp-web/vite.config.ts
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
+import { fileURLToPath, URL } from 'node:url'
+
+export default defineConfig({
+  base: '/static/',                      // index.html 在根路径，构建产物在 /static/assets/ 下
+  plugins: [
+    vue(),
+    VueI18nPlugin({                     // 语言包在构建时预编译，切换语言时不需要再解析
+      include: [fileURLToPath(new URL('./src/i18n/locales/*.json', import.meta.url))],
+    }),
+  ],
+  server: {
+    port: 3006,                         // 门户与后台共用一个开发服务
+    proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false } },   // 保留 Origin 便于后端校验
+  },
+  build: { outDir: 'dist', sourcemap: false },
+})</code></pre>
+  <h3>请求层</h3>
+  <p>门户与后台各用一个 axios 实例，出自同一个工厂。身份都靠 Cookie，因此都设置 <code>withCredentials</code>；后台的非 GET 请求自动带上 CSRF 令牌；响应统一按 <code>{code, message, data}</code> 解包，错误集中处理，页面代码只关心业务数据：</p>
+<pre><code>// file: uamp-web/src/api/http.ts
+import axios, { AxiosError } from 'axios'
+import { ElMessage } from 'element-plus'
+import { i18n, currentLocale } from '@/i18n'
+
+/** 后端统一错误：code 为业务错误码，0 表示成功。 */
+export class BizError extends Error {
+  constructor(public code: number, message: string, public data?: unknown) {
+    super(message)
+  }
+}
+
+type HttpOptions = { csrf?: boolean; onUnauthorized?: () => void }
+
+export function createHttp(opt: HttpOptions = {}) {
+  const t = i18n.global.t
+  const http = axios.create({ baseURL: '/api/v1', withCredentials: true, timeout: 20000 })
+
+  function csrfToken(): string {
+    return document.cookie.match(/(?:^|;\s*)csrftoken=([^;]*)/)?.[1] ?? ''
+  }
+
+  http.interceptors.request.use((config) =&gt; {
+    config.headers['Accept-Language'] = currentLocale()                 // 让后端知道界面语言
+    if (opt.csrf &amp;&amp; !['get', 'head', 'options'].includes(config.method ?? 'get')) {
+      config.headers['X-CSRFToken'] = decodeURIComponent(csrfToken())   // Django 要求非安全方法带 CSRF 头
+    }
+    return config
+  })
+
+  http.interceptors.response.use(
+    (response) =&gt; {
+      const body = response.data
+      if (body.code === 0) return body.data                                // 直接返回业务数据
+      return Promise.reject(new BizError(body.code, body.message, body.data))
+    },
+    (error: AxiosError) =&gt; {
+      const status = error.response?.status
+      const body: any = error.response?.data
+      if (status === 401 || body?.code === 40004) {                       // 会话过期
+        opt.onUnauthorized?.()
+      } else if (body?.code === 40007) {
+        ElMessage.error(t('common.csrfExpired'))                          // CSRF 失效
+      } else if ((status ?? 0) &gt;= 500 || !error.response) {
+        ElMessage.error(body?.data?.trace_id
+          ? t('common.serverErrorWithTrace', { trace: body.data.trace_id })
+          : t('common.networkError'))
+      }
+      return Promise.reject(new BizError(body?.code ?? 10005, body?.message ?? t('common.requestFailed'), body?.data))
+    },
+  )
+  return http
+}
+
+/** 门户：接口靠 Origin 校验防跨站请求，不需要 CSRF 令牌；401 由会话状态统一处理。 */
+export const portalHttp = createHttp()
+
+/** 管理后台：非 GET 请求带 CSRF 令牌，会话过期回登录页。 */
+export const adminHttp = createHttp({
+  csrf: true,
+  onUnauthorized: () =&gt; {
+    if (location.pathname.startsWith('/admin/login')) return              // 登录页自己的请求不再跳转，避免循环
+    window.location.assign(`/admin/login?redirect=${encodeURIComponent(location.pathname)}`)
+  },
+})</code></pre>
+  <p>403 不在请求层统一弹提示：页面会根据权限点隐藏入口，出现 403 通常意味着权限在操作途中被收回，由页面决定提示方式。</p>
+  <h3>回跳地址校验</h3>
+  <p>验证页的 <code>redirect</code> 参数来自 URL，必须校验后才能使用，否则会被利用为开放重定向：</p>
+<pre><code>// file: uamp-web/src/portal/utils/redirect.ts
+/** 只接受站内相对路径：以单个 / 开头，不能是 //、/\ 或包含反斜杠与控制字符。 */
+export function safeRedirect(raw: string | null): string | null {
+  if (!raw) return null
+  if (!/^\/(?![/\\])/.test(raw) || /[\\\u0000-\u001f]/.test(raw)) return null
+  return raw
+}</code></pre>
+  <h3>会话与自动续期</h3>
+  <ul>
+    <li>进入门户时加载会话信息与应用菜单，存入 Pinia；应用菜单只来自服务端。</li>
+    <li>会话持续多长由管理员为每个授权码设置。服务端在每次活动后自动把过期时间顺延（规则见<a href="auth-design.html">授权验证与权限控制</a>），页面上没有"续期"按钮。</li>
+    <li>门户页面前台、且最近 5 分钟内有鼠标、键盘、滚动或点击操作时，每 60 秒调用一次续期接口；切到后台或长时间没有操作后停止。用户在应用内操作时由后端在鉴权时顺延，门户不参与。</li>
+    <li>门户页面每 60 秒刷新一次剩余时间。剩余不足 5 分钟时显示提醒条，说明"继续使用会自动续期"，下一次续期成功后自动消失。</li>
+    <li>任意接口返回 401 时清空本地状态并回到验证页；退出登录调用接口后无论成功与否都清空本地状态。</li>
+  </ul>
+
+  <h2>国际化（i18n）</h2>
+  <p>使用 vue-i18n（组合式 API 模式，<code>legacy: false</code>）。界面文案全部走语言包，代码里不直接写中文；当前提供简体中文与英文两种语言，原型里的"中文 / EN"开关见<a href="ui-prototype.html">页面结构与原型</a>。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>约定</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>语言</td><td><code>zh-CN</code>（默认）、<code>en-US</code>。语言包在 <code>src/i18n/locales/</code> 下，键名按模块划分命名空间：<code>common.*</code>、<code>portal.*</code>、<code>admin.login.*</code>、<code>admin.menu.*</code>、<code>admin.auth.*</code> 等</td></tr>
+        <tr><td>组件库文案</td><td>Element Plus 的内置文案（分页、空数据、弹窗关闭按钮等）通过 <code>&lt;el-config-provider :locale&gt;</code> 跟随切换</td></tr>
+        <tr><td>切换入口</td><td><code>LangSwitch</code> 组件，"中文 / EN"两段式按钮：验证页右上角、门户顶栏、后台登录页、后台顶栏各一个</td></tr>
+        <tr><td>语言来源</td><td>依次取地址栏 <code>?lang=</code>、浏览器本地存储 <code>uamp_lang</code>、系统参数 <code>platform.default_locale</code>。切换后写入本地存储，刷新和下次访问保持</td></tr>
+        <tr><td>即时生效</td><td>切换不刷新页面：界面文案、组件库文案、<code>&lt;html lang&gt;</code>、页面标题同时更新</td></tr>
+        <tr><td>时间与数字</td><td>day.js 按语言加载 locale。两种语言统一用 24 小时制的 <code>YYYY-MM-DD HH:mm</code>；相对时间（"3 分钟前" / "3 min ago"）随语言变化</td></tr>
+        <tr><td>不翻译的内容</td><td>管理员录入或系统产生的业务数据（应用名称、描述、分组名、授权码名称、日志内容）原样展示；枚举值（状态、类型）在语言包里按取值映射；导出的 CSV 由后端生成，列名与内容不随界面语言变化</td></tr>
+        <tr><td>接口提示</td><td>每个请求带 <code>Accept-Language</code>。接口返回的 <code>message</code> 是中文，只作兜底：常见错误码与跳转原因码（<code>reason=expired</code>、<code>forbidden</code>）在语言包里有对应文案；表单校验以前端本地校验为主</td></tr>
+        <tr><td>平台信息</td><td>平台名称有中英文两个参数（<code>platform.name</code>、<code>platform.name_en</code>），由公开接口一起下发，前端按当前语言取用</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code>// file: uamp-web/src/i18n/index.ts
+import { createI18n } from 'vue-i18n'
+import dayjs from 'dayjs'
+import zhCN from './locales/zh-CN.json'
+import enUS from './locales/en-US.json'
+
+export type Locale = 'zh-CN' | 'en-US'
+export const LOCALES: Locale[] = ['zh-CN', 'en-US']
+const STORAGE_KEY = 'uamp_lang'
+
+export const i18n = createI18n({
+  legacy: false,
+  locale: 'zh-CN',
+  fallbackLocale: 'zh-CN',               // 英文缺某个键时显示中文，而不是键名
+  messages: { 'zh-CN': zhCN, 'en-US': enUS },
+})
+
+/** 地址栏 ?lang= 优先，其次是上次的选择，最后才是平台参数里的默认语言。 */
+export function detectLocale(defaultLocale: string): Locale {
+  const fromUrl = new URLSearchParams(location.search).get('lang')
+  const saved = localStorage.getItem(STORAGE_KEY)
+  const hit = [fromUrl, saved, defaultLocale].find((v) =&gt; v &amp;&amp; (LOCALES as string[]).includes(v))
+  return (hit as Locale) ?? 'zh-CN'
+}
+
+export const currentLocale = () =&gt; i18n.global.locale.value as Locale
+
+export function setLocale(locale: Locale) {
+  i18n.global.locale.value = locale
+  localStorage.setItem(STORAGE_KEY, locale)
+  document.documentElement.lang = locale
+  dayjs.locale(locale === 'en-US' ? 'en' : 'zh-cn')
+}</code></pre>
+  <p>语言包是普通的 JSON 文件，一句话一个键，变量用具名占位，不在代码里拼接句子：</p>
+<pre><code>// file: uamp-web/src/i18n/locales/zh-CN.json
+{
+  "common": {
+    "save": "保存",
+    "cancel": "取消",
+    "networkError": "网络异常，请稍后重试",
+    "serverErrorWithTrace": "服务异常（追踪号 {trace}）"
+  },
+  "portal": {
+    "verify": {
+      "title": "授权验证",
+      "placeholder": "请输入管理员发给你的授权码",
+      "expired": "授权码已过期，请联系管理员延期"
+    },
+    "session": {
+      "remaining": "剩 {time}",
+      "autoRenewHint": "持续使用会自动续期"
+    }
+  },
+  "admin": {
+    "menu": { "dashboard": "工作台", "app": "应用管理", "auth": "授权管理" }
+  }
+}</code></pre>
+<pre><code>// file: uamp-web/src/i18n/locales/en-US.json
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "networkError": "Network error, please try again later",
+    "serverErrorWithTrace": "Server error (trace ID {trace})"
+  },
+  "portal": {
+    "verify": {
+      "title": "Authorization Code",
+      "placeholder": "Enter the authorization code you received",
+      "expired": "This code has expired. Ask the administrator to extend it"
+    },
+    "session": {
+      "remaining": "{time} left",
+      "autoRenewHint": "Your session renews automatically while you use it"
+    }
+  },
+  "admin": {
+    "menu": { "dashboard": "Dashboard", "app": "Applications", "auth": "Authorization" }
+  }
+}</code></pre>
+  <div class="callout tip">
+    <strong>写文案的三条约定</strong><ul>
+      <li>一句话一个键，句子里的变量用具名占位（<code>{name}</code>），不把半句话拆成两个键再拼接——英文的语序和中文不同。</li>
+      <li>数量相关的文案用复数写法：<code>"onlineSession": "1 个在线会话 | {n} 个在线会话"</code>，英文同样写成 <code>"1 online session | {n} online sessions"</code>。</li>
+      <li>构建前执行 <code>pnpm i18n:check</code>（<code>scripts/check-i18n.mjs</code>），比较两种语言包的键集合，缺键或多键都会让构建失败，避免英文界面露出键名。</li>
+    </ul>
+  </div>
+  <h3>备案号页脚</h3>
+  <p>站点需要展示 ICP 备案号。备案号与工信部备案系统的链接放在系统参数里（<code>platform.icp_number</code>、<code>platform.icp_link</code>），由公开接口 <code>GET /api/v1/portal/platform/</code> 随平台名称一起下发，前端不写死。页脚组件 <code>SiteFooter</code> 用在三个不需要登录的页面底部：门户验证页、门户首页、后台登录页。备案号渲染为链接，新窗口打开工信部备案系统，并带 <code>rel="noopener noreferrer"</code>；参数为空时整块不显示。英文界面下在编号前加上"ICP License"字样。</p>
+
+  <h2>类型定义</h2>
+  <p>门户与后台共用一份类型文件，字段与<a href="api-reference.html">API 文档</a>一致。下面列出最核心的几个：</p>
+<pre><code>// file: uamp-web/src/types/index.ts
+export interface ApiResult&lt;T&gt; { code: number; message: string; data: T }
+
+export interface PlatformInfo {
+  name: string                         // 中文名称
+  name_en: string                      // 英文名称，为空时两种语言都显示 name
+  logo: string
+  default_locale: 'zh-CN' | 'en-US'
+  icp_number: string                   // ICP 备案号，空 = 页脚不显示
+  icp_link: string                     // 备案系统链接
+}
+
+export interface PortalSession {
+  name: string                        // 授权码名称
+  logged_in_at: string                // 登录时间
+  expires_at: string                  // 过期时间（随活动自动顺延）
+  last_seen_at: string
+  duration_minutes: number            // 会话时长（分钟），登录时取自授权码
+  ip: string
+  device: string
+  app_count: number
+}
+
+export interface PortalApp {
+  code: string
+  name: string
+  icon: string
+  description: string
+  url: string                         // 统一访问地址，如 /data/
+}
+
+export interface PortalMenuGroup {
+  code: string
+  name: string
+  icon: string
+  apps: PortalApp[]
+}
+
+export interface Application {
+  id: number
+  code: string
+  name: string
+  icon: string
+  description: string
+  group_id: number | null
+  group_name?: string
+  sort: number
+  is_active: boolean
+  show_in_portal: boolean
+  access_path?: string                // 来自主代理规则
+  config_status?: 'pending' | 'published' | 'conflict' | 'disabled'
+  health: { status: 'unknown' | 'checking' | 'healthy' | 'unhealthy'; last_check_at: string | null
+            last_http_status: number | null; last_latency_ms: number | null; last_error: string | null }
+  created_at: string
+  updated_at: string
+}
+
+export interface AuthCode {
+  id: number
+  name: string
+  kind: 'generated' | 'custom'        // 系统生成 / 管理员自定义
+  code_hint: string                   // 掩码，如 ABCDE-*****
+  status: 'pending' | 'active' | 'disabled' | 'expired' | 'exhausted' | 'not_started'   // 实时计算后的状态
+  start_at: string | null
+  expire_at: string | null
+  session_duration_minutes: number    // 会话时长（分钟）
+  max_usage: number                   // 0 = 不限
+  usage_count: number
+  max_concurrent_sessions: number     // 0 = 不限
+  online_sessions: number
+  app_count: number
+  remark: string
+  created_by: string
+  created_at: string
+}
+
+export type ConfigStatus = 'pending' | 'published' | 'conflict' | 'disabled'
+
+export interface NginxStatus {
+  reachable: boolean                  // Agent 是否可达
+  running: boolean
+  version: string | null
+  master_pid: number | null
+  last_reload_at: string | null
+  current_version: number | null      // 当前生效的配置版本
+  pending_changes: number             // 待发布的规则变更数
+  drifted: boolean                    // 线上文件与当前版本不一致
+}</code></pre>
+
+  <h2>开发与构建</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>本地开发</td><td><code>pnpm dev</code>，只启动一个开发服务：<code>http://127.0.0.1:3006/</code> 是门户，<code>http://127.0.0.1:3006/admin/</code> 是后台</td></tr>
+        <tr><td>开发代理</td><td><code>/api</code> → <code>http://127.0.0.1:8000</code>，<code>changeOrigin: false</code> 保留原始 Origin 供后端做 CSRF 与 Origin 校验</td></tr>
+        <tr><td>环境变量</td><td><code>VITE_API_BASE</code>（默认 <code>/api/v1</code>）；构建时写入</td></tr>
+        <tr><td>类型检查</td><td><code>vue-tsc --noEmit</code>，提交前必须通过</td></tr>
+        <tr><td>代码检查</td><td>ESLint + Prettier，统一风格；启用 <code>@intlify/eslint-plugin-vue-i18n</code>，模板里直接写中文会报错，提醒改用 <code>t()</code></td></tr>
+        <tr><td>语言包检查</td><td><code>pnpm i18n:check</code>：两种语言包的键集合必须一致，构建的第一步执行</td></tr>
+        <tr><td>单元测试</td><td>Vitest：工具函数（授权码规范化、回跳校验、请求层解包、语言探测）、语言包键一致性、关键组件</td></tr>
+        <tr><td>构建</td><td><code>pnpm build</code> → <code>dist/</code>（<code>index.html</code> 与 <code>static/assets/</code>）</td></tr>
+        <tr><td>部署映射</td><td><code>dist/</code> 整体放入 <code>deploy/www/</code>，对应容器内 <code>/srv/uamp</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <strong>构建产物目录结构与 Nginx 配置一一对应</strong>按 <code>base: '/static/'</code> 构建后，<code>index.html</code> 位于 <code>dist/index.html</code>，资源位于 <code>dist/static/assets/</code>。Nginx 站点配置里的 <code>root</code> 与 <code>/static/</code> 的前缀匹配正是按这个结构写的，修改构建基础路径时必须同步修改<a href="nginx-config.html">站点配置</a>。
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

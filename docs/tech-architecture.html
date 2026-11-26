@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统技术架构 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>系统技术架构</h1>
+  <p class="lead">前后端分离 + 模块化单体：Nginx 作为唯一对外入口，承担静态托管、反向代理和逐请求鉴权；Django 提供全部业务 API；一个与 Nginx 同机部署的受控 Agent 负责配置的校验、发布与回滚；MySQL 存业务数据，Redis 承担会话、缓存、锁与任务队列；两者使用平台专用的外部实例，内网开发环境是 NAS 上按项目隔离的共享实例。</p>
+
+  <h2>技术架构总图</h2>
+  <div class="diagram">
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-blue">接入层</div>
+      <div class="dg-layer-body">
+        <div class="dg-row"><div class="dg-box"><b>浏览器</b><span>授权用户 · 平台管理员</span></div></div>
+        <div class="dg-v"><i>HTTPS（统一域名，端口可配置）</i></div>
+        <div class="dg-row"><div class="dg-box dg-c-blue"><b>Nginx</b><span>静态托管（门户 / 后台）· 反向代理 · auth_request 鉴权 · JSON 访问日志</span></div></div>
+        <div class="dg-cols">
+          <div class="dg-col"><div class="dg-v"><i>/ · /admin · /static</i></div><div class="dg-box"><b>前端构建产物</b><span>uamp-web：门户 · 管理后台（一个单页应用）</span></div></div>
+          <div class="dg-col"><div class="dg-v"><i>/api/v1 · /_uamp/auth</i></div><div class="dg-box dg-c-violet"><b>Gunicorn + Django / DRF</b><span>业务 API · 授权验证 · 权限控制 · 配置生成</span></div></div>
+          <div class="dg-col"><div class="dg-v"><i>/data · /analysis · /task …</i></div><div class="dg-box dg-c-amber"><b>接入的应用</b><span>独立部署 · 任意技术栈</span></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-violet">平台服务</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-violet"><b>web</b><span>Gunicorn 同步 worker：全部 HTTP API</span></div>
+          <div class="dg-box dg-c-violet"><b>worker + beat</b><span>Celery：健康检查 · 访问日志采集 · 清理</span></div>
+          <div class="dg-box dg-c-amber"><b>Nginx Agent</b><span>校验 · 备份 · 发布 · 重载 · 回滚（白名单操作）</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-green">数据层</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-green"><b>MySQL 8</b><span>外部实例 · 应用 · 授权 · 会话 · 规则 · 配置历史 · 日志</span></div>
+          <div class="dg-box dg-c-green"><b>Redis</b><span>外部实例 · 会话缓存 · 权限缓存 · 限流计数 · 发布锁 · 任务队列</span></div>
+          <div class="dg-box dg-c-green"><b>共享卷</b><span>配置目录 · 日志目录 · 配置历史目录</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>技术选型</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>层次</th><th>技术</th><th>版本</th><th>用途与选型说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="6">前端</td><td>Vue</td><td>Vue 3</td><td>门户与管理后台的框架，组合式 API + <code>&lt;script setup&gt;</code></td></tr>
+        <tr><td>TypeScript</td><td>5.x</td><td>开发语言，接口类型与后端文档对齐</td></tr>
+        <tr><td>Vite</td><td>稳定版</td><td>构建工具，按基础路径（base）产出静态资源</td></tr>
+        <tr><td>Element Plus</td><td>稳定版</td><td>门户与管理后台共用的 UI 组件库，外观按品牌主题定制；内置文案跟随界面语言</td></tr>
+        <tr><td>vue-i18n</td><td>9.x</td><td>国际化：中英文语言包与运行时切换，配合 Element Plus 的语言包</td></tr>
+        <tr><td>Pinia / Vue Router / Axios</td><td>稳定版 / 4.x / 稳定版</td><td>状态管理、路由、HTTP 请求</td></tr>
+
+        <tr><td rowspan="6">后端</td><td>Python</td><td>3.12+</td><td>后端语言</td></tr>
+        <tr><td>Django</td><td>5.2 LTS</td><td>Web 框架，自带 ORM、认证、会话、迁移</td></tr>
+        <tr><td>Django REST Framework</td><td>3.x</td><td>RESTful API、序列化、权限类</td></tr>
+        <tr><td>django-filter</td><td>稳定版</td><td>列表接口的查询过滤</td></tr>
+        <tr><td>Gunicorn</td><td>稳定版</td><td>WSGI 服务。平台后端不需要 WebSocket，用同步 worker 即可</td></tr>
+        <tr><td>Celery</td><td>稳定版</td><td>异步任务与定时任务（健康检查、日志采集、清理）</td></tr>
+
+        <tr><td rowspan="3">数据</td><td>MySQL</td><td>8.x（已在 8.4.13 上验证）</td><td>业务数据。外部实例，平台使用专用的库与账号；驱动用 <code>mysqlclient</code>（性能优先）或 <code>PyMySQL</code>（免编译）</td></tr>
+        <tr><td>Redis</td><td>7.x / 8.x（已在 8.8.4 上验证）</td><td>会话与权限缓存、限流计数、分布式锁、Celery broker 与结果后端。外部实例，平台使用专用的 DB 号</td></tr>
+        <tr><td>Nginx</td><td>稳定版，≥ 1.27.3（已在 1.30.8、1.31.9 上验证）</td><td>统一入口与反向代理，需包含 <code>http_auth_request_module</code>（官方镜像与主流发行版已内置）；1.27.3 起 upstream 支持在运行时解析后端地址</td></tr>
+
+        <tr><td rowspan="3">基础设施</td><td>Docker / Docker Compose</td><td>稳定版</td><td>容器化部署与服务编排</td></tr>
+        <tr><td>Linux</td><td>—</td><td>运行环境</td></tr>
+        <tr><td>Git</td><td>—</td><td>版本管理</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>运行时组件</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>组件</th><th>形态</th><th>职责</th><th>实例数</th><th>对外端口</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>nginx</code></td><td>官方 nginx 镜像 + 平台配置</td><td>唯一入口：静态托管、<code>/api</code> 反代、应用代理、鉴权子请求、访问日志</td><td>1（多 worker）</td><td><code>HTTP_PORT</code> / <code>HTTPS_PORT</code>（默认 80 / 443）</td></tr>
+        <tr><td><code>web</code></td><td>Gunicorn</td><td>全部 HTTP API，含鉴权子请求接口</td><td>1 容器，2–4 worker</td><td>无（仅容器网络）</td></tr>
+        <tr><td><code>worker</code></td><td>Celery worker</td><td>健康检查、访问日志采集、清理任务</td><td>1 容器，2–4 并发</td><td>无</td></tr>
+        <tr><td><code>beat</code></td><td>Celery beat</td><td>定时调度</td><td>全局仅 1 个</td><td>无</td></tr>
+        <tr><td><code>nginx-manager</code></td><td>Nginx Agent</td><td>配置校验、备份、原子发布、重载、回滚</td><td>1，与 nginx 同机</td><td>无（Unix socket）</td></tr>
+        <tr><td>MySQL</td><td>外部实例</td><td>业务数据（平台专用的库与账号）</td><td>由实例决定</td><td>不经过平台开放</td></tr>
+        <tr><td>Redis</td><td>外部实例</td><td>缓存与队列（平台专用的 DB 号）</td><td>由实例决定</td><td>不经过平台开放</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="callout note">
+    <strong>为什么不暴露后端端口</strong>Django 只在容器网络内可达，外部流量必须经过 Nginx；MySQL 与 Redis 是外部实例，只有后端容器连接它们，不经过平台的 Nginx，也不对用户开放。这样鉴权接口不可能被绕过 Nginx 直接调用，也保证后端拿到的客户端地址就是 Nginx 看到的真实对端。
+  </div>
+
+  <h2>三条关键链路</h2>
+
+  <h3>平台 API 请求</h3>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>① 浏览器</b><span>门户 / 后台发起请求</span></div>
+      <span class="dg-h"><i>/api/v1/**</i></span>
+      <div class="dg-box dg-c-blue"><b>② Nginx</b><span>转发到 web 容器</span></div>
+      <span class="dg-h"><i>反代</i></span>
+      <div class="dg-box dg-c-violet"><b>③ Django</b><span>中间件 → 认证 → 权限点 → 业务</span></div>
+      <span class="dg-h"><i>读写</i></span>
+      <div class="dg-box dg-c-green"><b>④ MySQL / Redis</b><span>业务数据 · 缓存</span></div>
+    </div>
+  </div>
+  <p>请求链：<code>trace_id</code> 中间件 → 管理员会话认证（后台接口）或授权会话认证（门户接口）→ 角色权限点校验（后台接口）→ 业务逻辑 → 统一响应体。所有写操作自动落操作日志。</p>
+
+  <h3>应用访问请求</h3>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>① 浏览器</b><span>GET /data/list</span></div>
+      <span class="dg-h"><i>命中代理规则</i></span>
+      <div class="dg-box dg-c-blue"><b>② Nginx</b><span>先发鉴权子请求</span></div>
+      <span class="dg-h"><i>/_uamp/auth</i></span>
+      <div class="dg-box dg-c-violet"><b>③ Django 鉴权接口</b><span>会话 → 授权码 → 应用授权</span></div>
+      <span class="dg-h"><i>查询</i></span>
+      <div class="dg-box dg-c-green"><b>④ Redis</b><span>会话与权限缓存</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>④ 校验通过</b><span>返回 200</span></div>
+      <span class="dg-h"><i>放行</i></span>
+      <div class="dg-box dg-c-blue"><b>② Nginx</b><span>剥离平台 Cookie 后转发</span></div>
+      <span class="dg-h"><i>代理</i></span>
+      <div class="dg-box dg-c-amber"><b>⑤ 应用</b><span>127.0.0.1:8081</span></div>
+      <span class="dg-h"><i>记录</i></span>
+      <div class="dg-box"><b>访问日志</b><span>JSON 文件 → 采集入库</span></div>
+    </div>
+  </div>
+  <p>鉴权未通过时，页面导航请求被重定向到验证页并带回跳地址，接口与静态资源请求返回 401 / 403 JSON。细节见<a href="auth-design.html">授权验证与权限控制</a>。</p>
+
+  <h3>配置发布</h3>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-violet"><b>① Django</b><span>按启用的规则渲染配置片段</span></div>
+      <span class="dg-h"><i>冲突检测 + 内容校验</i></span>
+      <div class="dg-box dg-c-violet"><b>② 候选配置</b><span>落库为历史版本</span></div>
+      <span class="dg-h"><i>签名请求</i></span>
+      <div class="dg-box dg-c-amber"><b>③ Agent</b><span>指令白名单 → 暂存校验 → 备份 → 原子替换</span></div>
+      <span class="dg-h"><i>SIGHUP</i></span>
+      <div class="dg-box dg-c-blue"><b>④ Nginx</b><span>重载并验证，失败自动回滚</span></div>
+    </div>
+  </div>
+  <p>Django 只生成内容、不碰文件；Agent 只执行白名单操作、不认识业务。两者之间通过 Unix socket + 共享令牌 + 请求签名通信，详见<a href="nginx-agent.html">Nginx Agent 设计</a>。</p>
+
+  <h2>关键技术决策</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>决策点</th><th>选择</th><th>理由</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>架构风格</td><td>模块化单体</td><td>第一版业务量与团队规模不需要微服务；一个代码库、一次部署，调试与回滚都简单。模块边界靠 Django app 划分，后续确有需要再拆</td></tr>
+        <tr><td>前端工程</td><td>一个 Vue 工程，门户与后台各有一套路由</td><td>两者调用同一个后端、部署在同一个域名下，类型与请求约定完全一样；一套依赖、一个开发服务、一次构建。按路由懒加载分包，门户用户不会下载后台的代码</td></tr>
+        <tr><td>界面语言</td><td>vue-i18n，中文与英文</td><td>界面文案全部走语言包。业务数据与接口提示不翻译：数据由管理员录入，接口提示由前端按错误码取文案，后端 <code>message</code> 只作兜底</td></tr>
+        <tr><td>授权会话</td><td>服务端会话 + HttpOnly Cookie</td><td>凭据不进前端代码、不受应用页面脚本影响；会话可由服务端随时吊销。Redis 存热数据，MySQL 存会话记录用于审计与并发计数</td></tr>
+        <tr><td>应用访问鉴权</td><td>Nginx <code>auth_request</code>，在站点配置的 <code>server</code> 级统一开启</td><td>在代理层逐请求拦截，知道路径也进不来；应用 location 自动继承鉴权，生成的配置里没有鉴权指令，不存在"漏保护某个路径"的可能</td></tr>
+        <tr><td>配置生成</td><td>单一配置片段 <code>uamp.conf</code></td><td>只生成应用代理部分，平台自身的站点配置保持手工维护、稳定不变；一个版本对应一份内容，校验、发布、回滚都简单</td></tr>
+        <tr><td>上游写法</td><td>目标写入变量，<code>proxy_pass http://$uamp_target</code></td><td>规则只针对单一目标，用不到 <code>upstream</code> 块的负载均衡。片段因此可以只放在 <code>server</code> 内；目标在请求时解析，Nginx 启动不依赖应用是否在线</td></tr>
+        <tr><td>配置执行</td><td>独立 Agent，白名单操作</td><td>后端不开放任何 Shell 执行能力；Agent 不接收路径参数，只接收配置内容，从根上杜绝任意文件写入</td></tr>
+        <tr><td>访问日志</td><td>Nginx 写 JSON 文件，Celery 定时采集</td><td>不引入 Filebeat / ELK 等额外组件；Nginx 保持高性能，日志字段由平台自己定义</td></tr>
+        <tr><td>管理员认证</td><td>Django 自带认证 + 会话</td><td>复用成熟的密码哈希、会话、CSRF 防护；自定义用户模型扩展出管理员表，角色承载权限点</td></tr>
+        <tr><td>定时任务</td><td>Celery beat</td><td>健康检查、日志采集、数据清理都需要定时执行；beat 全局单实例</td></tr>
+        <tr><td>数据库与缓存</td><td>平台专用的外部实例，不随编排部署</td><td>实例的备份、升级、扩容由其所有者按自己的节奏做，不与平台发布耦合；平台只占一个库、一个账号和一个 DB 号，换环境只改连接信息。代价是实例的约束（连接数有上限、Redis 可能淘汰数据）要由代码承担，做法见<a href="backend-design.html">后端工程结构</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>安全边界</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>边界</th><th>信任关系</th><th>控制手段</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>浏览器 → Nginx</td><td>不可信</td><td>全站 HTTPS；平台 Cookie 为 HttpOnly + Secure + SameSite；内部接口路径对外返回 404</td></tr>
+        <tr><td>Nginx → Django</td><td>仅信任 Nginx</td><td>后端端口不对外；客户端地址以 Nginx 传入的 <code>X-Real-IP</code> 为准；后台接口启用 CSRF 与 Origin 校验</td></tr>
+        <tr><td>Django → Agent</td><td>仅信任平台后端</td><td>Unix socket + 共享令牌 + 时间戳随机数签名防重放；操作白名单；配置内容双重校验</td></tr>
+        <tr><td>后端 → MySQL / Redis</td><td>受限信任的外部实例</td><td>平台的数据库账号只对自己的库有权限；Redis 只用一个 DB 号，键统一带 <code>uamp:</code> 前缀；权威数据只在数据库里，Redis 中的内容可随时重建；实例不可用时按<a href="backend-design.html">后端设计</a>的约定降级</td></tr>
+        <tr><td>Nginx → 接入应用</td><td>受限信任</td><td>目标地址必须在允许网段内；平台会话 Cookie 不转发给上游；应用拿到的只是自己路径下的请求</td></tr>
+        <tr><td>应用之间</td><td><strong>互不隔离</strong></td><td>所有应用与平台同源，应用页面脚本与用户同权。这是"一个域名"架构的固有代价，缓解措施见<a href="auth-design.html">授权验证与权限控制</a>的同源风险说明</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

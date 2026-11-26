@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核心业务测试用例 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>核心业务测试用例</h1>
+  <p class="lead">覆盖平台的核心业务与安全要求：授权码验证与会话、应用访问控制与 Nginx 代理、应用与规则管理、配置校验发布回滚、后台认证与权限。每条用例的预期结果都对应<a href="business-flow.html">业务流程</a>与各设计篇中的规则，可作为开发自测、测试执行与上线验收的共同依据。</p>
+
+  <h2>测试范围与环境</h2>
+  <h3>范围与分层</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>层次</th><th>覆盖内容</th><th>执行方式</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>单元测试</td><td>授权码规范化与哈希、有效性判定、冲突检测、路径与目标校验、配置生成</td><td>pytest，直接调用服务函数，不启动 HTTP</td></tr>
+        <tr><td>接口测试</td><td>全部管理接口与门户接口的参数校验、权限点、响应体、错误码</td><td>DRF 测试客户端，随代码提交自动执行</td></tr>
+        <tr><td>集成测试</td><td>验证 → 会话 → 鉴权的完整链路；发布编排（用假 Agent 覆盖成功与各类失败）</td><td>pytest，假 Agent 实现与真 Agent 相同的接口契约</td></tr>
+        <tr><td>端到端验证</td><td>Nginx 真实转发、鉴权子请求、跳转、Cookie 隔离、Agent 真实发布与回滚</td><td>在按<a href="deploy.html">部署文档</a>搭建的完整环境上执行</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>用例编号后的字母表示建议的执行层次：<strong>U</strong> 单元、<strong>A</strong> 接口、<strong>I</strong> 集成、<strong>E</strong> 端到端。一个用例标了多个字母表示应在多个层次各覆盖一次。</p>
+  <h3>测试环境与数据</h3>
+  <p>端到端用例在完整的 Docker Compose 环境中执行，接入三个测试应用，并准备一个<strong>回显后端</strong>：它把收到的请求路径、请求头与 Cookie 原样放进响应体返回，并可按请求路径返回 401、403、503 或延迟若干秒，用于观察 Nginx 实际转发了什么。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>对象</th><th>取值</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>应用 <code>DATA_SYS</code></td><td>数据管理系统，分组"数据管理"，访问路径 <code>/data</code>，目标为回显后端，剥离前缀</td></tr>
+        <tr><td>应用 <code>ANALYSIS_SYS</code></td><td>数据分析系统，访问路径 <code>/analysis</code>，目标为回显后端，保留前缀，开启 WebSocket</td></tr>
+        <tr><td>应用 <code>TASK_SYS</code></td><td>任务管理系统，访问路径 <code>/task</code>，目标为回显后端的 <code>/app/</code>，剥离前缀</td></tr>
+        <tr><td>授权码 A</td><td>正常状态，已分配 <code>DATA_SYS</code> 与 <code>ANALYSIS_SYS</code></td></tr>
+        <tr><td>授权码 B</td><td>未分配任何应用</td></tr>
+        <tr><td>授权码 C</td><td>最大使用次数 2，最大并发会话数 1，已分配 <code>DATA_SYS</code></td></tr>
+        <tr><td>管理员</td><td><code>superadmin</code>（超级管理员）；<code>ops</code>（运维管理员，拥有 <code>nginx:*</code>、<code>monitor:*</code>）；<code>appadmin</code>（普通管理员，拥有 <code>app:*</code>、<code>auth:*</code>，但不含重新签发与强制下线）</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>涉及超时的用例把授权码的会话时长设为 1–2 分钟来模拟，测试结束后恢复默认值。</p>
+
+  <h2>授权码验证与会话</h2>
+  <h3>授权码验证</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">AUTH-001<br><span class="st">A I E</span></td><td>正确的授权码通过验证</td><td>启用授权码 A，在门户输入它的明文</td><td>验证成功并进入门户；响应设置 <code>uamp_session</code> Cookie（HttpOnly、Secure、SameSite=Lax、Path=<code>/</code>）；A 的使用次数变为 1；新增一条成功的使用记录与一条 active 会话记录</td></tr>
+        <tr><td class="tc-id">AUTH-002<br><span class="st">U A</span></td><td>输入格式容错</td><td>分别用小写、不带连字符、首尾带空格、下划线分隔的形式输入 A 的明文</td><td>全部验证成功。规范化规则：转大写，去掉空格、连字符与下划线</td></tr>
+        <tr><td class="tc-id">AUTH-003<br><span class="st">U A</span></td><td>授权码不存在</td><td>输入一个随机生成的、未签发过的授权码</td><td>返回 20001"授权码不存在或输入有误"；写一条失败的使用记录，授权码字段为空、只保留掩码；使用记录、应用日志、操作日志中都查不到原始输入</td></tr>
+        <tr><td class="tc-id">AUTH-004<br><span class="st">U A</span></td><td>格式非法与不存在不可区分</td><td>输入长度不对（少于 8 位，或按系统生成的格式看正文不是 20 位）、含字母与数字以外字符的字符串</td><td>与 AUTH-003 返回完全相同的错误码与提示</td></tr>
+        <tr><td class="tc-id">AUTH-005<br><span class="st">A I</span></td><td>已禁用</td><td>禁用 A 后验证</td><td>20002"授权码已被禁用，请联系管理员"</td></tr>
+        <tr><td class="tc-id">AUTH-006<br><span class="st">A I</span></td><td>待启用</td><td>生成后不启用，直接验证</td><td>20005"授权码尚未启用"</td></tr>
+        <tr><td class="tc-id">AUTH-007<br><span class="st">A I</span></td><td>尚未生效</td><td>开始时间设为 1 小时后并启用</td><td>20004"授权码尚未生效"，提示中包含开始时间</td></tr>
+        <tr><td class="tc-id">AUTH-008<br><span class="st">A I</span></td><td>已过期</td><td>结束时间设为 1 分钟前</td><td>20003"授权码已过期，请联系管理员"</td></tr>
+        <tr><td class="tc-id">AUTH-009<br><span class="st">A I</span></td><td>使用次数上限</td><td>用 C 验证两次，再验证第三次</td><td>前两次成功；第三次返回 20006"授权码使用次数已达上限"。前两次建立的会话仍然有效，可以继续访问应用</td></tr>
+        <tr><td class="tc-id">AUTH-010<br><span class="st">A I</span></td><td>并发会话数上限</td><td>浏览器 1 用 C 验证成功；浏览器 2（无 Cookie）再用 C 验证；浏览器 1 退出后浏览器 2 再验证</td><td>浏览器 2 第二步返回 20007"在线会话数已达上限，请先退出其他会话"，浏览器 1 的会话不受影响；浏览器 1 退出后，浏览器 2 验证成功</td></tr>
+        <tr><td class="tc-id">AUTH-011<br><span class="st">A I</span></td><td>没有可访问的应用</td><td>验证 B；给 B 分配一个已停用的应用后再验证</td><td>两种情况都是 20008"授权码未分配任何可访问应用"</td></tr>
+        <tr><td class="tc-id">AUTH-012<br><span class="st">U A</span></td><td>判定顺序</td><td>构造同时满足多个失败条件的授权码：已禁用且已过期；待启用且未生效</td><td>前者返回 20002，后者返回 20005。顺序固定为：IP 与频率 → 格式与存在 → 禁用 → 待启用 → 未生效 → 过期 → 使用次数 → 并发会话 → 应用范围</td></tr>
+        <tr><td class="tc-id">AUTH-013<br><span class="st">A I</span></td><td>验证失败限流</td><td>同一 IP 连续 10 次输入错误的授权码，第 11 次输入正确的授权码；等待 15 分钟后再验证</td><td>第 11 次返回 20009"验证失败次数过多"，即使输入正确也被拒绝；15 分钟后恢复。期间成功验证过一次的 IP，失败计数被清零</td></tr>
+        <tr><td class="tc-id">AUTH-014<br><span class="st">A I</span></td><td>IP 黑名单</td><td>把测试机的地址加入 <code>security.ip_blocklist</code> 后验证</td><td>20010"当前 IP 不允许访问"；这一判定排在最前面，优先于其他所有错误</td></tr>
+        <tr><td class="tc-id">AUTH-015<br><span class="st">A E</span></td><td>来源校验</td><td>用脚本直接调用验证接口：不带 <code>Origin</code> 头；<code>Origin</code> 为其他站点</td><td>都返回 403，验证不执行。正常从门户页面提交时 <code>Origin</code> 为平台域名，通过</td></tr>
+        <tr><td class="tc-id">AUTH-016<br><span class="st">A E</span></td><td>明文只展示一次</td><td>生成授权码，关闭结果弹窗后查看列表，并调用详情接口</td><td>生成时弹窗展示完整明文并可复制；之后任何页面与接口都只能得到掩码（形如 <code>ABCDE-*****</code>），无法再次取回明文</td></tr>
+        <tr><td class="tc-id">AUTH-017<br><span class="st">I</span></td><td>存储中没有明文</td><td>生成授权码后查询数据库的授权码表，并在全库与应用日志中搜索该明文</td><td>表中只有 64 位十六进制的 <code>code_hash</code> 与掩码 <code>code_hint</code>；搜索无结果</td></tr>
+        <tr><td class="tc-id">AUTH-018<br><span class="st">U A</span></td><td>格式与随机性</td><td>批量生成 100 个授权码，检查格式并统计重复</td><td>每个都是"前缀 + 4 组 5 位"，正文 20 位，字符集不含 <code>I</code>、<code>L</code>、<code>O</code>、<code>U</code>；100 个互不相同</td></tr>
+        <tr><td class="tc-id">AUTH-019<br><span class="st">A</span></td><td>批量生成上限</td><td>一次生成 100 个；一次生成 101 个</td><td>100 个成功，共用名称与参数；101 个返回 10001 参数错误。生成后默认为待启用，勾选"生成后立即启用"则为正常</td></tr>
+        <tr><td class="tc-id">AUTH-032<br><span class="st">U A</span></td><td>自定义授权码的验证</td><td>录入自定义授权码 <code>TEAM2026</code> 后，分别用 <code>team2026</code>、<code>TEAM-2026</code>、<code>Team 2026</code> 验证</td><td>全部验证成功，规范化规则与系统生成的授权码相同；列表与使用记录里只出现掩码 <code>TEAM-****</code>，带"自定义"标签；数据库中同样只有摘要</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>会话管理</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">AUTH-020<br><span class="st">I E</span></td><td>空闲超时</td><td>把授权码的会话时长设为 1 分钟，验证成功后等待 2 分钟，再访问应用页面与应用接口</td><td>页面导航被 302 到 <code>/?redirect=</code> 加编码后的原路径；接口请求返回 401，响应体为 20011。Redis 中的会话键已消失，会话记录随后被定时任务置为 expired</td></tr>
+        <tr><td class="tc-id">AUTH-021<br><span class="st">I</span></td><td>自动续期（应用请求）</td><td>会话时长设为 2 分钟，每分钟访问一次应用，持续 30 分钟；再用时长为 7 天的授权码持续访问 2 小时</td><td>全程有效，没有被中途踢出；会话的过期时间始终约等于"最近活动时间 + 会话时长"；没有最长寿命，持续使用不会到期</td></tr>
+        <tr><td class="tc-id">AUTH-022<br><span class="st">I</span></td><td>自动续期（门户心跳）</td><td>会话时长 2 分钟。打开门户首页后不点击任何入口，只移动鼠标与滚动页面；再把标签页切到后台 3 分钟后切回</td><td>页面前台且最近 5 分钟内有操作时，每 60 秒发出一次续期请求，会话不会过期；切到后台后不再发请求，3 分钟后会话过期，切回时被送回验证页</td></tr>
+        <tr><td class="tc-id">AUTH-023<br><span class="st">I</span></td><td>不超过授权码的结束时间</td><td>用结束时间为 3 分钟后的授权码验证，持续访问</td><td>会话的过期时间不晚于授权码的结束时间，到点即失效</td></tr>
+        <tr><td class="tc-id">AUTH-024<br><span class="st">A I E</span></td><td>主动退出</td><td>在门户点击退出，再用浏览器的后退与刷新访问应用</td><td>Redis 中的会话键被删除，会话记录置为 ended，浏览器 Cookie 被清除；之后的访问被当作未登录处理</td></tr>
+        <tr><td class="tc-id">AUTH-025<br><span class="st">I</span></td><td>令牌每次重新签发</td><td>记录验证成功后的 Cookie 值，在同一浏览器再次验证并记录新值；把旧 Cookie 值塞回请求</td><td>两次的令牌不同；旧令牌对应的会话已失效，用旧 Cookie 访问被拒绝</td></tr>
+        <tr><td class="tc-id">AUTH-026<br><span class="st">I E</span></td><td>授权码禁用后会话失效</td><td>A 的两个会话在线时禁用 A，两个会话再访问应用</td><td>下一次请求即被拒绝（页面跳转验证页，接口 401）；两条会话记录变为 revoked</td></tr>
+        <tr><td class="tc-id">AUTH-027<br><span class="st">I E</span></td><td>强制下线单个会话</td><td>A 有会话 1、2，管理员强制下线会话 1</td><td>会话 1 的下一次请求被拒绝；会话 2 不受影响；操作写入操作日志</td></tr>
+        <tr><td class="tc-id">AUTH-028<br><span class="st">I E</span></td><td>重新签发</td><td>对 A 重新签发，分别用旧明文与新明文验证；检查 A 的在线会话</td><td>旧明文返回 20001（视同不存在）；新明文验证成功；重新签发前建立的全部会话立即失效；名称、有效期、次数、授权范围都保持不变</td></tr>
+        <tr><td class="tc-id">AUTH-029<br><span class="st">I</span></td><td>延期与缩短</td><td>把一个已过期授权码的结束时间延后；再把一个正常授权码的结束时间改到当前时间之前</td><td>延期后立即可用；缩短到当前时间之前等同于提前失效，在线会话立即失效</td></tr>
+        <tr><td class="tc-id">AUTH-030<br><span class="st">A E</span></td><td>回跳地址只接受站内路径</td><td>未登录状态下构造请求：<code>/data/list?next=x</code> 正常回跳；再手工把 <code>redirect</code> 参数改为 <code>//evil.example/x</code>、<code>https://evil.example/</code>、<code>javascript:alert(1)</code>、<code>/\evil.example</code> 后完成验证</td><td>正常情况下验证成功后回到 <code>/data/list?next=x</code>；四种篡改都被忽略，验证成功后进入默认门户。只有以单个 <code>/</code> 开头的站内路径才会被采用</td></tr>
+        <tr><td class="tc-id">AUTH-031<br><span class="st">I</span></td><td>使用记录完整</td><td>依次执行成功、不存在、已禁用、已过期、超限的验证，然后查看使用记录</td><td>每次验证都有一条记录，成败与失败原因（错误码）正确；成功记录关联到会话，可查到会话的创建与结束时间；使用记录只增不改</td></tr>
+        <tr><td class="tc-id">AUTH-033<br><span class="st">I</span></td><td>会话时长按授权码生效</td><td>授权码 A 的会话时长设为 1 分钟、C 设为 7 天，分别验证；把 A 的时长改为 30 分钟后再看 A 已有的会话</td><td>A 的会话 1 分钟无活动后过期，C 的会话 7 天内有效；修改时长后 A 的已有会话仍按 1 分钟计算，新验证建立的会话按 30 分钟</td></tr>
+        <tr><td class="tc-id">AUTH-034<br><span class="st">I</span></td><td>关闭自动续期</td><td>把 <code>session.renew_enabled</code> 关闭，用会话时长 2 分钟的授权码验证后持续访问 5 分钟</td><td>第 2 分钟即失效，即使持续有活动；续期接口返回的过期时间与登录时相同</td></tr>
+        <tr><td class="tc-id">AUTH-035<br><span class="st">I</span></td><td>会话时长超出范围</td><td>创建授权码时把会话时长填成 0、30 秒、超过 <code>session.max_duration_minutes</code> 的值；把最大值调小到已有授权码的时长以下后再编辑该授权码</td><td>前三种都返回 10001 参数错误（字段级提示）；最大值调小后已有授权码保持不变，再次编辑时必须把时长改到范围内才能保存</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>应用访问控制与 Nginx 代理</h2>
+  <h3>访问控制</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">GATE-001<br><span class="st">E</span></td><td>未登录直接访问应用路径</td><td>无 Cookie 的浏览器访问 <code>/data/list?page=1</code>；再用脚本以接口方式访问 <code>/data/api/user</code></td><td>页面导航：302 到 <code>/?redirect=%2Fdata%2Flist%3Fpage%3D1</code>；接口请求：401，响应体为 JSON（20011）。两种情况应用后端都没有收到请求</td></tr>
+        <tr><td class="tc-id">GATE-002<br><span class="st">E</span></td><td>已登录且已授权</td><td>用 A 的会话访问 <code>/data/echo</code></td><td>200，回显后端显示收到的路径为 <code>/echo</code></td></tr>
+        <tr><td class="tc-id">GATE-003<br><span class="st">E</span></td><td>已登录但未授权该应用</td><td>用 A 的会话（未分配 <code>TASK_SYS</code>）访问 <code>/task/x</code>，分别以页面导航与接口方式</td><td>页面导航：302 到 <code>/portal?forbidden=%2Ftask%2Fx</code>；接口请求：403，响应体为 JSON（20012）；应用后端没有收到请求</td></tr>
+        <tr><td class="tc-id">GATE-004<br><span class="st">E</span></td><td>应用已停用</td><td>停用 <code>DATA_SYS</code> 后用 A 的会话访问 <code>/data/x</code></td><td>403（20013"应用已停用"）。不需要重新发布配置</td></tr>
+        <tr><td class="tc-id">GATE-005<br><span class="st">E</span></td><td>逐请求鉴权，无法绕过</td><td>无会话状态下依次访问：深层路径、应用自己的静态资源、POST 请求、HEAD 请求；再手工伪造 <code>Cookie: uamp_session=任意值</code>、<code>X-Original-URI: /data/x</code> 等请求头</td><td>全部被拒绝，应用后端一个请求都没收到。鉴权由 Nginx 在每次转发前发起，与应用内部的路径划分无关</td></tr>
+        <tr><td class="tc-id">GATE-006<br><span class="st">E</span></td><td>WebSocket 升级请求同样鉴权</td><td>无会话向 <code>/analysis/ws</code> 发起 WebSocket 握手；再用有权限的会话发起</td><td>无会话时握手失败（401 或 403），后端未收到升级请求；有权限时握手成功并可持续双向收发</td></tr>
+        <tr><td class="tc-id">GATE-007<br><span class="st">E</span></td><td>新增的规则自动受保护</td><td>新建一条规则（如 <code>/task</code>）并发布，立刻在无会话状态下访问</td><td>被拒绝（302 或 401）。生成的 location 不包含任何鉴权指令，鉴权由站点配置统一提供，不存在"漏写"的可能</td></tr>
+        <tr><td class="tc-id">GATE-008<br><span class="st">E</span></td><td>平台 Cookie 不外泄</td><td>带 Cookie <code>a=1; uamp_session=…; b=2</code> 访问回显后端；再把 <code>uamp_session</code> 放到首位、末尾、重复两次各测一遍；查看回显后端收到的请求头与 Set-Cookie 响应</td><td>后端收到的 Cookie 只有 <code>a=1; b=2</code>，各种位置都不残留，也没有多余的分号；同名 Cookie 重复两次以内全部摘除，三个及以上时整个 Cookie 头都不转发。后端返回的 <code>Path=/</code> 被改写为 <code>Path=/data/</code></td></tr>
+        <tr><td class="tc-id">GATE-009<br><span class="st">E</span></td><td>应用自身的 401 / 403 原样透传</td><td>用有权限的会话访问回显后端会返回 401 的路径（以页面导航方式）</td><td>浏览器收到应用返回的 401 与原始响应体，没有被改写成跳转到门户验证页</td></tr>
+        <tr><td class="tc-id">GATE-010<br><span class="st">E</span></td><td>内部接口从外部不可达</td><td>访问 <code>/_uamp/auth</code>、<code>/api/v1/internal/auth/verify</code>、<code>/api/v1/internal/auth/unauthenticated</code></td><td>全部 404</td></tr>
+        <tr><td class="tc-id">GATE-011<br><span class="st">A I E</span></td><td>伪造内部接口调用</td><td>在接口测试中直接请求内部鉴权接口：来源地址不在 Nginx 所在网段；缺少 <code>X-Original-URI</code> 头；端到端环境里从同机的应用容器直接请求 Django 的 <code>/api/v1/internal/auth/verify</code></td><td>三种情况都被拒绝（403 或 404）。接口只信任来自 Nginx 所在网段、携带原始请求头的调用</td></tr>
+        <tr><td class="tc-id">GATE-012<br><span class="st">E</span></td><td>页面脚本读不到会话令牌</td><td>在门户页面与应用页面的开发者工具中执行 <code>document.cookie</code>，并检查所有接口响应体</td><td>其中没有 <code>uamp_session</code>；接口响应中从不出现会话令牌</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>代理行为</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">PROXY-001<br><span class="st">U E</span></td><td>保留前缀</td><td>用 A 的会话访问 <code>/analysis/api/user</code></td><td>后端收到 <code>/analysis/api/user</code></td></tr>
+        <tr><td class="tc-id">PROXY-002<br><span class="st">U E</span></td><td>剥离前缀</td><td>访问 <code>/data/api/user</code>、<code>/data/</code></td><td>后端分别收到 <code>/api/user</code>、<code>/</code></td></tr>
+        <tr><td class="tc-id">PROXY-003<br><span class="st">U E</span></td><td>剥离前缀并映射</td><td>访问 <code>/task/x</code></td><td>后端收到 <code>/app/x</code></td></tr>
+        <tr><td class="tc-id">PROXY-004<br><span class="st">E</span></td><td>查询串与编码字符</td><td>访问 <code>/data/a%20b?x=1&amp;y=%2F</code>、<code>/data/中文</code></td><td>查询串完整保留；剥离模式下编码的空格原样传递（<code>%20</code>）；中文路径经 UTF-8 编码后传递。保留模式下路径与查询串原样传递</td></tr>
+        <tr><td class="tc-id">PROXY-005<br><span class="st">E</span></td><td>访问路径没有末尾斜杠</td><td>访问 <code>/data</code>，查看响应的 Location 头</td><td>301 跳转到 <code>/data/</code>，Location 是相对地址（不含协议与主机名），这一跳转发生在鉴权之前</td></tr>
+        <tr><td class="tc-id">PROXY-006<br><span class="st">E</span></td><td>WebSocket 开关</td><td>对开启 WebSocket 的 <code>/analysis</code> 与未开启的 <code>/data</code> 各发送带 <code>Upgrade: websocket</code> 的请求</td><td><code>/analysis</code>：后端收到 <code>Upgrade</code> 与 <code>Connection: upgrade</code>，连接保持；<code>/data</code>：两个头都不转发，按普通请求处理</td></tr>
+        <tr><td class="tc-id">PROXY-007<br><span class="st">E</span></td><td>Host 头与转发头</td><td>规则 Host 头分别选"传平台域名"与"传目标地址"，访问回显后端</td><td>后端收到的 Host 分别是平台域名与目标地址；两种情况下都带有 <code>X-Real-IP</code>（客户端地址）、<code>X-Forwarded-For</code>、<code>X-Forwarded-Proto: https</code></td></tr>
+        <tr><td class="tc-id">PROXY-008<br><span class="st">E</span></td><td>自定义请求头</td><td>规则中配置 <code>X-Client-Name: data-sys</code> 后访问</td><td>后端收到该请求头</td></tr>
+        <tr><td class="tc-id">PROXY-009<br><span class="st">E</span></td><td>读超时</td><td>规则读超时设为 2 秒，访问回显后端延迟 5 秒响应的路径</td><td>约 2 秒后返回 504</td></tr>
+        <tr><td class="tc-id">PROXY-010<br><span class="st">E</span></td><td>HTTPS 目标</td><td>目标为 HTTPS 的回显后端（自签名证书），查看它收到的 SNI</td><td>握手成功，SNI 为目标地址的主机名</td></tr>
+        <tr><td class="tc-id">PROXY-011<br><span class="st">E</span></td><td>一个应用不可用不影响其他</td><td>停掉 <code>DATA_SYS</code> 的后端，访问 <code>/data/x</code>、<code>/analysis/x</code>、门户页面与 <code>/healthz</code></td><td><code>/data/x</code> 返回 502；其余全部正常；Nginx 没有重启，健康检查随后把 <code>DATA_SYS</code> 标为异常</td></tr>
+        <tr><td class="tc-id">PROXY-012<br><span class="st">E</span></td><td>目标地址变化自动生效</td><td>规则目标写容器名，重建该容器使其 IP 变化，持续访问</td><td>10 秒内自动恢复，不需要重载 Nginx 或重新发布</td></tr>
+        <tr><td class="tc-id">PROXY-013<br><span class="st">E</span></td><td>平台后端重启不影响 Nginx</td><td>重启 web 容器，期间访问门户页面、<code>/healthz</code>、平台接口</td><td>Nginx 不重启；门户页面与健康探针保持可用；平台接口在后端恢复后自动恢复，无需任何操作</td></tr>
+        <tr><td class="tc-id">PROXY-014<br><span class="st">E</span></td><td>首次部署只有占位片段</td><td>全新环境启动后（尚未发布过任何配置）访问 <code>/portal</code>、<code>/admin/</code>、<code>/healthz</code>、<code>/data/x</code></td><td>Nginx 正常启动；前三者 200；未知的 <code>/data/x</code> 落入门户页面（200 的门户 HTML）</td></tr>
+        <tr><td class="tc-id">PROXY-015<br><span class="st">E</span></td><td>访问日志内容</td><td>依次产生：有会话的成功访问、无会话被拒绝的访问、门户页面访问；查看 <code>uamp-access.json</code> 与后台访问日志页</td><td>应用请求各写一行 JSON，包含会话标识、授权码标识、应用编码、方法、路径、状态码、耗时、来源 IP；被拒绝的请求这三个标识为空字符串；门户页面请求不写入该文件。约 30 秒后可在后台查到</td></tr>
+        <tr><td class="tc-id">PROXY-016<br><span class="st">E</span></td><td>HTTPS 与安全响应头</td><td>HTTP 访问任意路径；分别查看门户页面与应用响应的响应头</td><td>HTTP 请求 301 跳转到同一地址的 HTTPS；门户与后台页面带有 <code>X-Frame-Options: DENY</code> 与 <code>X-Content-Type-Options: nosniff</code>，应用响应不带这两个头（不干涉应用自身的嵌入策略）</td></tr>
+        <tr><td class="tc-id">PROXY-017<br><span class="st">E</span></td><td>探针语义</td><td>让数据库不可达（如在测试环境把 <code>.env</code> 里的数据库地址改错后重启 web），访问 <code>/healthz</code> 与 <code>/readyz</code>，再改回去</td><td>数据库不可达期间 <code>/healthz</code> 仍返回 <code>ok</code>（入口存活），<code>/readyz</code> 返回非 200；恢复后 <code>/readyz</code> 返回 200。<code>/readyz</code> 的响应来自后端，不是门户页面的 HTML</td></tr>
+        <tr><td class="tc-id">PROXY-018<br><span class="st">E</span></td><td>鉴权子请求来自 edge 网段</td><td>访问一个应用页面，在后端日志里查看鉴权子请求的来源地址</td><td>来源地址是 Nginx 在 edge 网络上的地址（<code>10.254.0.x</code>），鉴权接口正常放行。后端同时接入两个网络，upstream 必须写 edge 上的别名 <code>uamp-web</code>：改写成服务名 <code>web</code> 时来源会变成 apps 地址，鉴权接口返回 403</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>应用、授权码与代理规则管理</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">APP-001<br><span class="st">A I</span></td><td>新建应用同时创建主规则</td><td>在"应用列表"点新增，一次填写应用信息与接入信息后保存</td><td>应用与它的主代理规则同时创建；规则为待发布状态，工作台出现"待发布变更"提醒；此时还不能通过访问路径进入（规则尚未发布）</td></tr>
+        <tr><td class="tc-id">APP-002<br><span class="st">A</span></td><td>应用编码唯一且不可修改</td><td>新建时使用已存在的编码；编辑已存在的应用</td><td>重复编码返回 30001；编辑表单中编码为只读，接口层面提交编码变更也不生效</td></tr>
+        <tr><td class="tc-id">APP-003<br><span class="st">A I E</span></td><td>停用应用立即生效</td><td>停用 <code>DATA_SYS</code>，用已授权会话访问 <code>/data/x</code>，查看门户与"当前生效配置"</td><td>下一次请求即 403（20013）；门户不再展示；健康检查停止；它的 location 仍在生效配置中；不需要重新发布</td></tr>
+        <tr><td class="tc-id">APP-004<br><span class="st">A I</span></td><td>删除应用</td><td>删除一个关联了 2 个授权码、有在线会话的应用</td><td>确认框列出影响范围（授权码数、规则数、是否需要重新发布）；删除后全部规则停用、授权关联移除、在线会话失去该应用（下一次请求 403）、健康检查停止；规则变为待发布</td></tr>
+        <tr><td class="tc-id">APP-005<br><span class="st">A</span></td><td>主规则的提升</td><td>删除某应用的主规则（它还有另一条规则）；再停用剩余的全部规则</td><td>剩余规则中 id 最小的一条自动成为主规则；没有任何启用规则的应用不出现在门户菜单中</td></tr>
+        <tr><td class="tc-id">APP-006<br><span class="st">A</span></td><td>图标上传限制</td><td>分别上传 100 KB 的 PNG、513 KB 的 PNG、GIF、TXT 文件</td><td>第一种成功并显示；超过 512 KB、不在允许类型（PNG / JPEG / SVG）内的都被拒绝；保存后文件以新名称存放，不含原始文件名</td></tr>
+        <tr><td class="tc-id">APP-007<br><span class="st">A I</span></td><td>分组规则</td><td>尝试删除预置分组；删除一个有应用的自定义分组；停用一个有应用的分组</td><td>预置分组不可删除；有应用的自定义分组提示先迁移应用；停用的分组在门户中隐藏，其下应用归入"其他应用"</td></tr>
+        <tr><td class="tc-id">APP-008<br><span class="st">A I E</span></td><td>门户菜单由服务端生成</td><td>用 A 的会话打开门户并调用菜单接口；再把 <code>ANALYSIS_SYS</code> 设为"不显示在门户"、把 <code>DATA_SYS</code> 移到另一个分组</td><td>菜单只包含 A 已授权且启用、开启显示、有启用主规则的应用，未授权的应用不出现在接口响应中；隐藏后 <code>ANALYSIS_SYS</code> 不在菜单里，但通过路径仍可访问；移动分组后授权范围不变</td></tr>
+        <tr><td class="tc-id">APP-009<br><span class="st">A E</span></td><td>菜单排序</td><td>在"应用菜单管理"中拖拽调整分组与应用顺序并保存</td><td>门户立即按新顺序展示，不需要用户重新登录</td></tr>
+        <tr><td class="tc-id">CODE-001<br><span class="st">A</span></td><td>启用条件与使用次数调整</td><td>启用一个已过期、一个已达上限的授权码；把使用次数上限改为小于已用次数</td><td>前两者不能启用；上限不能调低到已用次数以下（返回参数错误），调大则成功</td></tr>
+        <tr><td class="tc-id">CODE-002<br><span class="st">U A</span></td><td>状态列实时计算</td><td>构造同时满足多个条件的授权码，查看列表状态</td><td>按"已禁用 → 已过期 → 已达上限 → 待启用 → 未生效 → 正常"的顺序只显示一个状态</td></tr>
+        <tr><td class="tc-id">CODE-003<br><span class="st">A I E</span></td><td>授权分配整体替换</td><td>在授权码 A 的分配页面取消 <code>ANALYSIS_SYS</code> 并保存；用 A 的在线会话访问 <code>/analysis/x</code> 与 <code>/data/x</code></td><td>保存前提示将影响的在线会话数；保存后在线会话的下一次请求即按新范围判断：<code>/analysis/x</code> 403，<code>/data/x</code> 正常，无需重新登录；操作日志记录移除的应用编码</td></tr>
+        <tr><td class="tc-id">CODE-004<br><span class="st">A I</span></td><td>停用的应用保留勾选</td><td>授权码 X 已分配 <code>DATA_SYS</code>；停用 <code>DATA_SYS</code>，打开 X 的分配页面；再启用 <code>DATA_SYS</code></td><td>分配页面中 <code>DATA_SYS</code> 置灰但保持勾选；应用启用后 X 无需重新分配即可访问</td></tr>
+        <tr><td class="tc-id">CODE-005<br><span class="st">A I</span></td><td>移除最后一个应用</td><td>取消授权码的最后一个应用并保存，然后验证该授权码</td><td>保存时给出提醒；之后验证返回 20008</td></tr>
+        <tr><td class="tc-id">CODE-006<br><span class="st">I</span></td><td>删除授权码</td><td>删除一个有在线会话与历史使用记录的授权码</td><td>确认框显示在线会话数；删除后会话立即失效、授权关联移除；历史使用记录仍然保留</td></tr>
+        <tr><td class="tc-id">CODE-007<br><span class="st">U A</span></td><td>自定义授权码的规则</td><td>依次录入 <code>ABCDEFGH</code>（没有数字）、<code>12345678</code>（没有字母）、<code>AB12</code>（太短）、33 位的字符串、<code>AAAA1234</code>（同一字符连续 4 次）、<code>AB123456</code>（含顺排 1234）、<code>TEAM2026</code></td><td>前六种都返回 20014，<code>data.detail</code> 给出具体原因，界面在输入框下方就地提示；最后一种成功，列表显示"自定义"标签与掩码 <code>TEAM-****</code></td></tr>
+        <tr><td class="tc-id">CODE-008<br><span class="st">A</span></td><td>自定义授权码重复</td><td>再录入一次 <code>TEAM2026</code>；把它删除后再录入</td><td>两次都返回 20015"授权码已被使用"；已逻辑删除的授权码仍然占用这个值</td></tr>
+        <tr><td class="tc-id">CODE-009<br><span class="st">A</span></td><td>关闭自定义</td><td>把 <code>authcode.custom_enabled</code> 关闭后打开生成对话框，再绕过界面直接调用接口提交 <code>kind=custom</code></td><td>对话框里只有"系统生成"一种方式；接口返回 20016"未开放自定义授权码"</td></tr>
+        <tr><td class="tc-id">CODE-010<br><span class="st">A I E</span></td><td>重新生成</td><td>系统生成 3 个授权码，在结果弹窗点"重新生成"并确认；用旧明文与新明文分别验证；再用自定义方式生成一个授权码，查看结果弹窗</td><td>旧的 3 个全部作废（验证返回 20001），新生成的 3 个沿用同一套设置：名称、有效期、会话时长、授权的应用都相同；新明文同样只展示一次。自定义授权码的结果弹窗里没有"重新生成"按钮</td></tr>
+        <tr><td class="tc-id">CODE-011<br><span class="st">A I</span></td><td>用自定义方式重新签发</td><td>对一个系统生成的授权码选择"自定义"重新签发，录入新码；检查它的在线会话</td><td>旧明文作废，重新签发前建立的会话全部失效；新码可以验证；列表中的标签变为"自定义"，其他字段不变</td></tr>
+
+        <tr><td class="tc-id">RULE-001<br><span class="st">U A</span></td><td>路径格式校验</td><td>访问路径分别填 <code>/Data</code>、<code>/my_app</code>、<code>/a/b</code>、<code>/data-</code>、65 个字符的路径、空值</td><td>全部返回 30002"访问路径格式非法"。规则：以 <code>/</code> 开头的单段小写字母、数字与连字符，字母或数字开头，最长 63 个字符</td></tr>
+        <tr><td class="tc-id">RULE-002<br><span class="st">U A</span></td><td>保留路径</td><td>访问路径分别填 <code>/admin</code>、<code>/Admin</code>、<code>/API</code>、<code>/static</code>、<code>/portal</code>、<code>/_uamp</code>、<code>/healthz</code>、<code>/readyz</code>、<code>/favicon.ico</code>、<code>/robots.txt</code></td><td>全部返回 30004，不区分大小写。在 <code>nginx.reserved_paths</code> 中新增的路径同样被拒绝</td></tr>
+        <tr><td class="tc-id">RULE-003<br><span class="st">U A</span></td><td>与已有规则冲突</td><td>新建一条路径与某条启用规则相同的规则</td><td>返回 30003，响应中给出冲突的规则；表单输入时的实时检测接口返回同样的结果</td></tr>
+        <tr><td class="tc-id">RULE-004<br><span class="st">A</span></td><td>不与停用的规则冲突</td><td>存在一条停用的 <code>/report</code> 规则，再新建一条 <code>/report</code></td><td>保存成功。冲突检测只与启用的规则比较</td></tr>
+        <tr><td class="tc-id">RULE-005<br><span class="st">U A</span></td><td>目标地址网段校验</td><td>目标分别填：允许网段内的 IP；公网 IP；<code>169.254.169.254</code>；解析到公网地址的域名；解析结果不在允许网段内的域名；平台自身的地址</td><td>只有第一种通过，其余全部返回 30005"目标地址不在允许范围"</td></tr>
+        <tr><td class="tc-id">RULE-006<br><span class="st">U A</span></td><td>域名后缀校验</td><td>把 <code>data-app</code>、<code>.corp.local</code> 加入域名后缀白名单后，目标分别填 <code>data-app</code>、<code>x.corp.local</code>、<code>evildcorp.local</code>、<code>other</code>；再把白名单清空后填 <code>data-app</code></td><td>前两种通过；<code>evildcorp.local</code> 与 <code>other</code> 返回 30005（后缀匹配以点为边界）；白名单为空时域名目标一律被拒绝</td></tr>
+        <tr><td class="tc-id">RULE-007<br><span class="st">U A</span></td><td>目标字段格式</td><td>主机填 <code>user:pass@10.0.0.5</code>、<code>10.0.0.5/path</code>、<code>10.0.0.5:8080</code>；端口填 0、70000、<code>abc</code>；目标路径填 <code>app</code>、<code>/a b/</code>、<code>/a;rm/</code></td><td>全部被拒绝。主机只能是 IPv4、域名或方括号 IPv6，端口 1–65535，目标路径以 <code>/</code> 开头结尾且只含字母、数字、<code>-</code>、<code>_</code></td></tr>
+        <tr><td class="tc-id">RULE-008<br><span class="st">U A</span></td><td>请求头字段的保护</td><td>自定义请求头的名称分别填 <code>Host</code>、<code>Cookie</code>、<code>Connection</code>、<code>Upgrade</code>、<code>X-Forwarded-For</code>、非法字符；值填含双引号、分号、换行的内容；一次添加 21 个</td><td>全部被拒绝：保留的请求头名称不可覆盖，名称必须是合法的 HTTP 头名，值必须是单行可打印 ASCII 且不含双引号、分号、井号、反斜杠与花括号，最多 20 项</td></tr>
+        <tr><td class="tc-id">RULE-009<br><span class="st">U A</span></td><td>规则名称不能破坏配置</td><td>规则名称填 <code>测试 # location</code>、包含换行、包含 <code>{}</code>、<code>&lt;script&gt;</code> 的内容</td><td>全部被拒绝。名称会写进生成配置的注释行，只允许单行文本，长度 1–50</td></tr>
+        <tr><td class="tc-id">RULE-010<br><span class="st">A I</span></td><td>目标重复只提示</td><td>新建一条规则，目标与已有规则的主机与端口相同</td><td>界面提示"与规则 X 指向同一目标"，保存成功（同一后端开放多个路径属正常用法）</td></tr>
+        <tr><td class="tc-id">RULE-011<br><span class="st">A I</span></td><td>停用规则</td><td>停用规则 <code>/task</code>，查看待发布状态，发布后访问 <code>/task/x</code></td><td>停用后规则变为待发布，顶栏出现提醒；发布后生成的片段中没有这个 location，访问 <code>/task/x</code> 落入门户页面回退</td></tr>
+        <tr><td class="tc-id">RULE-012<br><span class="st">U A</span></td><td>三个时机都做冲突检测</td><td>绕过表单直接调用接口：保存一条规则使其与另一条规则同路径；在预览、发布接口中提交相同内容</td><td>保存、预览、发布三个接口都返回 30003，任何一层都没有被绕过</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>配置校验、发布与回滚</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">PUB-001<br><span class="st">U A</span></td><td>生成内容的结构</td><td>对三条示例规则执行配置生成，检查输出</td><td>每条启用的规则对应一个 <code>location ^~ /xxx/</code>；目标写入变量 <code>$uamp_target</code>，剥离模式带一条 <code>rewrite … break</code>；<strong>没有任何鉴权指令</strong>；相同规则集多次生成的内容完全一致（哈希相同）；停用的规则不出现</td></tr>
+        <tr><td class="tc-id">PUB-002<br><span class="st">U A</span></td><td>渲染后的自检</td><td>用单元测试直接向自检函数传入：含 <code>include</code>、<code>root</code>、<code>return</code>、<code>auth_request off</code> 的内容；<code>set</code> 写法被改动的内容；一行中出现两条指令的内容；含控制字符的内容；超过 1 MB 的内容；某个 location 没有声明目标的内容</td><td>全部返回 30006，提示中给出具体原因；正常的生成结果通过</td></tr>
+        <tr><td class="tc-id">PUB-003<br><span class="st">I E</span></td><td>校验不触碰线上文件</td><td>记录线上片段的哈希，执行"校验"</td><td>校验通过；线上片段的哈希不变；没有新增历史版本</td></tr>
+        <tr><td class="tc-id">PUB-004<br><span class="st">I E</span></td><td>预览与变更清单</td><td>新增一条规则、修改一条规则的超时、停用一条规则后预览</td><td>变更清单逐条列出新增、修改（含修改的字段）、移除；同时做连通性预检，对不可达的目标给出警告但不阻止发布</td></tr>
+        <tr><td class="tc-id">PUB-005<br><span class="st">I E</span></td><td>发布成功</td><td>执行发布</td><td>通常 1–2 秒内完成；片段被原子替换；规则变为已发布；新增一条历史版本与一条发布记录（操作人、结果、耗时）；写入操作日志；新路径立即可访问</td></tr>
+        <tr><td class="tc-id">PUB-006<br><span class="st">I</span></td><td>语法校验失败</td><td>用假 Agent 模拟 <code>nginx -t</code> 失败</td><td>返回 30007，<code>data.output</code> 为带文件与行号的 emerg 行；线上片段未改动；没有新增历史版本；规则仍为待发布</td></tr>
+        <tr><td class="tc-id">PUB-007<br><span class="st">I E</span></td><td>内容安全校验（Agent 一侧）</td><td>绕过 Django，直接用合法签名向 Agent 提交包含 <code>auth_request off</code>、<code>include /etc/passwd</code>、允许网段之外的目标、白名单之外域名后缀的片段</td><td>Agent 独立拒绝（422），不写入任何文件。即使后端被攻破，也无法借 Agent 关闭某个应用的鉴权或写入白名单之外的指令</td></tr>
+        <tr><td class="tc-id">PUB-008<br><span class="st">I</span></td><td>并发发布互斥</td><td>两个管理员同时发布；同一管理员连点两次发布按钮</td><td>只有一次执行成功，其余返回 30008；不会产生两个版本记录或交叉写入</td></tr>
+        <tr><td class="tc-id">PUB-009<br><span class="st">I</span></td><td>预览后规则被修改</td><td>管理员甲预览；管理员乙修改一条规则；甲点击发布</td><td>甲的发布返回 30009"规则已变更，请重新预览"，必须重新预览确认变更清单后才能发布</td></tr>
+        <tr><td class="tc-id">PUB-010<br><span class="st">I E</span></td><td>Agent 不可用</td><td>停止 Agent 容器，执行校验、发布、查看 Nginx 状态；同时用授权会话访问应用、登录后台</td><td>校验与发布返回 30010；状态页显示 Agent 不可达；用户访问、应用代理、后台登录与规则编辑全部正常</td></tr>
+        <tr><td class="tc-id">PUB-011<br><span class="st">I E</span></td><td>重载失败自动回滚</td><td>端到端：在暂存校验通过后人为制造重载失败（用假 Agent 模拟，或在测试环境替换 Nginx 主配置使其对片段中的指令报错）；集成：假 Agent 返回 <code>PUBLISH_FAILED_ROLLED_BACK</code></td><td>返回 30011"配置发布失败，已回滚"；线上片段恢复为上一版本；失败期间旧配置持续服务，应用访问没有中断；发布记录标记失败并注明已回滚；出现重要级别告警</td></tr>
+        <tr><td class="tc-id">PUB-012<br><span class="st">I E</span></td><td>回滚到历史版本</td><td>连续发布 v2、v3 后，在"配置历史版本"中选择 v2 回滚</td><td>回滚按与发布相同的安全流程执行；线上内容与 v2 完全一致（哈希相同）；新增一条"回滚"记录；应用访问行为回到 v2 的规则集</td></tr>
+        <tr><td class="tc-id">PUB-013<br><span class="st">I</span></td><td>回滚内容有问题时线上不变</td><td>用假 Agent 模拟回滚内容的校验失败</td><td>按校验失败的类型返回 30006 或 30007（不是 30012）；线上片段与运行配置都没有变化；不新增版本记录</td></tr>
+        <tr><td class="tc-id">PUB-014<br><span class="st">E</span></td><td>回滚也失败</td><td>用假 Agent 返回 <code>PUBLISH_FAILED_ROLLBACK_FAILED</code></td><td>返回 30012；发布记录标记为最高级别；应用日志出现 <code>PUBLISH_FAILED_ROLLBACK_FAILED</code>；工作台给出紧急提醒。此时 Nginx 仍以最后一次成功加载的配置运行</td></tr>
+        <tr><td class="tc-id">PUB-015<br><span class="st">E</span></td><td>配置漂移</td><td>在主机上手工修改片段文件的一行，刷新工作台与"当前生效配置"；然后重新发布</td><td>出现"配置漂移"提醒；重新发布后文件被覆盖，提醒消失</td></tr>
+        <tr><td class="tc-id">PUB-016<br><span class="st">E</span></td><td>发布不影响在线访问</td><td>用脚本持续请求 <code>/data/echo</code>（每秒 20 次，持续 1 分钟）并保持一个 WebSocket 连接，期间执行两次发布</td><td>HTTP 请求没有失败；Nginx 平滑重载，已有的 WebSocket 连接不断开</td></tr>
+        <tr><td class="tc-id">PUB-017<br><span class="st">I E</span></td><td>没有启用的规则时发布</td><td>停用全部规则后发布</td><td>片段只含注释头；发布成功；平台门户、后台、健康探针正常；所有应用路径落入门户页面回退</td></tr>
+        <tr><td class="tc-id">PUB-018<br><span class="st">U I</span></td><td>Agent 请求认证与防重放</td><td>向 Agent 发送：错误令牌；时间戳偏差 61 秒；截获一条合法请求原样重放；篡改请求体后重放；随机数格式错误</td><td>全部返回 401：令牌或签名无效为 <code>UNAUTHORIZED</code>，重放为 <code>REPLAYED</code>；Agent 没有执行任何操作，审计日志中有记录</td></tr>
+        <tr><td class="tc-id">PUB-019<br><span class="st">I E</span></td><td>Agent 不接受路径与命令</td><td>请求体中额外加入 <code>path</code>、<code>../../etc/passwd</code>、<code>cmd</code> 等字段；直接请求不存在的接口路径</td><td>多余字段被忽略或请求被拒绝；文件只写到 Agent 自己配置的片段路径；不存在的接口返回 404。Agent 没有任何执行命令的接口</td></tr>
+        <tr><td class="tc-id">PUB-020<br><span class="st">E</span></td><td>Agent 运行环境（上线前检查）</td><td>按<a href="ops.html">运维文档</a>的巡检方法检查 Agent 容器：网络、文件系统可写位置、能力、能否看到 Nginx 进程</td><td>只有回环网卡；除片段目录、状态目录、socket 目录与两个临时目录外全部只读；能力只有 <code>CHOWN</code> 与 <code>DAC_OVERRIDE</code>；能读到 Nginx 的 pid 文件并看到其进程</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>后台认证、权限与系统管理</h2>
+  <h3>后台认证</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">ADMIN-001<br><span class="st">A E</span></td><td>登录成败</td><td>正确密码登录；密码错误；用户名不存在</td><td>成功返回管理员信息、权限点与菜单，并设置 <code>uamp_admin_session</code>；两种失败都返回 40001，提示完全相同，不暴露是哪一项错误</td></tr>
+        <tr><td class="tc-id">ADMIN-002<br><span class="st">A I</span></td><td>登录失败锁定</td><td>同一账号连续 5 次输错密码后用正确密码登录；换一个账号从同一 IP 继续；等待 10 分钟后再登录</td><td>第 6 次返回 40002"账号已锁定"，正确密码也被拒绝；同一 IP 换账号同样被锁定（账号与 IP 双维度）；10 分钟后恢复。每次失败都写入操作日志，含输入的用户名与来源 IP</td></tr>
+        <tr><td class="tc-id">ADMIN-003<br><span class="st">A</span></td><td>密码策略</td><td>创建管理员或修改密码时输入：9 位、纯数字、纯字母、含空格的 10 位密码</td><td>都返回 10001 参数错误；密码至少 10 位且同时包含字母与数字</td></tr>
+        <tr><td class="tc-id">ADMIN-004<br><span class="st">A E</span></td><td>后台会话</td><td>检查登录后的 Cookie 属性；闲置 31 分钟后调用管理接口</td><td><code>uamp_admin_session</code> 为 HttpOnly、Secure、SameSite=Strict、Path=<code>/api/v1</code>；闲置超时后返回 40004。用门户会话的 Cookie 调用管理接口也被拒绝</td></tr>
+        <tr><td class="tc-id">ADMIN-005<br><span class="st">A E</span></td><td>CSRF 防护</td><td>不带 <code>X-CSRFToken</code> 头调用修改接口；从其他站点发起带管理员 Cookie 的写请求</td><td>分别返回 40007 与 403；只读接口不受影响。第三方页面即使诱导用户的浏览器提交请求也会被拒绝</td></tr>
+        <tr><td class="tc-id">ADMIN-006<br><span class="st">A</span></td><td>后台 IP 白名单</td><td><code>security.admin_ip_allowlist</code> 设为办公网网段后，从其他地址登录与调用接口</td><td>返回 40006"当前 IP 无权访问管理后台"；白名单为空时不限制</td></tr>
+        <tr><td class="tc-id">ADMIN-007<br><span class="st">A I</span></td><td>账号禁用与改密</td><td>禁用一个在线的管理员；用错误的原密码改密；改密成功后分别用新旧密码登录</td><td>被禁用账号的下一次请求返回 40003；原密码错误返回 40005；改密后旧密码失效，该账号需要重新登录</td></tr>
+        <tr><td class="tc-id">ADMIN-008<br><span class="st">A I</span></td><td>管理员的保护规则</td><td>尝试禁用自己；只剩一名启用的超级管理员时尝试禁用它；尝试删除管理员</td><td>前两种被拒绝并说明原因；管理员不提供删除操作，只能停用</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>角色权限</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">PERM-001<br><span class="st">A E</span></td><td>权限点逐接口校验</td><td><code>appadmin</code> 访问应用列表、授权码列表、Nginx 配置页、系统参数页（页面与直接调用接口各试一次）</td><td>前两者允许；后两者接口返回 403（10006），页面上对应菜单不显示。即使知道地址直接调用接口同样被拒绝</td></tr>
+        <tr><td class="tc-id">PERM-002<br><span class="st">A E</span></td><td>超级管理员不受权限点限制</td><td><code>superadmin</code> 执行全部管理操作</td><td>全部允许</td></tr>
+        <tr><td class="tc-id">PERM-003<br><span class="st">A</span></td><td>高危操作单独授权</td><td>给 <code>ops</code> 授予 <code>nginx:config:publish</code> 但不授予 <code>nginx:config:rollback</code>；给某角色授予 <code>auth:code:update</code> 但不授予 <code>auth:code:reissue</code> 与 <code>auth:code:revoke-session</code></td><td>可以发布但不能回滚；可以编辑授权码但不能重新签发、不能强制下线</td></tr>
+        <tr><td class="tc-id">PERM-004<br><span class="st">U A</span></td><td>通配权限</td><td>角色只配置 <code>proxy:rule:*</code>、<code>app:*</code></td><td>分别覆盖代理规则的全部动作、应用管理（应用、分组、菜单）的全部动作，不覆盖其他模块</td></tr>
+        <tr><td class="tc-id">PERM-005<br><span class="st">A E</span></td><td>权限变更即时生效</td><td>从 <code>appadmin</code> 的角色中移除 <code>app:application:delete</code>，<code>appadmin</code> 不重新登录直接调用删除接口；再加回去重试</td><td>移除后的下一次请求即被拒绝；加回后下一次请求恢复，全程不需要重新登录</td></tr>
+        <tr><td class="tc-id">PERM-006<br><span class="st">A</span></td><td>内置角色的保护</td><td>尝试修改或删除 <code>SUPER_ADMIN</code> 角色；删除 <code>ADMIN</code> 角色</td><td><code>SUPER_ADMIN</code> 不可修改、不可删除；<code>ADMIN</code> 不可删除但权限可调整</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>系统管理与非功能要求</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>用例</th><th>步骤与输入</th><th>预期结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="tc-id">SYS-001<br><span class="st">A I</span></td><td>操作日志</td><td>依次执行应用的增改删、授权码生成与分配、规则修改、发布、登录失败、参数修改、若干查询操作，然后查看操作日志</td><td>每个写操作一条记录：操作人、时间、模块、动作、对象与变更内容（参数记录修改前后的值）；只读查询不记录；请求参数中名称含 <code>password</code>、<code>secret</code>、<code>token</code> 的字段与授权码明文不出现在日志中</td></tr>
+        <tr><td class="tc-id">SYS-002<br><span class="st">A I</span></td><td>系统参数校验</td><td>把会话时长的默认值设为 0、设为大于最大值；把最大值设为 0；允许网段填入 Agent 边界之外的网段；域名后缀填入 Agent 边界之外的后缀；同一批保存中混入一个不合法的值</td><td>全部被拒绝并返回字段级错误；同一批中只要有一项不合法就整批不保存</td></tr>
+        <tr><td class="tc-id">SYS-003<br><span class="st">A I</span></td><td>参数修改即时生效</td><td>修改平台名称、ICP 备案号、默认语言后不重启任何服务，刷新门户验证页与后台登录页，再发起一次新的验证与鉴权</td><td>新值立即生效，页脚显示新的备案号；只读参数（如 <code>system.version</code>、<code>system.nginx_paths</code>）在页面上不可编辑</td></tr>
+        <tr><td class="tc-id">SYS-004<br><span class="st">I E</span></td><td>健康检查与防抖</td><td>把检查间隔调为 10 秒；停掉 <code>DATA_SYS</code> 的后端，观察 1 分钟；再启动它</td><td>第一次失败后状态不变，连续第 2 次失败才标为异常；恢复后第一次成功即标为正常；每次检查都有一条记录，含状态码、耗时、错误信息；工作台与列表同步显示</td></tr>
+        <tr><td class="tc-id">SYS-005<br><span class="st">I E</span></td><td>立即检查与过期提示</td><td>点击"立即检查"；再停止 worker 容器等待 3 个检查间隔</td><td>立即检查在 1 秒左右返回结果；worker 停止后页面显示"数据已过期"，而不是沿用旧状态</td></tr>
+        <tr><td class="tc-id">SYS-006<br><span class="st">I</span></td><td>Nginx 状态的真实性</td><td>停止 Agent 后查看 Nginx 服务状态；手工修改片段文件后查看</td><td>Agent 不可达时状态显示"未知"，不沿用旧值；片段被改动时显示配置漂移</td></tr>
+        <tr><td class="tc-id">SYS-007<br><span class="st">I</span></td><td>数据清理</td><td>构造超过保留期的访问日志、使用记录、健康检查记录与已结束会话，执行清理任务</td><td>过期的被删除，保留期内的不受影响；访问日志按月分区整体删除；清理写一条任务日志</td></tr>
+        <tr><td class="tc-id">SYS-008<br><span class="st">A</span></td><td>统一响应与错误追踪</td><td>抽查成功、参数错误、未登录、无权限、资源不存在、限流的接口；人为触发一个服务器内部错误</td><td>响应体都是 <code>{code, message, data}</code>；分页接口的 <code>data</code> 为 <code>{list, total, page, page_size}</code>；每个响应都带 <code>X-Trace-Id</code>，内部错误返回的 <code>trace_id</code> 能在应用日志中检索到对应记录</td></tr>
+        <tr><td class="tc-id">NFR-001<br><span class="st">I</span></td><td>高并发下不突破限制</td><td>50 个并发请求同时用并发上限为 5 的授权码验证；50 个并发请求同时用使用上限为 10（已用 9）的授权码验证</td><td>恰好在限值处被截断：前者最多 5 个成功，后者只有 1 个成功；使用次数与并发会话数的最终值与成功次数一致</td></tr>
+        <tr><td class="tc-id">NFR-002<br><span class="st">I</span></td><td>任务幂等</td><td>重复执行同一个健康检查任务；在采集位点未推进时重复执行日志采集任务</td><td>健康检查只是多一条记录，状态正确；访问日志不重复入库</td></tr>
+        <tr><td class="tc-id">NFR-003<br><span class="st">E</span></td><td>性能基线</td><td>200 个在线会话、每秒 50 个应用请求，持续 10 分钟；期间测量：鉴权接口耗时、应用请求相对直连后端的附加耗时、门户首屏时间、一次发布的耗时</td><td>没有错误响应与资源泄漏。建议基线（可按项目验收标准调整）：鉴权接口 P95 不超过 20 毫秒；应用请求的附加耗时 P95 不超过 10 毫秒；门户首屏不超过 2 秒；发布不超过 3 秒</td></tr>
+        <tr><td class="tc-id">NFR-004<br><span class="st">E</span></td><td>依赖故障下的表现</td><td>依次重启 Redis、Nginx、web、worker，再让 MySQL 短暂不可达，每次观察 1 分钟</td><td>Nginx 自身重启期间已有连接中断，其余组件的重启都不会导致 Nginx 停止；Redis 重启后在途会话由数据库回填，用户不需要重新验证授权码；Nginx 重启后按运维文档恢复 Agent；MySQL 恢复后 <code>/readyz</code> 自动恢复 200</td></tr>
+        <tr><td class="tc-id">NFR-005<br><span class="st">E</span></td><td>备份恢复</td><td>按<a href="deploy.html">部署文档</a>备份后，在测试环境删除一条规则并发布，再执行恢复</td><td>恢复后应用、授权码、规则、历史版本与备份时一致；按文档写回配置片段后，应用访问正常</td></tr>
+        <tr><td class="tc-id">NFR-006<br><span class="st">E</span></td><td>非标准端口部署</td><td><code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 设为非 80 / 443（如 18080 / 18443），按部署文档修改 <code>$uamp_https_origin</code> 后访问</td><td>HTTP 请求 301 跳转到带正确端口的 HTTPS 地址；后台可以登录并正常调用接口（CSRF 校验通过）；应用页面里的绝对链接与跳转带着正确的端口</td></tr>
+        <tr><td class="tc-id">NFR-007<br><span class="st">E</span></td><td>Redis 数据丢失</td><td>用户验证授权码并进入应用后，清空平台的 Redis DB（或重启 Redis），再让该用户继续操作</td><td>会话由数据库回填，应用访问不中断，用户不需要重新验证授权码；缓存按需重建；访问日志不重复入库、不丢失</td></tr>
+        <tr><td class="tc-id">NFR-008<br><span class="st">E</span></td><td>语言切换</td><td>默认语言下浏览门户验证页、门户首页、后台登录页与工作台；逐个点击"中文 / EN"；切换时保持一个抽屉打开；刷新页面；清空浏览器存储后带 <code>?lang=en-US</code> 访问</td><td>默认显示中文；切换后当前页面立即变为英文，不刷新页面，已打开的抽屉与已填写的内容不丢失；Element Plus 的内置文案（分页、空数据）同步变化；刷新后仍是英文；清空存储后 <code>?lang=en-US</code> 生效；<code>&lt;html lang&gt;</code> 与页面标题同步更新</td></tr>
+        <tr><td class="tc-id">NFR-009<br><span class="st">U</span></td><td>语言包完整性</td><td>执行 <code>pnpm i18n:check</code>；故意在英文语言包里删掉一个键后再执行</td><td>键一致时通过；缺键时命令失败并指出缺失的键，构建中断</td></tr>
+        <tr><td class="tc-id">NFR-010<br><span class="st">E</span></td><td>业务数据不翻译</td><td>把一个应用命名为中文名称，切换到英文后查看门户首页与后台的应用列表</td><td>界面文案是英文，应用名称保持中文原样；状态、配置状态等枚举值的文字已经翻译；接口返回的中文 <code>message</code> 只在语言包没有对应错误码时才直接显示</td></tr>
+        <tr><td class="tc-id">NFR-011<br><span class="st">E</span></td><td>备案号页脚</td><td>查看门户验证页、门户首页、后台登录页的底部；点击备案号；把 <code>platform.icp_number</code> 清空后刷新</td><td>三个页面底部都显示"辽ICP备2026003691号-2"（以系统参数里的值为准），链接在新窗口打开工信部备案系统并带 <code>rel="noopener noreferrer"</code>；英文界面下编号前有"ICP License"字样；清空后页脚不再显示备案号</td></tr>
+        <tr><td class="tc-id">NFR-012<br><span class="st">E</span></td><td>单页应用的路由回退与缓存</td><td>直接访问 <code>/admin/app/list</code>、<code>/portal</code> 并刷新；查看 <code>index.html</code> 与 <code>/static/assets/</code> 下资源的响应头；访问一个没有接入应用、也不是前端路由的路径</td><td>前两者返回 <code>index.html</code>，由前端渲染出对应页面；<code>index.html</code> 为 <code>no-cache</code>，带内容哈希的资源为 <code>immutable</code> 长缓存；未注册的路径回退到门户页面，已接入的应用路径仍由应用处理</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="callout note">
+    <strong>与实现同步维护</strong>本文的用例对应设计阶段确定的规则。实现过程中规则如有调整，先修改对应的设计篇，再同步修改这里的预期结果；编号保持不变，便于在缺陷单与测试报告中引用。
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

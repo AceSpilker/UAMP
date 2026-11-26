@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nginx 代理与动态配置 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>Nginx 代理与动态配置</h1>
+  <p class="lead">把"访问路径 → 目标服务"的代理规则从数据库里的可视化配置，变成一份可校验、可发布、可回滚的 Nginx 配置。平台自身的站点配置保持手工维护、稳定不变；只有应用代理部分由平台生成。本文的配置片段已在 nginx 1.31.9（主线版）与 1.30.8（稳定版）官方镜像上逐条实测；其中用到的 upstream <code>resolve</code> 参数需要 nginx 1.27.3 及以上（现行稳定版均已包含）。</p>
+
+  <h2>整体设计</h2>
+  <p>平台涉及的 Nginx 配置分成三类，只有第三类是动态生成的：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>类别</th><th>文件（容器内路径）</th><th>维护方</th><th>内容</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>主配置</td><td><code>/etc/nginx/nginx.conf</code></td><td>平台提供，部署时挂载，只读</td><td>进程、日志目录、pid 文件位置、http 级通用参数</td></tr>
+        <tr><td>平台站点配置</td><td><code>/etc/nginx/conf.d/00-uamp-http.conf</code><br><code>/etc/nginx/conf.d/uamp-platform.conf</code></td><td>平台提供，部署时挂载，只读</td><td>DNS 解析器、日志格式、Cookie 剥离规则、后端 upstream；HTTPS、门户与后台静态资源、<code>/api</code> 反代、鉴权子请求入口、鉴权失败处理</td></tr>
+        <tr><td>应用代理片段</td><td><code>/etc/nginx/uamp/uamp.conf</code></td><td><strong>平台发布生成</strong>，Agent 写入</td><td>每条启用的代理规则对应一个 <code>location</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>代理规则</b><span>MySQL nginx_proxy_rule</span></div>
+      <span class="dg-h"><i>渲染模板</i></span>
+      <div class="dg-box dg-c-violet"><b>uamp.conf</b><span>配置片段</span></div>
+      <span class="dg-h"><i>校验 · 发布</i></span>
+      <div class="dg-box dg-c-blue"><b>Nginx</b><span>server 块内 include</span></div>
+    </div>
+  </div>
+  <ul>
+    <li>片段只包含 <code>location</code> 块，被站点配置的 <code>server</code> 块 <code>include</code>。因此片段可以是一个文件、一个版本对应一份完整内容。</li>
+    <li><strong>鉴权不在片段里</strong>：站点配置在 <code>server</code> 级统一开启 <code>auth_request</code>，应用 location 自动继承。生成器只负责转发配置，没有机会漏写或关闭鉴权。</li>
+    <li>规则的目标写进变量 <code>$uamp_target</code>，<code>proxy_pass</code> 引用这个变量；不生成 <code>upstream</code> 块（<code>upstream</code> 只能放在 http 级，会把片段拆成两处）。每条规则只有一个目标，用不到负载均衡。</li>
+    <li><strong>目标地址在请求时解析</strong>。域名直接写进 <code>proxy_pass</code> 时，Nginx 只在加载配置的那一刻解析一次，有两个后果（均已实测）：目标域名暂时解析不了，Nginx 启动失败，<strong>整个平台入口不可用</strong>；目标容器重建后地址变化，Nginx 一直连旧地址，直到重载。改用变量后，Nginx 处理请求时才解析并缓存 10 秒：某个应用目标不可用只影响这个应用（连接被拒绝或域名解析不了返回 502，连接超时返回 504），Nginx 的启动与配置校验都不依赖应用是否在线。</li>
+    <li><strong>平台后端同理</strong>。后端写在 <code>upstream</code> 里，用 <code>resolve</code> 参数让 Nginx 在运行时解析：后端容器没起来时 Nginx 照常启动（门户页面与健康探针可用，接口返回 502），后端上线或地址变化后自动接上；到后端的长连接（<code>keepalive</code>）保留。upstream 里写的是后端在 edge 网络上的别名 <code>uamp-web</code> 而不是服务名 <code>web</code>，原因见下方告警框。因此整份配置里<strong>没有任何需要在加载时解析的域名</strong>。</li>
+    <li>站点配置固定引入 <code>/etc/nginx/uamp/uamp.conf</code> 这一个文件，Agent 校验候选配置时正是利用这一点（见<a href="nginx-agent.html">Agent 设计</a>）。<strong>这个文件必须存在</strong>，否则 Nginx 启动时报 include 失败。首次部署时由初始化服务写入一个只含注释的占位片段，之后每次发布都是原子替换。</li>
+    <li>平台站点配置中<strong>不使用任何正则 location</strong>，应用 location 一律用 <code>^~</code> 前缀匹配，避免被其他正则规则抢走请求。</li>
+  </ul>
+  <div class="callout warn">
+    <strong>后端地址必须写 edge 网络上的别名</strong>后端容器同时接入 edge 与 apps 两个网络，Docker 内置 DNS 对多网络容器的名字解析并不保证返回哪一个地址，实测返回的是 apps 网络的地址。那样 Nginx 就不经 edge 访问后端，鉴权子请求的来源落在 apps 网段，Django 的内部接口会把它当成外部请求拒绝。后端因此只在 edge 网络上声明别名 <code>uamp-web</code>，upstream 固定写这个别名：别名只存在于一个网络，解析结果必然是 edge 地址（实测：写别名时后端看到的来源是 10.254.0.3，写服务名时是 10.254.1.5）。
+  </div>
+
+  <h2>代理规则设计</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>取值与校验</th><th>生成到配置中的位置</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code> 规则名称</td><td>必填，1–50 字符；单行文本，不允许 <code>#</code>、花括号、尖括号与控制字符</td><td>规则上方的注释行</td></tr>
+        <tr><td><code>access_path</code> 统一访问路径</td><td>必填，唯一，<code>^/[a-z0-9][a-z0-9-]{0,62}$</code>（单段、小写）</td><td><code>location ^~ /data/</code></td></tr>
+        <tr><td><code>target_scheme</code> 目标协议</td><td><code>http</code> / <code>https</code></td><td><code>proxy_pass</code> 的协议</td></tr>
+        <tr><td><code>target_host</code> 目标地址</td><td>IPv4、域名或方括号 IPv6；解析后的地址必须在允许网段内</td><td><code>set $uamp_target "主机:端口"</code></td></tr>
+        <tr><td><code>target_port</code> 目标端口</td><td>1–65535</td><td>同上</td></tr>
+        <tr><td><code>target_path</code> 目标服务路径</td><td>以 <code>/</code> 开头和结尾，默认 <code>/</code>，仅含字母、数字、<code>-</code>、<code>_</code>；仅剥离模式下生效</td><td><code>rewrite</code> 的目标前缀</td></tr>
+        <tr><td><code>path_mode</code> 转发模式</td><td><code>keep</code> 保留前缀 / <code>strip</code> 剥离前缀</td><td>决定是否生成 <code>rewrite</code></td></tr>
+        <tr><td><code>enable_websocket</code> WebSocket</td><td>开 / 关，默认关</td><td>透传 <code>Upgrade</code> 与 <code>Connection</code> 头，读超时取 3600s</td></tr>
+        <tr><td><code>host_header_mode</code> Host 头</td><td><code>platform</code>（默认，传平台的访问地址，含端口）/ <code>upstream</code>（传目标地址）</td><td><code>proxy_set_header Host</code></td></tr>
+        <tr><td><code>rewrite_cookie_path</code> Cookie 路径隔离</td><td>开 / 关，默认开</td><td><code>proxy_cookie_path</code></td></tr>
+        <tr><td><code>connect_timeout</code> / <code>read_timeout</code> / <code>send_timeout</code></td><td>1–3600 秒，默认 5 / 60 / 60</td><td><code>proxy_*_timeout</code></td></tr>
+        <tr><td><code>extra_headers</code> 请求头转发</td><td>JSON 数组 <code>[{"name","value"}]</code>，最多 20 项</td><td><code>proxy_set_header</code></td></tr>
+        <tr><td><code>is_active</code> 是否启用</td><td>关 → 不生成对应的 location</td><td>—</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>两种转发模式</h3>
+  <p>目标地址写在变量里时，<code>proxy_pass</code> 只能是不带路径的形式，所以路径的改写交给 <code>rewrite</code>：保留模式不改写，请求路径原样转发；剥离模式用一条固定写法的 <code>rewrite</code> 把访问路径前缀换成目标路径。对应用而言，这与把路径直接写在 <code>proxy_pass</code> 里的效果完全相同——三种模式的路径、查询串，以及含编码字符的请求都已逐项对比过。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>模式</th><th>生成的指令</th><th>用户访问</th><th>应用收到</th><th>适用应用</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>保留前缀 <code>keep</code></td><td><code>proxy_pass http://$uamp_target;</code></td><td><code>/data/api/user</code></td><td><code>/data/api/user</code></td><td>自身就部署在 <code>/data/</code> 路径下的应用（应用服务器已配置好该前缀）</td></tr>
+        <tr><td>剥离前缀 <code>strip</code></td><td><code>rewrite ^/data/(.*)$ /$1 break;</code><br><code>proxy_pass http://$uamp_target;</code></td><td><code>/data/api/user</code></td><td><code>/api/user</code></td><td>部署在根路径的常规应用（推荐，最常见）</td></tr>
+        <tr><td>剥离并映射 <code>strip</code></td><td><code>rewrite ^/data/(.*)$ /app/$1 break;</code><br><code>proxy_pass http://$uamp_target;</code></td><td><code>/data/api/user</code></td><td><code>/app/api/user</code></td><td>应用部署在其他前缀下</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="callout warn">
+    <strong>不要手工拼接字符串</strong><code>rewrite</code> 的正则与目标路径必须严格按上表生成，结尾的 <code>break</code> 表示只改写路径、不产生跳转；目标路径统一规范化为"两端都带斜杠"，避免出现 <code>/dataapi/user</code> 这类错误拼接。
+  </div>
+
+  <h3>冲突检测</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>类型</th><th>判定</th><th>示例</th><th>处理</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>完全重复</td><td>与某条已有规则的路径完全相同</td><td><code>/data</code> 对 <code>/data</code></td><td>阻止保存</td></tr>
+        <tr><td>前缀包含</td><td>互为前缀（以 <code>/</code> 为边界）</td><td><code>/data/sub</code> 对 <code>/data</code></td><td>阻止保存。Nginx 能按最长前缀路由，但"按路径找应用"会产生归属歧义，管理上也容易混淆</td></tr>
+        <tr><td>保留路径</td><td>命中平台保留集合（不区分大小写）</td><td><code>/admin</code> <code>/api</code> <code>/static</code></td><td>阻止保存</td></tr>
+        <tr><td>格式非法</td><td>不满足单段小写规则</td><td><code>/Data</code> <code>/my_app</code> <code>/a/b</code></td><td>阻止保存</td></tr>
+        <tr><td>目标重复</td><td>与已有规则指向同一主机与端口</td><td>两条规则都指向 <code>10.0.0.5:8081</code></td><td>仅提示，不阻止（同一后端开放多个路径属正常用法）</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>平台保留路径：<code>/admin</code>、<code>/portal</code>、<code>/static</code>、<code>/api</code>、<code>/_uamp</code>、<code>/healthz</code>、<code>/readyz</code>、<code>/favicon.ico</code>、<code>/robots.txt</code>。冲突检测在保存规则、预览配置、发布配置三个时机各执行一次；保存时只和<strong>启用的</strong>规则比较，因此可以预先录入多条暂不启用的规则。</p>
+
+  <h3>目标地址校验</h3>
+  <p>代理目标由管理员填写，等于允许平台向任意地址发起请求。如果不加限制，一个误配或恶意的规则就能把内网服务（数据库管理页、云厂商元数据接口等）暴露到统一域名下。因此对目标做三层校验：</p>
+  <ol>
+    <li><strong>格式</strong>：协议只能是 http / https；主机只能是 IPv4、域名或方括号 IPv6；端口 1–65535。不允许出现用户名密码、查询串、片段。</li>
+    <li><strong>网段</strong>：主机解析出的全部 IP 都必须落在系统参数 <code>nginx.upstream_allowlist</code> 内（默认仅私有地址段与回环地址）。域名在保存、预览、发布时各解析一次，防止域名后来指向别的地址；运行时由 Nginx 解析（结果缓存 10 秒）。</li>
+    <li><strong>域名后缀</strong>：域名形式的目标还必须命中域名后缀白名单（系统参数 <code>nginx.upstream_domain_allowlist</code>，默认为空，即不允许域名目标）。Agent 不接入网络、无法解析域名，对域名的判断只看后缀，因此这条白名单是 Agent 侧的硬边界。</li>
+    <li><strong>禁止项</strong>：始终禁止链路本地地址 <code>169.254.0.0/16</code>（云元数据接口）、组播与未指定地址；禁止目标指向平台自身的入口地址，避免 Nginx 把请求代理给自己形成循环。</li>
+  </ol>
+  <p>调整允许网段与域名后缀属于敏感操作，需要系统参数修改权限并记入操作日志。Django 校验通过后，Agent 会对配置内容再做一遍独立校验：IP 目标按网段判断，域名目标按后缀判断，两层使用同一份白名单。</p>
+  <div class="callout tip">
+    <strong>目标地址按 Nginx 所在网络填写</strong>需求示例中的 <code>127.0.0.1:8081</code> 指"Nginx 所在机器"。Nginx 运行在容器里时回环地址指向容器自身，应改用宿主机地址加应用映射到宿主机的端口、给应用容器分配的固定 IP，或应用容器的名称（需先配置域名后缀白名单），详见<a href="deploy.html">部署文档</a>。
+  </div>
+
+  <h2>配置生成</h2>
+  <h3>生成模板</h3>
+  <p>模板存放在 <code>apps/proxy/templates/nginx/uamp.conf.tmpl</code>，由 Django 模板引擎渲染（关闭自动转义——这里是 Nginx 配置而不是 HTML）。安全性不依赖转义，而依赖渲染前每个字段都通过严格的正则白名单校验。</p>
+<pre><code># file: apps/proxy/templates/nginx/uamp.conf.tmpl
+{% autoescape off %}# ======================================================================
+# UAMP 自动生成，请勿手工修改
+# 版本: &#123;&#123; version_no &#125;&#125; | 生成时间: &#123;&#123; generated_at &#125;&#125; | 规则数: &#123;&#123; rules|length &#125;&#125;
+# 手工修改会在下次发布时被覆盖，并会在后台触发"配置漂移"告警
+# ======================================================================
+{% for r in rules %}
+# 规则 #&#123;&#123; r.id &#125;&#125; &#123;&#123; r.name &#125;&#125; | 应用: &#123;&#123; r.app_code &#125;&#125; | 模式: &#123;&#123; r.mode_label &#125;&#125;
+location ^~ &#123;&#123; r.access_path &#125;&#125;/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "&#123;&#123; r.target_host &#125;&#125;:&#123;&#123; r.target_port &#125;&#125;";
+{% if r.path_mode == "strip" %}    rewrite ^&#123;&#123; r.access_path &#125;&#125;/(.*)$ &#123;&#123; r.target_path &#125;&#125;$1 break;
+{% endif %}    proxy_pass &#123;&#123; r.target_scheme &#125;&#125;://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host &#123;&#123; r.host_header &#125;&#125;;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+{% if r.enable_websocket %}    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $uamp_connection;
+{% else %}    proxy_set_header Connection "";
+{% endif %}{% if r.is_https %}    proxy_ssl_server_name on;
+    proxy_ssl_name &#123;&#123; r.target_host &#125;&#125;;
+{% endif %}{% for h in r.extra_headers %}    proxy_set_header &#123;&#123; h.name &#125;&#125; "&#123;&#123; h.value &#125;&#125;";
+{% endfor %}    proxy_connect_timeout &#123;&#123; r.connect_timeout &#125;&#125;s;
+    proxy_read_timeout &#123;&#123; r.read_timeout &#125;&#125;s;
+    proxy_send_timeout &#123;&#123; r.send_timeout &#125;&#125;s;
+{% if r.rewrite_cookie_path %}    proxy_cookie_path / "&#123;&#123; r.access_path &#125;&#125;/";
+{% endif %}    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+{% endfor %}{% endautoescape %}</code></pre>
+  <h3>生成规则</h3>
+  <ul>
+    <li><strong>只渲染启用的规则</strong>，按访问路径字典序排序，保证相同规则集每次生成的内容完全一致，便于用内容哈希判断"是否有变更"。</li>
+    <li><strong>Host 与 X-Forwarded-Host 用 <code>$http_host</code></strong>：浏览器请求里的主机名<strong>连同端口</strong>。平台映射到非标准端口时（如 18443），<code>$host</code> 会丢掉端口，应用据此拼出的绝对地址就落到 443 上。<code>host_header_mode</code> 为 platform（默认）时，<code>Host</code> 渲染为同一个值。</li>
+    <li>每个字段在入库时已通过白名单校验（名称、路径、主机、端口、超时、请求头名称与值），渲染后再做一次整体自检。<code>set</code> 与 <code>rewrite</code> 只允许模板中的固定写法：</li>
+  </ul>
+<pre><code># file: apps/proxy/services/config.py
+ALLOWED_DIRECTIVES = {
+    "proxy_pass", "proxy_http_version", "proxy_set_header", "proxy_ssl_server_name",
+    "proxy_ssl_name", "proxy_connect_timeout", "proxy_read_timeout", "proxy_send_timeout",
+    "proxy_cookie_path", "access_log",
+}
+# 这三条指令只允许模板里的那一种写法，不接受任何其他参数形态
+STRICT_LINE = {
+    "location": r"^location \^~ /[a-z0-9-]+/ \{$",
+    "set": r'^set \$uamp_target "(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+):\d{1,5}";$',
+    "rewrite": r"^rewrite \^/[a-z0-9-]+/\(\.\*\)\$ /[A-Za-z0-9/_-]*/\$1 break;$",
+}
+# 片段里绝不允许出现鉴权指令：鉴权由站点配置统一提供，片段若能写 auth_request off 就等于能关掉某个应用的鉴权
+FORBIDDEN = ("include", "load_module", "ssl_certificate", "auth_request",
+             "root ", "alias ", "return ", "lua", "js_", "perl", "exec")
+
+def assert_safe(text: str, allowlist: list[str]) -&gt; None:
+    """渲染结果的最后一道闸：任何一条不满足即拒绝发布。"""
+    if len(text.encode()) &gt; 1_048_576:
+        raise BizError(30006, detail="配置内容超过 1MB")
+    code = []
+    for line in text.splitlines():
+        if any(ord(ch) &lt; 32 or ord(ch) == 127 for ch in line):
+            raise BizError(30006, detail="配置内容含控制字符")
+        code.append(line.split("#", 1)[0])                  # 注释只是说明文字，不参与检查
+    for body in (c.strip() for c in code if c.strip()):
+        if body == "}":
+            continue
+        directive = body.split()[0]
+        strict = STRICT_LINE.get(directive)
+        if strict and not re.fullmatch(strict, body):
+            raise BizError(30006, detail=f"指令写法不合法: {body}")
+        if not strict and directive not in ALLOWED_DIRECTIVES:
+            raise BizError(30006, detail=f"不允许的指令: {directive}")
+        if not strict and (not body.endswith(";") or body.count(";") != 1):
+            raise BizError(30006, detail=f"一行只能有一条指令: {body}")
+    for word in FORBIDDEN:
+        if word in "\n".join(code):
+            raise BizError(30006, detail=f"配置内容包含禁止内容: {word.strip()}")
+    target = (r'set \$uamp_target "(\[[^\]]+\]|[^":]+):(\d+)";\s+(?:rewrite [^\n]*\n\s+)?'
+              r"proxy_pass (https?)://\$uamp_target;")
+    targets = re.findall(target, "\n".join(code))
+    if len(targets) != "\n".join(code).count("location "):   # 每个 location 恰好声明一个目标
+        raise BizError(30006, detail="存在未声明目标的 location")
+    for host, port, scheme in targets:
+        assert_target_allowed(scheme, host, int(port), allowlist)   # 与保存规则时同一套校验</code></pre>
+  <h3>生成结果示例</h3>
+  <p>三条示例规则（数据管理系统剥离前缀、数据分析系统保留前缀且开启 WebSocket、任务管理系统剥离前缀并映射到 <code>/app/</code>）生成的片段如下：</p>
+<pre><code># file: docs-example/uamp.conf
+# ======================================================================
+# UAMP 自动生成，请勿手工修改
+# 版本: 24 | 生成时间: 2026-11-25 21:30:00 | 规则数: 3
+# 手工修改会在下次发布时被覆盖，并会在后台触发"配置漂移"告警
+# ======================================================================
+
+# 规则 #1 数据管理系统 | 应用: DATA_SYS | 模式: 剥离前缀
+location ^~ /data/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "10.0.0.11:8081";
+    rewrite ^/data/(.*)$ /$1 break;
+    proxy_pass http://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_cookie_path / "/data/";
+    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+
+# 规则 #2 数据分析系统 | 应用: ANALYSIS_SYS | 模式: 保留前缀
+location ^~ /analysis/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "10.0.0.12:8082";
+    proxy_pass http://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $uamp_connection;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 60s;
+    proxy_cookie_path / "/analysis/";
+    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+
+# 规则 #3 任务管理系统 | 应用: TASK_SYS | 模式: 剥离前缀
+location ^~ /task/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "10.0.0.13:8083";
+    rewrite ^/task/(.*)$ /app/$1 break;
+    proxy_pass http://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_cookie_path / "/task/";
+    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+</code></pre>
+  <p>每个 location 自带全部代理指令、不依赖公共 include 文件，管理员在"当前生效配置"里看到什么，Nginx 就执行什么。片段里<strong>没有任何鉴权指令</strong>：鉴权由站点配置在 <code>server</code> 级统一开启，应用 location 自动继承。片段里也<strong>没有需要在加载时解析的域名</strong>：目标都在变量里，交给 Nginx 在请求时解析。</p>
+
+  <h2>平台固定配置</h2>
+  <h3>主配置</h3>
+  <p>平台不使用镜像自带的默认主配置，原因有二：镜像默认把日志文件做成指向标准输出的软链接，Agent 无法通过读取日志判断重载是否失败；pid 文件也需要放在共享卷上供 Agent 定位 master 进程。</p>
+<pre><code># file: deploy/nginx/nginx.conf
+# UAMP 平台主配置（人工维护，不随发布变化）。所有路径必须是绝对路径
+user  nginx;
+worker_processes  auto;
+error_log  /var/log/uamp/error.log notice;
+pid        /run/uamp/nginx.pid;
+
+events {
+    worker_connections  4096;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+
+    log_format  main  '$remote_addr - [$time_local] "$request" $status $body_bytes_sent "$http_referer"';
+    access_log  /var/log/uamp/access.log  main;
+
+    sendfile           on;
+    tcp_nopush         on;
+    keepalive_timeout  65;
+    server_tokens      off;
+    client_max_body_size  100m;      # 应用上传大小上限，按需调整
+
+    gzip  on;
+    gzip_types  text/plain text/css application/javascript application/json image/svg+xml;
+    gzip_min_length  1k;
+
+    include /etc/nginx/conf.d/*.conf;
+}
+</code></pre>
+  <h3>http 级公共定义</h3>
+<pre><code># file: deploy/nginx/conf.d/00-uamp-http.conf
+# 域名在请求时解析（应用目标通过 proxy_pass 变量，平台后端通过 upstream 的 resolve），需要指定 DNS：
+#   Docker 自定义网络：127.0.0.11（Docker 内置 DNS，可解析容器名）
+#   主机部署：填 /etc/resolv.conf 中的 DNS 地址
+# 必填项：配置错误时平台接口与应用代理会全部返回 502
+resolver  127.0.0.11 valid=10s ipv6=off;
+resolver_timeout  3s;
+
+# 应用访问日志：一行一条 JSON，由平台定时采集入库
+log_format uamp_json escape=json
+    '{"time":"$time_iso8601","sid":"$uamp_sid","code":"$uamp_code","app":"$uamp_app",'
+    '"method":"$request_method","uri":"$request_uri","status":$status,'
+    '"rt":$request_time,"urt":"$upstream_response_time","bytes":$body_bytes_sent,'
+    '"ip":"$remote_addr","ua":"$http_user_agent","upstream":"$upstream_addr"}';
+
+# WebSocket：请求带 Upgrade 头时透传，否则关闭
+map $http_upgrade $uamp_connection {
+    default upgrade;
+    ''      close;
+}
+
+# 转发给上游之前摘掉平台会话 Cookie。两遍剥离应对同名 Cookie 重复出现，
+# 第三遍兜底：仍有残留则整个 Cookie 头都不转发（宁可应用少一个 Cookie，也不外泄平台令牌）
+map $http_cookie $uamp_cookie_1 {
+    default                                              $http_cookie;
+    "~^uamp_session=[^;]*;\s*(?&lt;rest&gt;.+)$"               $rest;          # 位于首位，后面还有其他 Cookie
+    "~^(?&lt;pre&gt;.+?);\s*uamp_session=[^;]*(?&lt;post&gt;;.*)?$"  "$pre$post";    # 位于中间或末尾
+    "~^uamp_session=[^;]*$"                              "";             # 只有它自己
+}
+map $uamp_cookie_1 $uamp_cookie_2 {
+    default                                              $uamp_cookie_1;
+    "~^uamp_session=[^;]*;\s*(?&lt;rest&gt;.+)$"               $rest;
+    "~^(?&lt;pre&gt;.+?);\s*uamp_session=[^;]*(?&lt;post&gt;;.*)?$"  "$pre$post";
+    "~^uamp_session=[^;]*$"                              "";
+}
+map $uamp_cookie_2 $uamp_upstream_cookie {
+    default                       $uamp_cookie_2;
+    "~(^|;\s*)uamp_session="      "";
+}
+
+# 平台后端。resolve：运行时按上面的 resolver 解析并定时刷新，Nginx 的启动、校验、重载都不依赖后端是否在线；
+# zone 是 resolve 的前提（解析结果放在共享内存中，各 worker 共用）。keepalive 保留到后端的长连接。
+# 地址写后端在 edge 网络上的别名 uamp-web：保证 Nginx 经 edge 访问后端，内部鉴权接口据此识别来源（见部署文档）
+upstream uamp_backend {
+    zone uamp_backend 64k;
+    server uamp-web:8000 resolve;
+    keepalive 32;
+}
+</code></pre>
+  <h3>站点配置</h3>
+<pre><code># file: deploy/nginx/conf.d/uamp-platform.conf
+# HTTP 全部跳转 HTTPS
+server {
+    listen      80;
+    server_name uamp.example.com;
+    # 跳转目标默认取请求中的主机名。平台映射到非标准端口时改成带端口的地址，如 "https://192.168.5.88:18443"
+    set        $uamp_https_origin "https://$host";
+    return 301  $uamp_https_origin$request_uri;
+}
+
+server {
+    listen      443 ssl;
+    http2       on;                                # nginx &lt; 1.25.1 改为 listen 443 ssl http2;
+    server_name uamp.example.com;
+
+    ssl_certificate      /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key  /etc/nginx/certs/privkey.pem;
+    ssl_protocols        TLSv1.2 TLSv1.3;
+    ssl_session_cache    shared:SSL:10m;
+    ssl_session_timeout  1d;
+
+    # 跳转一律返回相对地址：平台可能位于端口映射或负载均衡之后
+    absolute_redirect off;
+
+    # ---------- 默认鉴权 ----------
+    # 在 server 级统一开启 auth_request：本 server 内没有显式关闭鉴权的 location 一律逐请求鉴权。
+    # 应用代理片段里的 location 不写任何鉴权指令，直接继承这里，因此不存在"生成时漏掉鉴权"的可能。
+    # 三个变量供访问日志使用（由 00-uamp-http.conf 中的 log_format 引用），在这里定义保证它们始终存在。
+    auth_request /_uamp/auth;
+    auth_request_set $uamp_sid $upstream_http_x_uamp_session;
+    auth_request_set $uamp_code $upstream_http_x_uamp_code;
+    auth_request_set $uamp_app $upstream_http_x_uamp_app;
+
+    # ---------- 前端构建产物（门户与管理后台是同一个单页应用，关闭鉴权） ----------
+    location = /admin { auth_request off; return 301 /admin/; }
+    location ^~ /static/ {                 # 构建产物（base = /static/），文件名带内容哈希，可长缓存
+        auth_request off;
+        root    /srv/uamp;
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+    location / {
+        auth_request off;
+        root    /srv/uamp;
+        index   index.html;
+        try_files $uri $uri/ /index.html;  # 门户与后台的路由都回退到同一个 index.html
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff;
+        add_header X-Frame-Options DENY always;
+    }
+
+    # ---------- 平台接口（关闭鉴权，由 Django 自行认证） ----------
+    # 内部接口禁止外部直接访问（前缀更长，优先于下面的 /api/v1/）
+    location ^~ /api/v1/internal/ { auth_request off; return 404; }
+    location /api/v1/ {
+        auth_request off;
+        proxy_pass http://uamp_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+    location = /healthz { auth_request off; access_log off; return 200 "ok\n"; }   # 入口存活：由 Nginx 直接应答
+    location = /readyz {                        # 平台就绪：交给 Django 检查数据库、Redis 与迁移状态
+        auth_request off;
+        access_log off;
+        proxy_pass http://uamp_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+    }
+
+    # ---------- 鉴权子请求（internal：外部访问返回 404；自身必须关闭鉴权，避免递归） ----------
+    location = /_uamp/auth {
+        internal;
+        auth_request off;
+        proxy_pass http://uamp_backend/api/v1/internal/auth/verify;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # ---------- 鉴权失败处理：交给后端区分"页面导航"与"接口请求"（同样关闭鉴权，避免循环） ----------
+    error_page 401 = @uamp_unauthenticated;
+    error_page 403 = @uamp_forbidden;
+    location @uamp_unauthenticated {
+        auth_request off;
+        rewrite ^ /api/v1/internal/auth/unauthenticated break;
+        proxy_pass http://uamp_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+    location @uamp_forbidden {
+        auth_request off;
+        rewrite ^ /api/v1/internal/auth/forbidden break;
+        proxy_pass http://uamp_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # ---------- 应用代理片段（由平台发布生成） ----------
+    # 片段里的 location 不写鉴权指令，继承上面的 server 级 auth_request。
+    # 文件必须存在：首次部署由初始化服务写入一个只含注释的占位片段，见部署文档
+    include /etc/nginx/uamp/uamp.conf;
+}
+</code></pre>
+  <p>开发环境可以使用只监听 80、不带证书的简化版本（<code>deploy/nginx/conf.d/uamp-platform.dev.conf</code>），其余内容相同。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>配置点</th><th>作用</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>server</code> 级 <code>auth_request</code> 与三个 <code>auth_request_set</code></td><td><strong>默认鉴权</strong>：本 server 内没有显式关闭鉴权的 location 一律逐请求鉴权。生成的应用 location 什么都不写就自动受保护，不存在"漏掉某条规则"的可能；将来在站点配置里新增 location 也默认受保护。三个变量在这里定义，保证访问日志格式引用的变量始终存在，片段为空时 Nginx 也能启动</td></tr>
+        <tr><td>平台 location 中的 <code>auth_request off</code></td><td>门户、后台、接口、健康探针这些平台自身的入口显式豁免：前两者本就应该匿名可访问，接口由 Django 自行认证。鉴权子请求入口与两个失败处理 location 也必须豁免，否则会递归发起鉴权</td></tr>
+        <tr><td><code>resolver</code></td><td>所有域名都在<strong>请求时</strong>由 Nginx 解析，结果缓存 10 秒：应用目标通过片段里的变量，平台后端通过 <code>upstream</code> 的 <code>resolve</code>。地址按部署环境填写：Docker 自定义网络为 <code>127.0.0.11</code>，主机部署填系统 DNS 地址</td></tr>
+        <tr><td><code>upstream uamp_backend</code> 的 <code>resolve</code></td><td>地址写后端在 edge 网络上的别名 <code>uamp-web</code>，Nginx 因此固定经 edge 访问后端，内部鉴权接口凭这个网段识别来源。后端容器没起来时 Nginx 照常启动，接口在它上线后自动恢复；后端地址变化不需要重启或重载 Nginx，因此 web 容器不需要固定 IP。<code>keepalive</code> 继续生效，每次应用请求都要发的鉴权子请求可以复用到后端的连接</td></tr>
+        <tr><td><code>internal</code></td><td>标记鉴权子请求入口只能在 Nginx 内部调用，浏览器直接访问 <code>/_uamp/auth</code> 得到 404</td></tr>
+        <tr><td><code>/healthz</code> 与 <code>/readyz</code></td><td>两个探针含义不同，不能合并：<code>/healthz</code> 由 Nginx 直接应答，表示入口进程存活；<code>/readyz</code> 转给 Django，数据库与 Redis 连通且迁移已执行才返回 200。<code>/readyz</code> 必须单独声明——否则请求会落入门户的页面回退，拿到 200 的 HTML，就绪检查变成假阳性</td></tr>
+        <tr><td><code>location ^~ /api/v1/internal/ { return 404; }</code></td><td>内部接口即使经过 <code>/api/v1/</code> 也无法从外部到达</td></tr>
+        <tr><td><code>error_page 401 / 403</code></td><td>只拦截鉴权子请求产生的状态码；上游应用自己返回的 401 / 403 原样透传</td></tr>
+        <tr><td>命名 location 中的 <code>rewrite … break</code></td><td>命名 location 里 <code>proxy_pass</code> 不能带路径，改用重写指定后端接口</td></tr>
+        <tr><td><code>absolute_redirect off</code></td><td>自动跳转（如 <code>/admin</code> → <code>/admin/</code>、<code>/data</code> → <code>/data/</code>）返回相对地址</td></tr>
+        <tr><td><code>$uamp_https_origin</code></td><td>HTTP → HTTPS 跳转的目标。默认是请求中的主机名，标准端口下不用改；平台映射到非标准端口时必须在部署时写成带端口的地址，因为 <code>$host</code> 不含端口、<code>$http_host</code> 带的是 HTTP 那个端口，都不能直接用</td></tr>
+        <tr><td>转给后端的 <code>Host</code> 用 <code>$http_host</code></td><td>Django 拿到的主机名带端口（如 <code>192.168.5.88:18443</code>），CSRF 的来源校验、拼绝对地址时与浏览器地址栏一致。非标准端口下还要把 <code>PLATFORM_ORIGIN</code> 配成同样的地址</td></tr>
+        <tr><td>安全响应头只写在平台页面的 location 里</td><td>不写在 <code>server</code> 级，避免被应用 location 继承而影响应用自身的嵌入策略</td></tr>
+        <tr><td>应用 location 一律 <code>^~</code></td><td>前缀匹配且不再检查正则，保证平台配置中将来新增正则也不会抢走应用请求</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>前端兼容性</h2>
+  <p>接入应用与平台同源、但部署在各自的路径前缀下。绝大多数兼容问题都源于同一件事：应用认为自己在根路径 <code>/</code> 下运行。只要应用构建时把基础路径设为统一访问路径，下列问题大多不存在。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>场景</th><th>问题</th><th>对策</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Vue Router</td><td>路由 base 与实际路径不一致，刷新子页面 404</td><td><code>createWebHistory('/data/')</code>；应用服务器对未知路径回退到 <code>index.html</code></td></tr>
+        <tr><td>React Router</td><td>同上</td><td><code>basename="/data"</code>；服务器回退规则同上</td></tr>
+        <tr><td>Angular 路由</td><td>同上，且构建产物路径默认在根下</td><td><code>baseHref</code> 设为 <code>/data/</code></td></tr>
+        <tr><td>SPA 路由回退</td><td>深层路由直接刷新时应用服务器找不到文件</td><td>回退由应用服务器完成（<code>try_files … /index.html</code>）；平台不替应用做回退，避免把接口 404 也变成 HTML</td></tr>
+        <tr><td>静态资源基础路径</td><td>资源按绝对路径 <code>/assets/x.js</code> 引用，落到平台门户路径下</td><td>构建时设置 base：Vite <code>base: '/data/'</code>，webpack <code>publicPath: '/data/'</code></td></tr>
+        <tr><td>CSS 内引用的图片、字体</td><td>CSS 里写死的绝对路径不受 base 影响</td><td>改用相对路径或构建变量注入</td></tr>
+        <tr><td>Cookie Path</td><td>应用设置的 <code>Path=/</code> Cookie 会作用于整个平台域名，多个应用可能互相覆盖</td><td>规则默认开启 <code>proxy_cookie_path</code>，把 <code>Path=/</code> 改写为 <code>Path=/data/</code></td></tr>
+        <tr><td>WebSocket</td><td>升级请求被当作普通 HTTP 请求丢弃 <code>Upgrade</code> 头</td><td>规则中开启 WebSocket；应用使用 <code>wss://</code> 相对地址（如 <code>/data/ws</code>）</td></tr>
+        <tr><td>文件上传</td><td>大文件被平台入口拒绝（413）</td><td>主配置 <code>client_max_body_size</code> 默认 100m，按需调整；应用自身的限制另计</td></tr>
+        <tr><td>文件下载</td><td>大文件下载超过读超时被中断</td><td>调大规则的 <code>read_timeout</code>；下载响应不要使用 Chunked 之外的压缩</td></tr>
+        <tr><td>跨域请求</td><td>应用前端原先跨域调用后端，需要 CORS</td><td>接入后前后端同源，通常不再需要 CORS；应用若配置了 CORS 白名单，需把平台域名加入</td></tr>
+        <tr><td>HTTPS</td><td>页面是 HTTPS，应用内却写死 <code>http://</code> 资源地址，被浏览器拦截</td><td>应用内使用相对地址或 <code>https://</code>；平台通过 <code>X-Forwarded-Proto</code> 告知应用原始协议</td></tr>
+        <tr><td>目标服务为 HTTPS</td><td>自签名证书或需要 SNI</td><td>片段自动加 <code>proxy_ssl_server_name on</code>；默认不校验上游证书，校验能力作为后续扩展</td></tr>
+        <tr><td>重定向到自身</td><td>应用返回绝对地址 <code>http://10.0.0.5:8081/…</code> 的跳转</td><td>应用应返回相对地址的跳转；Host 头默认传平台域名，应用据此生成的外部链接也是正确的</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>接入时无法重建的老应用（资源路径写死在根路径）不适合按路径接入，建议为其分配独立子域名，或与负责人协调做一次最小改造（只改基础路径）。</p>
+
+  <h2>校验、发布与版本</h2>
+  <h3>版本与漂移</h3>
+  <p>完整的执行细节见<a href="nginx-agent.html">Nginx Agent 设计</a>，这里说明与配置内容相关的约定。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>概念</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>规则指纹 <code>rules_hash</code></td><td>对"全部启用规则的关键字段"按固定顺序计算的 SHA-256。预览时记录，发布时重新计算比对，不一致说明预览之后有人改了规则，要求重新预览</td></tr>
+        <tr><td>内容哈希 <code>content_hash</code></td><td>配置片段内容的 SHA-256。与 Agent 读回的线上文件哈希比较，不一致即"配置漂移"（有人手工改过文件），后台告警</td></tr>
+        <tr><td>规则同步状态 <code>config_status</code></td><td>规则被创建、修改、删除或启停后置为"待发布"；发布成功后所有参与生成的规则置为"已发布"；冲突的规则置为"冲突"且不参与生成</td></tr>
+        <tr><td>待发布变更</td><td>当前规则指纹与"当前生效版本"记录的指纹不同，即存在待发布变更，工作台与顶栏给出提醒</td></tr>
+        <tr><td>变更清单</td><td>发布前对比线上生效版本与待发布版本，逐条列出新增、修改、移除的规则及修改的字段</td></tr>
+        <tr><td>连通性预检</td><td>预览时对每条新增或修改的目标做一次 TCP 连接与 HTTP 探测。<code>nginx -t</code> 只能发现语法错误与无法解析的域名，发现不了"地址通但服务没起"，预检用于提前给出警告；结果不阻止发布</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>关键行为实测结论</h3>
+  <p>以下结论已在 nginx 1.31.9（主线版）与 1.30.8（稳定版）官方 alpine 镜像（含 <code>http_auth_request_module</code>）上用与本文一致的配置实测：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>行为</th><th>结论</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>鉴权子请求看到的 Cookie</td><td>子请求携带浏览器发来的原始请求头，不受 <code>proxy_set_header Cookie</code> 影响，因此剥离平台 Cookie 不妨碍鉴权</td></tr>
+        <tr><td><code>server</code> 级鉴权的继承</td><td>应用 location 中不写任何鉴权指令即可继承 <code>server</code> 级的 <code>auth_request</code>，未登录、无权限的表现与逐个 location 写鉴权完全一致；平台 location 以 <code>auth_request off</code> 豁免后可匿名访问</td></tr>
+        <tr><td>片段为空</td><td>片段文件不存在时 Nginx 无法启动（include 失败）；只含注释、没有任何 <code>auth_request_set</code> 时，如果日志变量定义在片段里，Nginx 同样无法启动（<code>unknown variable</code>）。把变量定义放在站点配置之后，只含注释的占位片段可以正常启动——这是首次部署的场景</td></tr>
+        <tr><td>域名直接写进 <code>proxy_pass</code></td><td>只在加载配置时解析一次：目标域名解析不了时 Nginx <strong>启动失败并退出</strong>（<code>host not found in upstream</code>，退出码 1），平台入口整体不可用；目标地址变化后一直连旧地址，直到重载。因此平台不采用这种写法</td></tr>
+        <tr><td>目标写在变量里</td><td>Nginx 在请求时解析：目标不存在时 Nginx 照常启动，仅该应用返回 502；目标上线或地址变化后，在 <code>valid</code> 时长（10 秒）内自动生效，不需要重载。IP 字面量的目标不经过 DNS</td></tr>
+        <tr><td>变量写法的转发结果</td><td>保留、剥离、剥离并映射三种模式下，上游收到的路径与查询串与"路径直接写在 <code>proxy_pass</code> 里"逐项一致；含 <code>%2F</code>、空格、中文、<code>//</code>、<code>..</code> 的路径也一致（剥离模式下 <code>%2F</code> 与 <code>//</code> 被归一化，保留模式下原样保留，两种写法相同）</td></tr>
+        <tr><td>配置校验与域名解析</td><td>片段中的目标在变量里，平台后端用 <code>resolve</code>，<code>nginx -t</code> 不会解析任何域名。在<strong>不接入网络</strong>的容器里对完整配置执行 <code>nginx -t</code> 直接通过——这是 Agent 的工作方式（见<a href="nginx-agent.html">Agent 设计</a>）</td></tr>
+        <tr><td>平台后端使用 <code>resolve</code></td><td>后端停止时重启 Nginx：正常启动，门户页面与健康探针返回 200，接口返回 502；后端启动后不重启、不重载即恢复（实测 1 秒内）。后端容器重建并换 IP：自动恢复的耗时取决于解析结果的有效期，最长 10 秒（开发机实测 2 秒内，NAS 实测 7.6 秒），期间不需要重启或重载。后端停止期间执行重载：成功，错误日志无 emerg。连续请求在后端看到同一个来源端口，长连接生效</td></tr>
+        <tr><td>静态 <code>upstream</code>（对照）</td><td>后端容器停止时 Nginx 无法启动或重启（<code>host not found in upstream "web:8000"</code>），门户静态页、健康探针一并不可用；无网络容器中 <code>nginx -t</code> 同样失败</td></tr>
+        <tr><td>上游应用返回 401 / 403</td><td>原样返回浏览器，不会触发 <code>error_page</code>，不会被改写成跳转到验证页</td></tr>
+        <tr><td>保留 / 剥离前缀</td><td><code>proxy_pass</code> 不带路径时上游收到 <code>/data/api/user</code>；带 <code>/</code> 时上游收到 <code>/api/user</code></td></tr>
+        <tr><td><code>proxy_cookie_path</code></td><td>上游 <code>Set-Cookie: …; Path=/</code> 被改写为 <code>Path=/data/</code></td></tr>
+        <tr><td>WebSocket 头</td><td>开启的规则上游收到 <code>Upgrade: websocket</code> 与 <code>Connection: upgrade</code>；未开启的规则两者都不转发</td></tr>
+        <tr><td>访问 <code>/data</code>（无末尾斜杠）</td><td>Nginx 自动 301 到 <code>/data/</code>，且发生在鉴权之前；未登录用户因此可以探测到某路径是否存在。应用路径不做保密，安全性不依赖路径隐藏</td></tr>
+        <tr><td>外部访问 <code>/_uamp/auth</code> 与 <code>/api/v1/internal/</code></td><td>均返回 404</td></tr>
+        <tr><td>平台 Cookie 剥离</td><td>会话 Cookie 位于首、中、尾任意位置都能摘除且不残留分隔符；同名 Cookie 两个以内全部摘除；三个及以上时整个 Cookie 头不转发</td></tr>
+        <tr><td>JSON 访问日志</td><td>鉴权通过后日志行包含会话标识、授权码标识、应用编码；鉴权未通过的请求这三个字段为空字符串</td></tr>
+        <tr><td>后端在多个网络上时的名字解析</td><td>后端容器同时接入 edge 与 apps 时，<code>server web:8000 resolve</code> 解析到的是 apps 地址，后端看到的鉴权子请求来源是 nginx 的 apps 地址（10.254.1.5）；改用只在 edge 上声明的别名 <code>uamp-web</code> 后，来源是 edge 地址（10.254.0.3）。Docker 28.5.2 上实测，两种写法下接口都能访问，区别只在来源网段</td></tr>
+        <tr><td>映射到非标准端口的跳转与 Host 头</td><td>宿主机端口为 18080 / 18443 时：<code>return 301 https://$host$request_uri</code> 丢掉端口，跳到 443；换成 <code>$http_host</code> 则带着 HTTP 的端口 18080。两种写法都不对，跳转目标只能在部署时显式配置。<code>Host</code> 与 <code>X-Forwarded-Host</code> 用 <code>$http_host</code> 时，后端与应用看到的都是 <code>192.168.5.88:18443</code>；用 <code>$host</code> 时端口丢失</td></tr>
+        <tr><td>目标不可达时的状态码</td><td>域名解析不了：502，仅该应用受影响；目标地址连接超时：504，耗时等于规则的 <code>connect_timeout</code>。两种情况下 Nginx 都照常运行</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

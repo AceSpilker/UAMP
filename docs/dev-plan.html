@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实施计划 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>实施计划</h1>
+  <p class="lead">平台按"先设计、后分阶段实现"推进。本文给出五个阶段的任务、产出与退出标准，阶段之间的依赖关系，主要风险与应对，以及协作与验收约定。各阶段任务都指向对应的设计篇，设计文档是实现的依据。</p>
+
+  <h2>总体安排</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>目标</th><th>参考工期</th><th>里程碑</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><a href="#phase-1">一 · 工程骨架与部署环境</a></td><td>三个工程与编排跑通，管理员能登录</td><td>2 周</td><td>M1 环境可用</td><td><span class="st st-todo">未开始</span></td></tr>
+        <tr><td><a href="#phase-2">二 · 授权验证与访问控制</a></td><td>用户凭授权码进入门户并访问已授权应用</td><td>3 周</td><td>M2 核心链路打通</td><td><span class="st st-todo">未开始</span></td></tr>
+        <tr><td><a href="#phase-3">三 · 代理规则、配置生成与 Agent</a></td><td>后台可视化配置，校验、发布、回滚闭环</td><td>3 周</td><td>M3 发布闭环</td><td><span class="st st-todo">未开始</span></td></tr>
+        <tr><td><a href="#phase-4">四 · 管理功能完善</a></td><td>应用、授权、权限、系统管理功能齐备</td><td>3 周</td><td>M4 功能齐备</td><td><span class="st st-todo">未开始</span></td></tr>
+        <tr><td><a href="#phase-5">五 · 监控日志、性能与上线</a></td><td>可观测、通过全量测试、上线</td><td>3 周</td><td>M5 正式上线</td><td><span class="st st-todo">未开始</span></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>工期为参考估算，按一名后端、一名前端、测试与运维部分投入计算，合计约 14 周；团队配置不同时按任务量折算。</p>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>阶段一</b><span>骨架与部署环境</span></div>
+      <span class="dg-h"><i>环境可用</i></span>
+      <div class="dg-box dg-c-violet"><b>阶段二</b><span>授权验证与访问控制</span></div>
+      <span class="dg-h"><i>鉴权子请求</i></span>
+      <div class="dg-box dg-c-amber"><b>阶段三</b><span>规则 · 配置生成 · Agent</span></div>
+      <span class="dg-h"><i>可部分并行</i></span>
+      <div class="dg-box dg-c-amber"><b>阶段四</b><span>管理功能完善</span></div>
+      <span class="dg-h"><i>功能齐备</i></span>
+      <div class="dg-box dg-c-green"><b>阶段五</b><span>监控 · 测试 · 上线</span></div>
+    </div>
+  </div>
+  <p><strong>排序原则：技术风险最高的部分最先做。</strong>平台的新增复杂度集中在两处——Nginx 的鉴权子请求链路，以及"配置生成 → Agent 发布 → 重载验证 → 回滚"这条链路。它们依赖外部组件的真实行为，设计阶段已用真实 Nginx 与完整的 Compose 环境逐条验证了关键行为（见<a href="nginx-config.html">Nginx 配置设计</a>、<a href="nginx-agent.html">Agent 设计</a>与<a href="deploy.html">部署文档</a>中的实测结论）。因此实现阶段的第一件事，是把这些验证固化为可重复执行的端到端测试，再在其上开发业务功能。</p>
+  <p>阶段三与阶段四可以部分并行：应用与授权的管理页面不依赖 Agent，前端可以在后端实现 Agent 的同时推进。</p>
+
+  <h2>阶段计划</h2>
+  <h3 id="phase-1">阶段一 · 工程骨架与部署环境</h3>
+  <p>先把"能跑起来"这件事做完：代码骨架、数据库、部署编排与管理员登录。这一阶段结束时，任何人拿到代码都能按文档在本机或服务器上把整套环境启动。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>任务</th><th>主要内容</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>后端工程骨架</td><td>工程结构与配置分层；公共层（统一响应体、异常处理、分页、中间件、权限类、校验器）；16 张表的模型与迁移；管理命令 <code>init_data</code>、<code>partition_maintain</code>；辅助脚本 <code>gen_secret.py</code>、<code>check_deploy.py</code></td><td><a href="backend-design.html">后端工程结构</a>、<a href="database-design.html">数据库设计</a></td></tr>
+        <tr><td>管理员认证</td><td>管理员模型、登录 / 登出 / 改密、后台会话 Cookie、CSRF、失败锁定、IP 白名单与黑名单、角色与权限点校验</td><td><a href="auth-design.html">授权验证与权限控制</a></td></tr>
+        <tr><td>前端工程骨架</td><td>单工程 <code>uamp-web</code>：基础路径 <code>/static/</code>、门户与后台两套路由和布局、请求封装、菜单框架、vue-i18n 与中英文语言包的骨架、语言切换组件</td><td><a href="frontend-design.html">前端工程结构</a></td></tr>
+        <tr><td>部署编排</td><td><code>docker-compose.yml</code>、三个 Nginx 平台配置文件、<code>.env.example</code>、后端 Dockerfile；把设计阶段的验证在实现环境里重跑一遍</td><td><a href="deploy.html">部署文档</a></td></tr>
+        <tr><td>Agent 骨架</td><td>镜像构建、配置项、Unix socket 监听、请求签名与防重放、状态接口</td><td><a href="nginx-agent.html">Agent 设计</a></td></tr>
+        <tr><td>持续集成</td><td>单元测试与接口测试流水线；每次提交执行</td><td><a href="backend-design.html">测试策略</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>退出标准</strong></p>
+  <ul>
+    <li><code>docker compose up -d</code> 后全部长驻服务 healthy；部署文档"部署自检与验收"的全部检查项通过。</li>
+    <li>超级管理员可以登录后台；权限点逐接口校验生效（ADMIN、PERM 两组用例通过）。</li>
+    <li>迁移在空库上一次执行成功；<code>init_data</code> 可重复执行且不产生重复数据。</li>
+    <li>web 容器能通过 Unix socket 调用 Agent 的状态接口；Agent 的运行环境满足沙箱要求（PUB-020）。</li>
+  </ul>
+
+  <h3 id="phase-2">阶段二 · 授权验证与访问控制</h3>
+  <p>实现平台最核心的链路：输入授权码 → 建立会话 → 访问应用时被逐请求鉴权。这一阶段同时产出门户页面，以及门户与应用之间的 Nginx 联调。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>任务</th><th>主要内容</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>授权码</td><td>生成与自定义、规范化、哈希存储、批量生成与重新生成、明文只展示一次</td><td><a href="auth-design.html">授权码设计</a></td></tr>
+        <tr><td>验证服务</td><td>固定的判定顺序；事务与行锁保证次数、并发不被突破；来源 IP 失败限流；成功与失败都写使用记录</td><td><a href="business-flow.html">业务流程</a></td></tr>
+        <tr><td>会话</td><td>MySQL 记录与 Redis 热数据；按授权码的会话时长、自动续期、写库节流；各类失效与吊销；过期会话的定时任务</td><td><a href="auth-design.html">会话管理</a></td></tr>
+        <tr><td>门户接口与内部鉴权接口</td><td>验证、会话、自动续期心跳、退出、应用菜单、平台公开信息（含备案号）；只接受 Nginx 子请求的鉴权接口与两个失败处理接口</td><td><a href="api-reference.html">API 文档</a></td></tr>
+        <tr><td>Nginx 联调</td><td>站点配置在 <code>server</code> 级统一鉴权；未登录与无权限的跳转；Cookie 剥离；JSON 访问日志</td><td><a href="nginx-config.html">Nginx 配置设计</a></td></tr>
+        <tr><td>门户页面</td><td>授权码验证页、应用卡片（按分组展示）、自动续期心跳、会话即将过期提醒、无权限提示、退出、页脚备案号、语言切换</td><td><a href="ui-prototype.html">页面结构与原型</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>退出标准</strong></p>
+  <ul>
+    <li>AUTH、GATE 两组用例全部通过，其中端到端用例在完整环境中执行。</li>
+    <li>数据库与全部日志中搜索不到任何授权码明文（AUTH-017）。</li>
+    <li>平台会话 Cookie 不会到达应用后端；内部接口从外部不可达（GATE-008、GATE-010、GATE-011）。</li>
+    <li>PROXY 组中与转发行为相关的用例通过（此时规则可先通过接口或脚本创建）。</li>
+  </ul>
+
+  <h3 id="phase-3">阶段三 · 代理规则、配置生成与 Agent</h3>
+  <p>实现"可视化配置 → 生成配置 → 校验 → 发布 → 失败回滚"的完整闭环。这是平台区别于"手工维护 Nginx 配置"的核心价值，也是故障注入测试的重点。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>任务</th><th>主要内容</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>代理规则</td><td>增删改查与启停；保存、预览、发布三个时机的冲突检测；目标地址的网段与域名后缀校验；表单实时检测接口</td><td><a href="nginx-config.html">代理规则设计</a></td></tr>
+        <tr><td>配置生成</td><td>模板与渲染；渲染后的整体自检；规则指纹与内容哈希；变更清单；连通性预检</td><td><a href="nginx-config.html">配置生成</a></td></tr>
+        <tr><td>Agent 完整实现</td><td>9 个接口；暂存校验；原子发布；重载与验证；自动回滚；本机历史与审计日志</td><td><a href="nginx-agent.html">Agent 设计</a></td></tr>
+        <tr><td>发布编排</td><td>预览、校验、发布、回滚、重载；Redis 发布锁；历史版本；配置漂移检测；Agent 错误码到平台错误码的映射</td><td><a href="nginx-agent.html">Django 侧调用</a>、<a href="api-reference.html">API 文档</a></td></tr>
+        <tr><td>后台页面</td><td>代理规则管理；Nginx 配置管理（配置预览、变更清单、校验、发布、错误日志）；配置发布记录；配置历史版本</td><td><a href="ui-prototype.html">页面结构与原型</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>退出标准</strong></p>
+  <ul>
+    <li>RULE、PUB 两组用例全部通过。</li>
+    <li>故障注入下线上访问不中断：语法校验失败、重载失败自动回滚、Agent 不可达、并发发布四种场景。</li>
+    <li>真实 Agent 完成一次发布与一次回滚，期间持续请求没有失败（PUB-016）。</li>
+    <li>绕过后端直接向 Agent 提交恶意内容时被 Agent 独立拒绝（PUB-007）；Agent 的请求认证与防重放有效（PUB-018）。</li>
+  </ul>
+
+  <h3 id="phase-4">阶段四 · 管理功能完善</h3>
+  <p>补齐日常管理所需的功能，使管理员不需要接触服务器与数据库就能完成全部操作。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>任务</th><th>主要内容</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>应用管理</td><td>应用、分组、应用菜单管理；图标上传；停用与删除的影响范围提示</td><td><a href="app-authz-design.html">应用与授权管理设计</a></td></tr>
+        <tr><td>授权管理</td><td>授权码的生成、自定义、重新生成、会话时长、启停、延期、提前失效、重新签发、强制下线、删除；授权权限分配的两个视角；授权使用记录；会话管理</td><td><a href="app-authz-design.html">授权码管理</a></td></tr>
+        <tr><td>系统管理</td><td>管理员管理、角色权限、系统参数、操作日志查询</td><td><a href="monitor-audit-design.html">监控、日志与系统管理</a></td></tr>
+        <tr><td>工作台</td><td>平台概览、待发布变更、异常应用、最近发布、告警提醒</td><td><a href="ui-prototype.html">工作台原型</a></td></tr>
+        <tr><td>国际化</td><td>中英文语言包铺满门户与后台的全部页面；Element Plus 文案与日期格式随语言切换；语言包键一致性检查接入构建</td><td><a href="frontend-design.html">国际化</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>退出标准</strong></p>
+  <ul>
+    <li>APP、CODE、PERM 三组用例与 ADMIN、SYS 两组的剩余用例全部通过。</li>
+    <li>高危操作可以单独授权：发布、回滚、重新签发、强制下线各有独立的权限点（PERM-003）。</li>
+    <li>所有写操作都能在操作日志中追溯，敏感字段已脱敏（SYS-001）。</li>
+    <li>角色的权限变更对该角色的管理员在下一次请求即生效（PERM-005）。</li>
+  </ul>
+
+  <h3 id="phase-5">阶段五 · 监控日志、性能与上线</h3>
+  <p>让平台"看得见、查得到、稳得住"，然后上线。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>任务</th><th>主要内容</th><th>依据</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>健康检查</td><td>调度与探测任务；防抖；应用上的健康摘要；应用健康检查页与"立即检查"</td><td><a href="monitor-audit-design.html">应用健康检查</a></td></tr>
+        <tr><td>Nginx 状态</td><td>Agent 状态、当前生效版本、待发布变更、配置漂移的聚合与展示</td><td><a href="monitor-audit-design.html">Nginx 状态监控</a></td></tr>
+        <tr><td>访问日志</td><td>采集任务；轮转文件的衔接；访问日志页的筛选与导出</td><td><a href="monitor-audit-design.html">访问日志</a></td></tr>
+        <tr><td>数据维护</td><td>数据清理与分区维护任务；宿主机 logrotate；备份与恢复演练</td><td><a href="ops.html">运维文档</a></td></tr>
+        <tr><td>质量保障</td><td>性能基线、安全测试、全量回归；部署、运维、测试用例三篇文档与实现逐项核对</td><td><a href="test-cases.html">核心业务测试用例</a></td></tr>
+        <tr><td>上线</td><td>生产环境部署；运维交接与巡检培训；试运行</td><td><a href="deploy.html">部署文档</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>退出标准</strong></p>
+  <ul>
+    <li>SYS 剩余用例与 NFR 全部用例通过；全量回归中全部用例通过，没有未关闭的严重缺陷。</li>
+    <li>运维文档中的巡检项全部可以执行；完成一次恢复演练并留存记录。</li>
+    <li>试运行一周，没有紧急与重要级别的告警。</li>
+    <li>运维交接完成：管理员能独立完成"接入一个应用"与"发布失败后的处理"两项操作。</li>
+  </ul>
+
+  <h2>风险与应对</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>风险</th><th>影响</th><th>应对</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>接入应用的前端基础路径与访问路径不一致</td><td>应用页面资源 404、刷新子页面 404</td><td>接入前按<a href="nginx-config.html">前端兼容性</a>逐项核对；无法改造的老应用不按路径接入，改用独立子域名</td></tr>
+        <tr><td>Nginx 版本不满足要求</td><td>站点配置无法加载</td><td>配置用到的 upstream <code>resolve</code> 参数需要 1.27.3 及以上。<code>NGINX_IMAGE</code> 固定到具体版本，Agent 镜像使用同一基础镜像，部署自检检查版本</td></tr>
+        <tr><td>容器重建后地址变化</td><td>接口或应用访问 502</td><td>平台后端用 <code>resolve</code>、应用目标用变量在请求时解析，地址变化自动生效；使用 IP 目标时给容器固定 IP</td></tr>
+        <tr><td>发布时重载失败</td><td>配置不生效</td><td>暂存校验 → 原子替换 → 重载 → 验证 → 自动回滚，发布失败不影响线上；回滚也失败的情况有<a href="ops.html">应急手册</a></td></tr>
+        <tr><td>高并发下授权被超用</td><td>使用次数或并发会话数突破上限</td><td>验证在事务内对授权码行加锁；NFR-001 专项测试</td></tr>
+        <tr><td>代理目标被指向内网敏感地址</td><td>内网服务经平台暴露</td><td>保存、预览、发布三次网段校验；Agent 侧的硬边界与域名后缀白名单；RULE-005、RULE-006 用例</td></tr>
+        <tr><td>单机部署的主机故障</td><td>整个平台不可用</td><td>V1.1 不做多实例。靠每日备份、季度恢复演练与标准化的部署目录缩短重建时间；可用性要求提高时再引入主机级高可用</td></tr>
+        <tr><td>Redis 数据丢失</td><td>缓存失效，回查数据库的请求短暂增多</td><td>Redis 只存可重建的数据，会话热数据丢失后由数据库回填；采集位点等权威数据都在数据库。实例由外部管理，不为平台单独开 AOF；NFR-007 专项验证</td></tr>
+        <tr><td>外部实例（MySQL / Redis）不可用</td><td>新的验证与登录被暂时拒绝，平台接口报错；在线用户的应用访问变慢</td><td>实例由其所有者维护，平台用 <code>/readyz</code> 与巡检反映连通性；读缓存一律回查数据库，不因缓存故障拒绝已登录用户；后端启动不依赖实例就绪</td></tr>
+        <tr><td>范围蔓延</td><td>延期</td><td>V1.1 的范围以<a href="function-architecture.html">功能架构</a>为准；多级分组、多实例、外部通知等新需求进入后续版本清单</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>协作约定与验收</h2>
+  <h3>开发约定</h3>
+  <ul>
+    <li><strong>设计变更先改文档</strong>：实现中发现设计需要调整时，先修改对应的设计篇与测试用例的预期结果，再改代码。用例编号保持不变，便于在缺陷单与测试报告中引用。</li>
+    <li><strong>分支与评审</strong>：主分支受保护，功能以分支合并，合并前至少一人评审。涉及 Nginx 平台配置、Agent 安全校验、鉴权与权限的改动必须两人评审。</li>
+    <li><strong>完成的定义</strong>：代码、对应的单元或接口测试、对应用例通过、相关文档已更新，四项齐备才算完成。</li>
+    <li><strong>与实测保持一致</strong>：设计文档中标注"实测"的结论是实现的约束。实现环境搭好后第一件事是重跑这些验证；行为与文档不一致时以实测为准并回写文档。</li>
+  </ul>
+  <h3>阶段验收</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>里程碑</th><th>验收内容</th><th>参与人</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>M1 环境可用</td><td>按部署文档从零启动一套环境；管理员登录；演示 Agent 状态接口</td><td>后端、运维</td></tr>
+        <tr><td>M2 核心链路打通</td><td>演示：输入授权码 → 进入门户 → 访问已授权应用 → 被拒绝访问未授权应用；AUTH、GATE 用例执行记录</td><td>后端、前端、测试</td></tr>
+        <tr><td>M3 发布闭环</td><td>演示：新增规则 → 预览 → 发布；故障注入下自动回滚；PUB 用例执行记录</td><td>后端、前端、测试、运维</td></tr>
+        <tr><td>M4 功能齐备</td><td>按<a href="business-flow.html">业务流程</a>中的六条流程逐条走通；全量用例（不含 NFR）执行记录</td><td>全员</td></tr>
+        <tr><td>M5 正式上线</td><td>上线准入清单全部满足</td><td>全员</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>上线准入清单</h3>
+  <ul>
+    <li>阶段五的退出标准全部满足。</li>
+    <li>生产环境的部署目录、<code>.env</code>、证书、域名与 DNS 已就绪；密钥已妥善保管并有备份。</li>
+    <li>首次数据库备份已完成，并做过一次恢复验证。</li>
+    <li>回滚方案演练过一次：回退到上一个版本后平台可用。</li>
+    <li>运维交接完成：巡检项、告警关键字、应急手册的负责人已确认。</li>
+  </ul>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

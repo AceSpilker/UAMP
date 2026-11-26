@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nginx Agent 设计 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>Nginx Agent 设计</h1>
+  <p class="lead">Nginx Agent（工程名 uamp-nginx-manager）是部署在 Nginx 旁的受控执行组件：只接受白名单内的操作，只接收配置内容而不接收文件路径，发布前先在暂存目录校验，失败自动回滚。Django 后端因此不需要、也永远不获得执行 Shell 命令或写任意文件的能力。</p>
+
+  <h2>设计原则与部署形态</h2>
+  <h3>设计原则</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>原则</th><th>落地方式</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>操作白名单</td><td>只有 9 个固定接口：状态、读取、校验、发布、回滚、重载、重开日志、历史清单、错误日志。没有"执行命令"这类通用接口</td></tr>
+        <tr><td>只收内容，不收路径</td><td>请求体里只有配置文本与版本号；文件写到哪、从哪读备份、执行哪个程序，全部由 Agent 自己的配置决定</td></tr>
+        <tr><td>先校验，后发布</td><td>候选配置先在暂存目录做完整校验，不通过时不触碰任何线上文件</td></tr>
+        <tr><td>原子替换</td><td>先写临时文件并落盘，再一步改名覆盖；不存在"写了一半"的中间状态</td></tr>
+        <tr><td>失败自动回滚</td><td>重载后验证失败立即恢复上一版本并再次重载；回滚也失败时保留现场并告警</td></tr>
+        <tr><td>不执行 shell</td><td>调用 nginx 一律使用参数列表形式的子进程，超时可控；不经过 <code>sh -c</code></td></tr>
+        <tr><td>最小权限</td><td>容器中除配置片段目录、自身状态目录、socket 目录与两个临时目录外全部只读；不接入任何网络；丢弃全部能力，只保留写文件所需的几项</td></tr>
+        <tr><td>全程留痕</td><td>每个操作在本机写审计日志，结果回传后由 Django 记入发布记录与操作日志</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>容器部署（推荐）</h3>
+  <p>Agent 作为 nginx 的边车容器运行：共享 nginx 容器的进程命名空间（用于定位 master、观察 worker 更替），共享配置片段目录与 socket 目录，其余挂载一律只读，并且不接入 Docker 网络。不接入网络带来一个约束：<code>nginx -t</code> 不能依赖域名解析。站点配置与片段都满足这一点——应用目标写在变量里，平台后端用 <code>resolve</code> 参数在运行时解析——所以整份配置里没有需要在加载配置时解析的域名（见<a href="nginx-config.html">Nginx 配置设计</a>）。</p>
+<pre><code># file: docs-example/compose-nginx-manager.yml
+  nginx-manager:
+    build:
+      context: ../uamp-nginx-manager
+      args: { NGINX_IMAGE: "${NGINX_IMAGE}" }     # 与 nginx 服务同一镜像，保证 nginx -t 的校验环境一致
+    pid: "service:nginx"                # 共享 nginx 的进程命名空间
+    network_mode: "none"                # 不接入任何网络，只通过 Unix socket 通信
+    depends_on: [nginx]
+    environment:
+      UAMP_AGENT_TOKEN: "${AGENT_TOKEN}"
+      UAMP_AGENT_SOCKET: /run/uamp-agent/agent.sock
+      UAMP_AGENT_SOCKET_GID: "1000"     # 允许连接 socket 的用户组（web / worker 容器的属组）
+      UAMP_UPSTREAM_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8"
+      UAMP_UPSTREAM_DOMAIN_ALLOWLIST: ""   # 允许作为代理目标的域名后缀；为空 = 不允许域名目标
+    volumes:
+      - nginx-conf:/etc/nginx/uamp                          # 读写：发布配置片段（必须按目录挂载）
+      - ./logs/nginx:/var/log/uamp:ro                    # 只读：验证时扫描 error.log
+      - nginx-run:/run/uamp:ro                              # 只读：读取 nginx.pid
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro         # 只读：暂存校验时复制整棵配置树
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - agent-state:/var/lib/uamp-nginx-manager             # 读写：历史、暂存、审计日志
+      - agent-sock:/run/uamp-agent                          # 读写：socket 目录（与 web / worker 共享）
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]     # nginx -t 会创建临时目录并 chown 给 nginx 用户，这两处必须可写
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]                           # 写共享卷中的文件、设置 socket 属组、创建临时目录
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped</code></pre>
+  <div class="callout warn">
+    <strong>配置片段必须按目录共享</strong>把单个配置文件直接挂载进容器时，文件所在位置是一个挂载点，改名替换会失败（<code>Resource busy</code>），原子发布无从谈起。因此共享的是目录 <code>/etc/nginx/uamp</code>，片段是这个目录里的一个普通文件。这一点已实测确认。
+  </div>
+  <h3>主机部署</h3>
+  <p>Nginx 直接运行在主机上时，Agent 以 systemd 服务运行：使用专用账号，配置片段目录归该账号所有；重载 nginx 需要向 root 启动的 master 发信号，通过 sudoers 放行<strong>不带参数的单条命令</strong>（如 <code>/usr/bin/systemctl reload nginx</code>），不要使用通配符。这种方式需要自行维护账号、目录属主与 sudoers，只在无法使用容器时采用。</p>
+  <h3>配置项</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>环境变量</th><th>默认值</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>UAMP_AGENT_TOKEN</code></td><td>必填</td><td>与 Django 共享的令牌，至少 32 字节随机值；泄露等同于泄露发布权限</td></tr>
+        <tr><td><code>UAMP_AGENT_SOCKET</code></td><td><code>/run/uamp-agent/agent.sock</code></td><td>监听的 Unix socket 路径</td></tr>
+        <tr><td><code>UAMP_AGENT_SOCKET_GID</code></td><td>空</td><td>socket 文件的属组，配合 0660 权限限定可连接的进程</td></tr>
+        <tr><td><code>UAMP_NGINX_BIN</code></td><td><code>/usr/sbin/nginx</code></td><td>nginx 可执行文件，校验时调用</td></tr>
+        <tr><td><code>UAMP_NGINX_ETC</code></td><td><code>/etc/nginx</code></td><td>配置树根目录，暂存校验时整体复制</td></tr>
+        <tr><td><code>UAMP_FRAGMENT_PATH</code></td><td><code>/etc/nginx/uamp/uamp.conf</code></td><td>配置片段的线上路径</td></tr>
+        <tr><td><code>UAMP_NGINX_PID_FILE</code></td><td><code>/run/uamp/nginx.pid</code></td><td>master 进程 pid 文件</td></tr>
+        <tr><td><code>UAMP_NGINX_ERROR_LOG</code></td><td><code>/var/log/uamp/error.log</code></td><td>错误日志，重载后验证时扫描</td></tr>
+        <tr><td><code>UAMP_STATE_DIR</code></td><td><code>/var/lib/uamp-nginx-manager</code></td><td>历史备份、暂存目录、审计日志、锁文件</td></tr>
+        <tr><td><code>UAMP_UPSTREAM_ALLOWLIST</code></td><td>私有地址段与回环地址</td><td>IP 形式代理目标的<strong>硬边界</strong>，只能在这里放宽；后台的系统参数只能在此范围内收紧</td></tr>
+        <tr><td><code>UAMP_UPSTREAM_DOMAIN_ALLOWLIST</code></td><td>空</td><td>允许作为代理目标的域名后缀（逗号分隔，支持不带点的容器名，<code>a.b</code> 同时匹配 <code>a.b</code> 与 <code>*.a.b</code>）。Agent 不接入网络，无法解析域名，只按后缀判断；为空表示不允许域名目标</td></tr>
+        <tr><td><code>UAMP_MAX_CONTENT_BYTES</code></td><td><code>1048576</code></td><td>配置内容大小上限</td></tr>
+        <tr><td><code>UAMP_HISTORY_KEEP</code></td><td><code>50</code></td><td>本机保留的历史文件个数</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>Agent 不读取数据库，也不感知业务概念。它对"这份配置是否合法"的判断全部来自自己的环境配置，因此即使后端被攻破，攻击者也无法借 Agent 代理到允许网段与允许域名后缀之外，或写入白名单之外的指令。</p>
+
+  <h2>接口定义</h2>
+  <p>Agent 作为 nginx 的边车部署：Django 后端通过 Unix socket 调用 Agent，Agent 只做两件事——写配置片段、给 nginx master 发信号。</p>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-violet"><b>web / worker</b><span>Django 后端</span></div>
+      <span class="dg-h"><i>Unix socket + 令牌签名</i></span>
+      <div class="dg-box dg-c-amber"><b>Nginx Agent</b><span>白名单操作 · 内容校验 · 发布编排</span></div>
+      <span class="dg-h"><i>写片段 · 发信号</i></span>
+      <div class="dg-box dg-c-blue"><b>Nginx</b><span>master / worker</span></div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>方法</th><th>路径</th><th>作用</th><th>涉及的系统操作</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>GET</td><td><code>/v1/status</code></td><td>Nginx 运行状态与版本</td><td>读 pid 文件、读进程信息、读片段文件、执行 <code>nginx -v</code></td></tr>
+        <tr><td>GET</td><td><code>/v1/config</code></td><td>当前线上片段的内容与哈希</td><td>读片段文件</td></tr>
+        <tr><td>POST</td><td><code>/v1/validate</code></td><td>校验候选配置</td><td>写暂存目录、执行 <code>nginx -t -c</code></td></tr>
+        <tr><td>POST</td><td><code>/v1/publish</code></td><td>发布</td><td>暂存校验 → 备份 → 原子替换 → SIGHUP → 验证 → 失败回滚</td></tr>
+        <tr><td>POST</td><td><code>/v1/rollback</code></td><td>回滚到指定内容</td><td>同发布流程，内容取自请求体</td></tr>
+        <tr><td>POST</td><td><code>/v1/reload</code></td><td>重载当前配置</td><td>SIGHUP → 验证</td></tr>
+        <tr><td>POST</td><td><code>/v1/reopen-logs</code></td><td>重开日志文件（日志轮转后调用）</td><td>SIGUSR1</td></tr>
+        <tr><td>GET</td><td><code>/v1/history</code></td><td>本机历史文件清单</td><td>读历史目录</td></tr>
+        <tr><td>GET</td><td><code>/v1/error-log</code></td><td>错误日志末尾若干行</td><td>读日志文件尾部（行数上限 1000）</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>请求认证与防重放</h3>
+  <p>每个请求都必须携带以下请求头。签名把时间戳、随机数与请求体摘要绑定在一起：抓到一次请求也无法改写请求体或重复使用。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>请求头</th><th>内容</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>X-Agent-Token</code></td><td>共享令牌</td></tr>
+        <tr><td><code>X-Agent-Timestamp</code></td><td>Unix 秒级时间戳，与 Agent 时钟相差超过 60 秒即拒绝</td></tr>
+        <tr><td><code>X-Agent-Nonce</code></td><td>16 字节随机数的十六进制，5 分钟内不可重复</td></tr>
+        <tr><td><code>X-Agent-Signature</code></td><td>HMAC-SHA256(令牌, 时间戳 + 换行 + 随机数 + 换行 + 请求体 SHA-256) 的十六进制</td></tr>
+      </tbody>
+  </table>
+  </div>
+<pre><code># file: uamp-nginx-manager/app/security.py
+import hashlib, hmac, re, time
+from collections import OrderedDict
+from fastapi import Header, HTTPException, Request
+
+from . import settings
+
+MAX_SKEW, NONCE_TTL = 60, 300
+_seen: OrderedDict[str, float] = OrderedDict()       # Agent 为单实例，进程内去重即可
+
+async def verified(
+    request: Request,
+    x_agent_token: str | None = Header(None),
+    x_agent_timestamp: str | None = Header(None),
+    x_agent_nonce: str | None = Header(None),
+    x_agent_signature: str | None = Header(None),
+) -> None:
+    unauthorized = HTTPException(401, {"code": "UNAUTHORIZED"})
+    if int(request.headers.get("content-length", 0)) &gt; settings.MAX_CONTENT_BYTES:
+        raise HTTPException(413, {"code": "CONTENT_TOO_LARGE"})
+    body = await request.body()
+    token = settings.AGENT_TOKEN
+    if not token or not x_agent_token or not hmac.compare_digest(x_agent_token, token):
+        raise unauthorized
+    if not x_agent_timestamp or not x_agent_nonce or not x_agent_signature:
+        raise unauthorized
+    if abs(time.time() - int(x_agent_timestamp)) &gt; MAX_SKEW:          # 超出时间窗口
+        raise unauthorized
+    if not re.fullmatch(r"[0-9a-f]{32}", x_agent_nonce):
+        raise unauthorized
+    message = b"\n".join([x_agent_timestamp.encode(), x_agent_nonce.encode(),
+                          hashlib.sha256(body).hexdigest().encode()])
+    expected = hmac.new(token.encode(), message, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, x_agent_signature):           # 签名不符
+        raise unauthorized
+    now = time.time()
+    while _seen and next(iter(_seen.values())) &lt; now - NONCE_TTL:
+        _seen.popitem(last=False)
+    if x_agent_nonce in _seen:                                           # 重放
+        raise HTTPException(401, {"code": "REPLAYED"})
+    _seen[x_agent_nonce] = now</code></pre>
+  <h3>请求与响应示例</h3>
+<pre><code>POST /v1/publish
+{
+  "version_no": 24,
+  "content_hash": "9f2c1d…（64 位十六进制）",
+  "content": "# ===== UAMP 自动生成 …（配置片段全文）",
+  "operator": "admin"
+}
+
+200 OK
+{
+  "ok": true,
+  "data": {
+    "version_no": 24,
+    "content_hash": "9f2c1d…",
+    "rolled_back": false,
+    "steps": [
+      { "step": "validate",     "ok": true, "ms": 180 },
+      { "step": "backup",       "ok": true, "file": "20261125T133004Z-replaced-3ab1c9e0d27f.conf" },
+      { "step": "install",      "ok": true, "ms": 3 },
+      { "step": "reload",       "ok": true, "ms": 9 },
+      { "step": "verify",       "ok": true, "ms": 240 }
+    ]
+  }
+}</code></pre>
+  <p>失败时 <code>ok</code> 为 false，<code>error</code> 中给出机器可读的 <code>code</code> 与可供管理员阅读的 <code>message</code>、<code>detail</code>（例如 <code>nginx -t</code> 输出中带文件与行号的 emerg 行）。错误码与处理约定：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>HTTP</th><th>code</th><th>含义</th><th>Django 的处理</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>401</td><td><code>UNAUTHORIZED</code> / <code>REPLAYED</code></td><td>令牌或签名无效、请求被重放</td><td>提示 Agent 配置错误（令牌不一致或时钟偏差过大），记错误日志</td></tr>
+        <tr><td>409</td><td><code>LOCKED</code></td><td>已有发布或回滚在执行</td><td>提示稍后重试</td></tr>
+        <tr><td>413</td><td><code>CONTENT_TOO_LARGE</code></td><td>内容超过大小上限</td><td>提示规则数量过多，联系运维</td></tr>
+        <tr><td>422</td><td><code>FORBIDDEN_DIRECTIVE</code> / <code>TARGET_NOT_ALLOWED</code></td><td>内容未通过白名单</td><td>发布失败，展示原因</td></tr>
+        <tr><td>422</td><td><code>VALIDATION_FAILED</code></td><td><code>nginx -t</code> 未通过</td><td>发布失败，展示错误行</td></tr>
+        <tr><td>503</td><td><code>NGINX_NOT_RUNNING</code></td><td>找不到 master 进程</td><td>提示检查 Nginx 服务，记错误日志</td></tr>
+        <tr><td>500</td><td><code>PUBLISH_FAILED_ROLLED_BACK</code></td><td>重载验证失败，已自动回滚</td><td>发布记录标记失败，界面提示"已恢复上一版本"</td></tr>
+        <tr><td>500</td><td><code>PUBLISH_FAILED_ROLLBACK_FAILED</code></td><td>回滚也失败</td><td>最高级别告警，按运维手册人工介入</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>发布流程实现</h2>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-amber"><b>① 内容校验</b><span>大小 · 指令 · 目标网段</span></div>
+      <span class="dg-h"><i>通过</i></span>
+      <div class="dg-box dg-c-amber"><b>② 暂存校验</b><span>nginx -t -c 暂存副本</span></div>
+      <span class="dg-h"><i>通过</i></span>
+      <div class="dg-box dg-c-amber"><b>③ 备份</b><span>保存当前线上片段</span></div>
+      <span class="dg-h"><i></i></span>
+      <div class="dg-box dg-c-amber"><b>④ 原子替换</b><span>临时文件 → 改名</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-amber"><b>⑤ 重载</b><span>向 master 发 SIGHUP</span></div>
+      <span class="dg-h"><i>⑥ 验证 ≤ 5 秒</i></span>
+      <div class="dg-box dg-c-green"><b>成功</b><span>记录版本 · 审计</span></div>
+      <span class="dg-h"><i>或</i></span>
+      <div class="dg-box dg-c-violet"><b>失败</b><span>恢复备份 → 再次重载 → 验证</span></div>
+    </div>
+  </div>
+<pre><code># file: uamp-nginx-manager/app/publisher.py
+def publish(content: str, version_no: int, operator: str) -&gt; dict:
+    content_guard.check(content)                             # ① 大小、控制字符、指令白名单、目标网段
+    with file_lock(STATE_DIR / "publish.lock"):              #    同一时刻只允许一个发布或回滚
+        staging.validate(content)                            # ② 不通过则直接抛出，线上文件未被触碰
+        backup = history.save_replaced(FRAGMENT_PATH)        # ③
+        digest = sha256_hex(content)
+        atomic_write(FRAGMENT_PATH, content)                 # ④ 写临时文件 → fsync → 改名 → fsync 目录
+        if sha256_hex(FRAGMENT_PATH.read_bytes()) != digest:
+            history.restore(backup)
+            raise PublishError("INSTALL_MISMATCH")
+        before = nginx.snapshot()                            #    master、worker 列表、error.log 偏移
+        nginx.reload()                                       # ⑤
+        problem = nginx.verify_reload(before)                # ⑥
+        if problem:
+            history.restore(backup)                          #    自动回滚
+            nginx.reload()
+            if nginx.verify_reload(nginx.snapshot()):        #    回滚后的重载仍然失败
+                audit.log("publish", ok=False, rolled_back=False, error=problem)
+                raise PublishError("PUBLISH_FAILED_ROLLBACK_FAILED", problem)
+            audit.log("publish", ok=False, rolled_back=True, error=problem)
+            raise PublishError("PUBLISH_FAILED_ROLLED_BACK", problem)
+        history.save_published(content, version_no, operator)
+        audit.log("publish", ok=True, version_no=version_no, hash=digest)
+        return {"version_no": version_no, "content_hash": digest}</code></pre>
+
+  <h3>暂存校验</h3>
+  <p>直接对线上配置执行 <code>nginx -t</code> 并不安全：它会打开日志文件并创建 pid 文件，等于对运行环境产生副作用，而且校验的是"当前文件"而不是"候选内容"。Agent 的做法是把整棵配置树复制到暂存目录，把候选片段放进去，再对暂存副本做校验：</p>
+  <ol>
+    <li>在状态目录下新建一次性暂存目录，复制 <code>/etc/nginx</code> 整棵树；</li>
+    <li>用候选内容覆盖暂存副本中的片段文件。这一步必须在路径改写<strong>之前</strong>，改写才会同样作用于候选片段；</li>
+    <li>把副本中所有 <code>.conf</code> / <code>.types</code> 文件里的三类固定路径前缀改写到暂存目录：<code>/etc/nginx</code>（include 指向暂存副本）、<code>/var/log/uamp</code>（日志写到暂存目录）、<code>/run/uamp</code>（pid 文件写到暂存目录）。片段里每条规则都带 <code>access_log /var/log/uamp/…</code>，在这里一并改写；</li>
+    <li>执行 <code>nginx -t -c 暂存目录/nginx.conf</code>，超时 15 秒，取出输出中的 emerg 行；</li>
+    <li>无论成败都删除暂存目录。</li>
+  </ol>
+<pre><code># file: uamp-nginx-manager/app/staging.py
+def validate(fragment: str) -&gt; None:
+    with tempfile.TemporaryDirectory(dir=STATE_DIR / "staging") as tmp:      # 退出时自动删除
+        stage = Path(tmp)
+        tree = stage / "nginx"
+        (stage / "logs").mkdir()
+        (stage / "run").mkdir()
+        shutil.copytree(settings.NGINX_ETC, tree)                           # 复制整棵配置树
+        (tree / "uamp/uamp.conf").write_text(fragment, encoding="utf-8")    # 先放入候选片段：下面的改写要连它一起改
+        replacements = [(str(settings.NGINX_ETC), str(tree)),               # include → 暂存副本
+                        ("/var/log/uamp", str(stage / "logs")),             # 日志 → 暂存目录
+                        ("/run/uamp", str(stage / "run"))]                  # pid → 暂存目录
+        for f in tree.rglob("*"):
+            if f.is_file() and f.suffix in {".conf", ".types"}:
+                text = f.read_text(encoding="utf-8")
+                for old, new in replacements:
+                    text = text.replace(old, new)
+                f.write_text(text, encoding="utf-8")
+        rc, out = run([settings.NGINX_BIN, "-t", "-c", str(tree / "nginx.conf")], timeout=15)
+        if rc != 0:
+            raise ValidationError("\n".join(l for l in out.splitlines() if "[emerg]" in l))</code></pre>
+  <div class="callout warn">
+    <strong>候选片段必须先放入、后改写</strong>顺序反过来的话，候选片段里的 <code>access_log /var/log/uamp/uamp-access.json</code> 保持原样，<code>nginx -t</code> 在只读的 Agent 容器里打开这个文件就报 <code>Read-only file system</code>——任何真实片段都校验不过。实测确认，并已在 NAS 上用带三条规则的片段复验通过。
+  </div>
+  <div class="callout tip">
+    <strong>对平台配置的约束</strong>这个做法成立的前提是：主配置与站点配置中所有 include、日志、pid 都使用以这三个前缀开头的绝对路径。平台提供的配置文件已经满足；部署时如果要自定义这些路径，需要同步修改 Agent 的改写规则。
+  </div>
+
+  <h3>重载与验证</h3>
+  <p>Agent 不执行 <code>nginx -s reload</code>，而是从 pid 文件读出 master 进程号、确认它确实是 nginx 之后直接发送 SIGHUP。这样少启动一个进程，也避免依赖 <code>nginx -s</code> 去解析配置文件。</p>
+<pre><code># file: uamp-nginx-manager/app/nginx.py
+def master_pid() -&gt; int:
+    pid = int(Path(settings.PID_FILE).read_text())
+    if Path(f"/proc/{pid}/comm").read_text().strip() != "nginx":   # pid 文件过期时防止误杀其他进程
+        raise NginxError("NGINX_NOT_RUNNING")
+    return pid
+
+def worker_pids(master: int) -&gt; set[int]:
+    found = set()
+    for p in Path("/proc").iterdir():
+        if p.name.isdigit() and _comm(p) == "nginx" and _ppid(p) == master:
+            found.add(int(p.name))
+    return found
+
+def verify_reload(before: Snapshot, timeout: float = 5.0) -&gt; str | None:
+    """返回 None 表示成功，否则返回失败原因。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() &lt; deadline:
+        bad = [l.strip() for l in read_lines_after(ERROR_LOG, before.error_log_offset)
+               if "[emerg]" in l or "[alert]" in l]
+        if bad:
+            return bad[-1]                                # 新出现的 emerg / alert：新配置未被接受
+        if worker_pids(before.master_pid) - before.worker_pids:
+            return None                                   # 出现新的 worker 进程：新配置已加载
+        time.sleep(0.2)
+    return "重载后 5 秒内未观察到新的 worker 进程"</code></pre>
+  <ul>
+    <li>成功信号：出现了发布前不存在的 worker 进程（nginx 重载成功时会启动一批新 worker 并平滑退出旧 worker）。</li>
+    <li>失败信号：error.log 在重载之后新增了 <code>[emerg]</code> 或 <code>[alert]</code> 行。配置有误时 nginx master 会记录出错文件与行号，并继续用旧配置服务。</li>
+    <li>读取不到其他容器的进程信息时（例如开发机上未共享进程命名空间），退化为"1.5 秒内没有新增 emerg 且日志出现 <code>reconfiguring</code> 即视为成功"。</li>
+    <li>验证窗口取 5 秒：重载是异步的，需要留出 master 解析配置与拉起 worker 的时间。</li>
+  </ul>
+
+  <h2>安全校验与失败处理</h2>
+  <h3>内容安全校验</h3>
+  <p>Django 在生成配置时已对每个字段做白名单校验，并在渲染后做整体自检。Agent 不信任上游，对收到的内容独立再校验一遍——两层校验规则相同，任何一层不通过都不会写入文件：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>检查项</th><th>规则</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>大小</td><td>不超过 1MB（约可容纳上千条规则）</td></tr>
+        <tr><td>控制字符</td><td>不得出现换行、回车之外的控制字符；每个字段值必须是单行</td></tr>
+        <tr><td>指令白名单</td><td>只允许 <code>proxy_pass</code>、<code>proxy_set_header</code>、<code>proxy_http_version</code>、<code>proxy_ssl_server_name</code>、<code>proxy_ssl_name</code>、<code>proxy_*_timeout</code>、<code>proxy_cookie_path</code>、<code>access_log</code>，且一行只能有一条以分号结尾的指令</td></tr>
+        <tr><td>固定写法的指令</td><td><code>location</code>、<code>set</code>、<code>rewrite</code> 只接受模板中的那一种形态：<code>location ^~ /xxx/ {</code>、<code>set $uamp_target "主机:端口";</code>、<code>rewrite ^/xxx/(.*)$ /…/$1 break;</code>，其余任何参数形态一律拒绝</td></tr>
+        <tr><td>明确禁止</td><td><code>include</code>、<code>load_module</code>、<code>ssl_certificate</code>、<code>root</code>、<code>alias</code>、<code>return</code>、<code>rewrite</code>、<code>lua</code> / <code>js_</code> / <code>perl</code> 系列指令，以及任何 <code>{}</code> 之外的块嵌套。<strong>鉴权指令（<code>auth_request</code> 系列）同样禁止</strong>：鉴权由站点配置统一提供，片段里若能出现 <code>auth_request off</code> 就等于能关掉某个应用的鉴权</td></tr>
+        <tr><td>目标地址</td><td>每个 <code>set $uamp_target</code> 的主机：IP 字面量必须落在 <code>UAMP_UPSTREAM_ALLOWLIST</code> 内，域名必须命中 <code>UAMP_UPSTREAM_DOMAIN_ALLOWLIST</code>，均不得是链路本地地址。Agent 不解析域名；域名的解析与网段判断由联网的 Django 在保存、预览、发布时各做一次</td></tr>
+        <tr><td>location 形态</td><td>必须是 <code>location ^~ /xxx/</code>，路径为单段小写，且不在保留路径内；每个 location 恰好声明一个目标</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>执行层同样收敛：调用 nginx 只有两处固定形式——<code>nginx -v</code> 与 <code>nginx -t -c &lt;暂存目录&gt;/nginx.conf</code>，参数列表写死，路径由 Agent 自己生成，不接受任何来自请求的参数。</p>
+
+  <h2>历史版本、回滚与运维接口</h2>
+  <h3>历史版本与回滚</h3>
+  <p>历史的权威记录在 Django 的数据库里（<code>nginx_config_history</code> 表，含完整内容与版本号），Agent 本机目录只是一份用于应急的离线副本：</p>
+<pre><code>/var/lib/uamp-nginx-manager/
+├── history/
+│   ├── 20261125T133004Z-replaced-3ab1c9e0d27f.conf     # 被替换下来的旧片段
+│   ├── 20261125T133005Z-published-9f2c1d84b6a0.conf    # 发布成功的新片段
+│   ├── 20261125T133005Z-published-9f2c1d84b6a0.json    # 版本号、操作人、结果
+│   └── …                                                # 超过 UAMP_HISTORY_KEEP 个时淘汰最旧的
+├── staging/                                             # 暂存目录（用完即删）
+├── audit.log                                            # 本机审计日志，一行一条 JSON
+└── publish.lock                                         # 发布互斥锁</code></pre>
+  <p>回滚由 Django 发起：从数据库取出目标版本的完整内容，调用 <code>/v1/rollback</code>，Agent 按与发布完全相同的流程处理（校验 → 备份 → 替换 → 重载 → 验证 → 失败恢复）。因此回滚本身也是安全的：回滚内容有问题时，线上配置保持不变。</p>
+  <p>Agent 与数据库不一致时以数据库为准：Django 每次读取"当前生效配置"时都会把 Agent 读回的文件哈希与当前生效版本的 <code>content_hash</code> 比较，不一致即视为配置漂移并告警，下一次发布会直接覆盖。</p>
+
+  <h3>Django 侧调用</h3>
+  <p>后端通过 Unix socket 调用 Agent，同一份签名逻辑封装在客户端里，业务代码只面对几个语义化方法：</p>
+<pre><code># file: uamp-server/apps/nginx_manager/agent_client.py
+import hashlib, hmac, json, secrets, time
+import httpx
+from django.conf import settings
+
+from common.exceptions import BizError
+from .exceptions import AgentError
+
+class AgentClient:
+    def __init__(self):
+        # 只连 Unix socket；连接 3 秒，整体 60 秒（发布含验证最多需要十几秒）
+        self._http = httpx.Client(transport=httpx.HTTPTransport(uds=settings.AGENT_SOCKET),
+                                  timeout=httpx.Timeout(60.0, connect=3.0))
+
+    def _call(self, method: str, path: str, payload: dict | None = None) -&gt; dict:
+        body = json.dumps(payload).encode() if payload is not None else b""
+        ts, nonce = str(int(time.time())), secrets.token_hex(16)
+        message = b"\n".join([ts.encode(), nonce.encode(), hashlib.sha256(body).hexdigest().encode()])
+        headers = {
+            "X-Agent-Token": settings.AGENT_TOKEN,
+            "X-Agent-Timestamp": ts,
+            "X-Agent-Nonce": nonce,
+            "X-Agent-Signature": hmac.new(settings.AGENT_TOKEN.encode(), message, hashlib.sha256).hexdigest(),
+        }
+        try:
+            resp = self._http.request(method, path, content=body, headers=headers)
+        except httpx.TransportError as exc:
+            raise BizError(30010, detail="Agent 不可达") from exc       # 连接不上 socket
+        data = resp.json()
+        if not data.get("ok"):
+            raise AgentError(data["error"])                              # 保留 Agent 的错误码与明细
+        return data["data"]
+
+    def status(self) -&gt; dict:            return self._call("GET", "/v1/status")
+    def current_config(self) -&gt; dict:    return self._call("GET", "/v1/config")
+    def validate(self, content: str) -&gt; dict:
+        return self._call("POST", "/v1/validate", {"content": content})
+    def publish(self, content: str, version_no: int) -&gt; dict:
+        return self._call("POST", "/v1/publish",
+                          {"content": content, "version_no": version_no,
+                           "content_hash": hashlib.sha256(content.encode()).hexdigest(),
+                           "operator": "uamp-server"})
+    def rollback(self, content: str, version_no: int) -&gt; dict:
+        return self._call("POST", "/v1/rollback", {"content": content, "version_no": version_no})</code></pre>
+  <p>发布在请求内同步完成（包含 Agent 的校验与验证，通常 1–2 秒），管理员在页面上直接看到结果，不需要引入异步任务与轮询。发布前先在 Redis 上获取发布锁，Agent 侧另有文件锁，两层互斥保证不会出现并发发布。</p>
+
+  <h3>状态、日志与审计</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>能力</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>运行状态 <code>GET /v1/status</code></td><td>master 是否存在、worker 数量、nginx 版本、master 启动时间、最近一次由 Agent 完成的重载时间；片段文件的大小、哈希、修改时间；Agent 自身的路径配置与允许网段（供后台只读展示）。Django 缓存 10 秒</td></tr>
+        <tr><td>错误日志 <code>GET /v1/error-log?lines=200</code></td><td>从文件末尾读取指定行数，上限 1000 行，只读；敏感度低但仅对持有 <code>nginx:log:view</code> 权限点的管理员开放</td></tr>
+        <tr><td>本机审计 <code>audit.log</code></td><td>每次操作记录：时间、操作类型、请求来源（socket 对端的用户 id 与组 id；进程 id 跨容器读不到，恒为 0）、结果、耗时、失败原因、是否触发回滚。只追加，不轮转内容；超过 10MB 时轮转保留 3 份</td></tr>
+        <tr><td>日志轮转</td><td>平台日志由宿主机 logrotate 轮转：先把文件改名，再向 nginx 发送 <code>USR1</code> 让它重新打开日志文件，全程不丢记录。<code>/v1/reopen-logs</code> 提供同样的能力，供平台内手动调用。详见<a href="ops.html">运维文档</a></td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>失败场景与处理</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>场景</th><th>Agent 的行为</th><th>线上影响</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>内容未通过安全校验</td><td>拒绝，返回具体原因</td><td>无</td></tr>
+        <tr><td>暂存校验失败</td><td>拒绝，返回带文件与行号的错误</td><td>无，线上文件未被改动</td></tr>
+        <tr><td>替换后回读哈希不一致</td><td>立即恢复备份</td><td>无，未执行重载</td></tr>
+        <tr><td>重载后出现 emerg</td><td>恢复备份并再次重载、验证</td><td>无，期间旧 worker 持续服务</td></tr>
+        <tr><td>回滚后的重载仍失败</td><td>停止操作、记录最高级别审计、返回 <code>PUBLISH_FAILED_ROLLBACK_FAILED</code></td><td>nginx 继续以最后一次成功加载的配置运行，需要人工介入</td></tr>
+        <tr><td>Agent 在替换文件后、重载前崩溃</td><td>下次发布时暂存校验会基于磁盘上的文件进行；磁盘内容与运行中配置不一致会被漂移检测发现</td><td>运行中配置不受影响</td></tr>
+        <tr><td>Agent 不可达</td><td>—</td><td>代理与鉴权完全不依赖 Agent，业务访问不受影响；只影响发布、回滚与状态查询</td></tr>
+        <tr><td>nginx 容器被单独重启</td><td>Agent 与 nginx 共享进程命名空间，随之退出，且不会自动恢复</td><td>用户访问与应用代理不受影响；发布、回滚、状态查询不可用。执行 <code>docker compose up -d</code> 恢复（实测约 8 秒），详见运维文档</td></tr>
+        <tr><td>master 进程不存在</td><td>返回 <code>NGINX_NOT_RUNNING</code></td><td>平台入口本身已不可用，属于 Nginx 故障而非发布问题</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="callout note">
+    <strong>Agent 是旁路组件</strong>鉴权子请求由 Nginx 直接发给 Django，不经过 Agent；Agent 宕机或被停用，用户访问、管理员登录、规则编辑全部照常，只有"发布、回滚、查看 Nginx 状态"三项不可用。
+  </div>
+
+  <h2>工程结构与实测结论</h2>
+  <h3>工程结构</h3>
+<pre><code>uamp-nginx-manager/
+├── app/
+│   ├── __init__.py
+│   ├── main.py            # FastAPI 应用：9 个白名单路由、统一错误响应
+│   ├── settings.py        # 配置项：全部来自环境变量，启动时校验
+│   ├── security.py        # 令牌、签名、时间戳与防重放、请求体大小限制
+│   ├── schemas.py         # 请求与响应模型
+│   ├── nginx.py           # nginx 操作：版本、master 与 worker 进程、信号、重载验证
+│   ├── staging.py         # 暂存校验：复制配置树、改写路径、nginx -t -c
+│   ├── content_guard.py   # 内容校验：大小、控制字符、指令白名单、目标网段
+│   ├── publisher.py       # 发布编排：校验 → 备份 → 替换 → 重载 → 验证 → 回滚
+│   ├── history.py         # 本机历史文件的保存、恢复与淘汰
+│   ├── locking.py         # 文件锁
+│   └── audit.py           # 本机审计日志
+├── tests/
+│   ├── test_security.py
+│   ├── test_content_guard.py
+│   └── test_publisher.py
+├── Dockerfile             # 基于与 nginx 服务相同的基础镜像，加装 Python 运行时
+└── requirements.txt       # fastapi、uvicorn（锁版本）</code></pre>
+
+  <h3>关键行为实测结论</h3>
+  <p>以下结论已在 nginx 1.31.9（主线版）与 1.30.8（稳定版）官方 alpine 镜像上实测，是本设计成立的事实依据：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>结论</th><th>对应设计点</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>候选片段在路径改写之后才放入暂存副本时，片段里的 <code>access_log</code> 仍指向只读的 <code>/var/log/uamp</code>，<code>nginx -t</code> 报 <code>open() "/var/log/uamp/uamp-access.json" failed (30: Read-only file system)</code>；先放入再改写则通过。NAS 上用带三条规则的片段实测</td><td>暂存校验的步骤顺序；上面告警框</td></tr>
+        <tr><td>按 Agent 的实际形态——不接入网络、根文件系统只读、丢弃全部能力后只保留 <code>CHOWN</code> 与 <code>DAC_OVERRIDE</code>、只有两个 tmpfs 与暂存目录可写——把配置树复制到暂存目录、改写 <code>/etc/nginx</code>、<code>/var/log/uamp</code>、<code>/run/uamp</code> 三类前缀后执行 <code>nginx -t -c</code>：通过（重复 30 次全部通过），线上日志与 pid 文件零改动</td><td>暂存校验；Agent 最小权限</td></tr>
+        <tr><td>不改写 pid 与日志路径时，<code>nginx -t</code> 在只读挂载下直接失败（<code>Read-only file system</code>）</td><td>为什么必须做三类改写，而不仅是 include</td></tr>
+        <tr><td>根文件系统只读时，<code>nginx -t</code> 仍会创建 <code>/var/cache/nginx</code> 下的临时目录并 chown 给 nginx 用户：该目录不可写时报 <code>Read-only file system</code>，没有 <code>CHOWN</code> 能力时报 <code>Operation not permitted</code></td><td>Agent 需要两个 tmpfs（<code>/tmp</code>、<code>/var/cache/nginx</code>）与 <code>CHOWN</code>、<code>DAC_OVERRIDE</code> 两项能力</td></tr>
+        <tr><td>暂存校验能发现语法错误与无法解析的目标域名，并给出文件与行号；无法发现"地址可解析但服务未启动"</td><td>配置校验；连通性预检</td></tr>
+        <tr><td>把单个配置文件挂载进容器时，改名替换报 <code>Resource busy</code>；按目录挂载则替换成功</td><td>片段必须按目录共享</td></tr>
+        <tr><td>直接向 master 发送 SIGHUP 加载坏配置：master 在 error.log 写入带文件与行号的 <code>[emerg]</code>，旧 worker 继续服务，请求不受影响</td><td>重载失败检测；发布失败不影响服务</td></tr>
+        <tr><td>恢复文件后再次发送 SIGHUP：worker 进程全部更替，error.log 无新增 emerg</td><td>重载成功的判定信号</td></tr>
+        <tr><td>官方镜像默认把 <code>error.log</code>、<code>access.log</code> 做成指向标准输出与标准错误的软链接，不是真实文件</td><td>平台自带主配置，把日志写到挂载卷中的真实文件</td></tr>
+        <tr><td>不接入网络的容器里执行 <code>nginx -t</code>：配置中只要有需要在加载时解析的域名就失败（<code>server web:8000;</code>、<code>proxy_pass http://data-app/;</code> 均报 <code>host not found in upstream</code>）</td><td>Agent 保持不接入网络的前提；应用目标必须写在变量里，平台后端必须用 <code>resolve</code></td></tr>
+        <tr><td>站点配置与片段都采用运行时解析之后，同样的无网络容器中 <code>nginx -t</code> 直接通过，不需要任何 hosts 记录</td><td>Agent 可以对完整配置做离线校验</td></tr>
+        <tr><td>共享 nginx 网络命名空间的容器可以解析容器名（Docker 内置 DNS），校验同样通过</td><td>曾考虑的替代方案：让 Agent 接入网络以解析域名。为了保留"Agent 不接入任何网络"的隔离性，最终未采用</td></tr>
+        <tr><td>upstream 改写为 edge 网络上的别名 <code>uamp-web</code> 之后，同样的无网络容器中 <code>nginx -t</code> 仍然通过；Agent 容器里 <code>getent hosts web</code> 没有任何结果，确认它确实解析不了名字</td><td>后端别名不影响 Agent 的离线校验</td></tr>
+        <tr><td>通过 Unix socket 读到的对端身份：uid、gid 是调用方容器里的真实值（web 为 1000 / 1000），pid 恒为 0——调用方在另一个进程命名空间里，本命名空间看不到它的进程号</td><td>审计日志的请求来源以 uid、gid 为准</td></tr>
+        <tr><td>单独执行 <code>docker compose restart nginx</code> 后 Agent 停在 Exited（重启策略的那一次重试恰好落在 nginx 尚未起来的窗口里）；<code>docker compose restart nginx nginx-manager</code> 在 Compose v2.40.3 上报 <code>failed to join PID namespace … is not running</code>；<code>docker compose up -d</code> 与 <code>docker compose up -d --force-recreate nginx nginx-manager</code> 都能让两者恢复 healthy，约 8 秒</td><td>nginx 容器重启时的处理；运维文档</td></tr>
+        <tr><td>Agent 镜像在 NAS 上构建：基础镜像经飞牛的镜像加速拉取，<code>apk add python3</code> 与 <code>pip3 install fastapi uvicorn</code> 均可联网完成，86 秒构建完成；基础镜像里的 Python 版本随 Alpine 走（实测为 3.14），Agent 代码不能假定具体的 3.12</td><td>Agent 镜像的构建方式；运行时版本</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

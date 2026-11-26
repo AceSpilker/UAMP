@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>应用与授权管理设计 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>应用与授权管理设计</h1>
+  <p class="lead">应用、分组、门户菜单、授权码、授权分配、使用记录六个管理功能的数据定义、校验规则与业务规则。应用"是什么"由应用表描述，应用"怎么访问"由代理规则表描述，"谁能访问"由授权码与应用的关联描述，三者各管一件事。</p>
+
+  <h2>应用管理</h2>
+  <h3>字段归属</h3>
+  <div class="callout note">
+    <strong>应用与代理规则的分工</strong>需求书中应用信息与代理规则都列出了访问路径、目标协议、地址、端口、路径与转发模式。为避免两处维护同一份数据，本设计规定：<strong>转发相关字段只存放在代理规则表</strong>；应用表只存业务属性。新增应用的表单把两部分放在一起填写，保存时同时创建应用与它的主代理规则。应用接口返回时把主规则的接入字段一并带出，对前端而言体验与"一张表单"一致。
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>取值与校验</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code</code> 应用编码</td><td>必填，唯一，<code>^[A-Z][A-Z0-9_]{1,63}$</code></td><td>创建后不可修改；用于日志、鉴权响应头与代码引用</td></tr>
+        <tr><td><code>name</code> 应用名称</td><td>必填，≤ 128 字符</td><td>门户卡片与后台列表显示</td></tr>
+        <tr><td><code>icon</code> 应用图标</td><td>可选，上传图片或图标地址</td><td>建议 128×128 的 PNG / SVG；未上传时按编码首字母生成默认图标</td></tr>
+        <tr><td><code>description</code> 应用描述</td><td>可选，≤ 512 字符</td><td>门户卡片上的一句话说明</td></tr>
+        <tr><td><code>group_id</code> 所属分组</td><td>可选</td><td>为空时在门户归入"其他应用"；分组被删除时自动置空</td></tr>
+        <tr><td><code>sort</code> 排序</td><td>整数，默认 0</td><td>同组内升序；在"应用菜单管理"中调整</td></tr>
+        <tr><td><code>is_active</code> 启用状态</td><td>开 / 关，默认开</td><td>关闭后：门户不再展示、鉴权接口返回 403、健康检查停止，但其代理规则仍保留在配置中</td></tr>
+        <tr><td><code>show_in_portal</code> 显示在门户</td><td>开 / 关，默认开</td><td>只控制门户菜单是否展示，不影响直接通过路径访问</td></tr>
+        <tr><td><code>health_enabled</code> / <code>health_path</code></td><td>开 / 关，默认开；路径默认 <code>/</code></td><td>是否参与定时健康检查，以及探测路径（与主规则的目标地址拼接）</td></tr>
+        <tr><td>健康摘要</td><td>系统维护，只读</td><td>最近检查时间、健康状态、最近状态码、响应耗时、最近错误</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>业务规则</h3>
+  <ul>
+    <li><strong>编码不可变</strong>：编码会写入访问日志与操作记录，修改会造成历史数据无法对应。</li>
+    <li><strong>禁用立即生效</strong>：保存后立即删除"启用应用"缓存，在线用户的下一次请求即被拒绝，不需要重新发布 Nginx 配置。</li>
+    <li><strong>删除为逻辑删除</strong>：删除前二次确认并列出影响范围——关联了多少授权码、有多少条代理规则会被一并停用、是否需要重新发布配置。删除后：其全部代理规则停用、授权关联移除、在线会话失去该应用（下一次请求即 403）、健康检查停止。</li>
+    <li><strong>至少一条规则</strong>：新建应用时自动创建主规则；主规则被删除时自动把该应用剩余规则中 id 最小的一条提升为主规则；没有任何启用规则的应用不出现在门户菜单中。</li>
+    <li><strong>立即检查</strong>：详情与列表提供"立即检查"，触发一次健康检查任务并刷新摘要，不等待下一个调度周期。</li>
+    <li><strong>图标上传</strong>：只接受 PNG / JPEG / SVG，≤ 512 KB；文件重命名后存放于媒体卷的 <code>app-icons/</code> 目录，不保留原始文件名。</li>
+  </ul>
+
+  <h2>应用分组管理</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code> 分组名称</td><td>必填，同一父级下唯一</td></tr>
+        <tr><td><code>code</code> 分组编码</td><td>必填，唯一，创建后不可修改</td></tr>
+        <tr><td><code>icon</code> 分组图标</td><td>可选，门户分组标题前的小图标</td></tr>
+        <tr><td><code>sort</code> 排序</td><td>决定门户中分组的先后顺序；支持拖拽排序</td></tr>
+        <tr><td><code>is_active</code> 状态</td><td>停用的分组在门户中隐藏，其下应用归入"其他应用"展示</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>分组只用于后台管理与门户展示，<strong>不参与权限判断</strong>：授权的最小粒度是应用，把应用移到另一个分组不影响任何授权码的访问范围。初始化时预置五个分组：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编码</th><th>名称</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>DATA_MGMT</code></td><td>数据管理</td><td>数据类系统</td></tr>
+        <tr><td><code>BIZ_MGMT</code></td><td>业务管理</td><td>业务类系统</td></tr>
+        <tr><td><code>OPS_TOOL</code></td><td>运维工具</td><td>运维类工具</td></tr>
+        <tr><td><code>DEV_TOOL</code></td><td>开发工具</td><td>开发类工具</td></tr>
+        <tr><td><code>OTHER</code></td><td>其他应用</td><td>内置分组，不可删除；未指定分组的应用归入此处</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>预置分组可以改名、换图标、排序，但不可删除；自定义分组可删除，删除时组内应用必须为 0，否则提示先迁移。</li>
+    <li>分组为一级结构，不做多级嵌套；确有多级需求时用编码前缀约定区分。</li>
+  </ul>
+
+  <h2>应用菜单与门户展示</h2>
+  <p>门户菜单由服务端生成：以"当前会话 → 授权码 → 已授权应用"为数据源，叠加应用的启用状态、显示开关与排序，再按分组组织。前端只负责渲染。</p>
+  <ol>
+    <li>取当前会话对应的授权码，读取已授权的应用 id 集合（走授权范围缓存）；</li>
+    <li>筛出 <code>is_active</code> 且 <code>show_in_portal</code> 为真的应用，并要求至少有一条启用的主规则；</li>
+    <li>按分组聚合，分组按 <code>sort</code> 升序，组内应用按 <code>sort</code> 升序、再按 id 升序；</li>
+    <li>丢弃没有应用的分组；分组停用或为空的应用归入"其他应用"；</li>
+    <li>每项输出应用编码、名称、图标、描述、访问地址（主规则路径加末尾斜杠）。</li>
+  </ol>
+<pre><code>GET /api/v1/portal/apps/
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "groups": [
+      {
+        "code": "DATA_MGMT", "name": "数据管理", "icon": "",
+        "apps": [
+          { "code": "DATA_SYS",    "name": "数据管理系统", "icon": "/api/v1/media/app-icons/1.png",
+            "description": "业务数据的录入、查询与维护", "url": "/data/" },
+          { "code": "ANALYSIS_SYS", "name": "数据分析系统", "icon": "",
+            "description": "多维报表与可视化分析", "url": "/analysis/" }
+        ]
+      },
+      { "code": "BIZ_MGMT", "name": "业务管理", "icon": "", "apps": [] }
+    ]
+  }
+}</code></pre>
+  <p>"应用菜单管理"页面不新增数据表：它是对分组排序、应用排序与显示开关的集中编辑视图，保存后门户立即按新顺序展示（菜单接口不走缓存，或缓存随保存主动失效）。</p>
+
+  <h2>授权码管理</h2>
+  <h3>字段</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code> / <code>remark</code></td><td>名称必填；备注用于说明用途、发放对象</td></tr>
+        <tr><td><code>code_kind</code> / <code>prefix</code> / <code>code_hint</code> / <code>code_hash</code></td><td>系统生成或自定义、生成前缀（自定义时为空）、掩码、哈希（见<a href="auth-design.html">授权验证</a>）</td></tr>
+        <tr><td><code>status</code></td><td>待启用（0）/ 正常（1）/ 已禁用（2）。"已过期""已达上限"由有效期和使用次数实时计算</td></tr>
+        <tr><td><code>start_at</code> / <code>expire_at</code></td><td>生效与结束时间，均可为空（空 = 不限）。结束时间早于生效时间不允许保存</td></tr>
+        <tr><td><code>max_usage</code> / <code>usage_count</code></td><td>最大使用次数（0 = 不限）与累计成功验证次数</td></tr>
+        <tr><td><code>max_concurrent_sessions</code></td><td>最大并发会话数（0 = 不限）</td></tr>
+        <tr><td><code>session_duration_minutes</code></td><td>会话时长（分钟）：用这个授权码登录后，多长时间没有使用才需要重新验证，期间有活动会自动续期。范围 1 分钟到系统参数 <code>session.max_duration_minutes</code>（默认 365 天），新建时默认 7 天</td></tr>
+        <tr><td><code>created_by</code></td><td>创建管理员</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>操作与规则</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>操作</th><th>规则</th><th>对在线会话的影响</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>生成</td><td>两种方式二选一。<strong>系统生成</strong>：填写前缀与数量，一次最多 100 个，共用名称与同一套参数；<strong>自定义</strong>：管理员自己录入一个授权码，规则见<a href="auth-design.html">授权验证</a>。生成后弹出明文结果，只展示一次；初始状态为待启用，可在生成时选择"生成后立即启用"</td><td>无</td></tr>
+        <tr><td>重新生成</td><td>结果弹窗里的按钮，只对系统生成可用：作废刚生成的这一批（此时还没有分发出去），按相同设置再生成一批；需要二次确认。自定义授权码没有这个按钮</td><td>无（这一批还没有会话）</td></tr>
+        <tr><td>启用</td><td>仅当未过期、未达使用上限时可用</td><td>无</td></tr>
+        <tr><td>禁用</td><td>二次确认，确认框显示在线会话数</td><td>立即全部失效</td></tr>
+        <tr><td>延期</td><td>修改结束时间，可延长也可缩短；缩短到当前时间之前等同于提前失效</td><td>结束时间早于会话过期时间的，会话随之失效</td></tr>
+        <tr><td>提前失效</td><td>把结束时间设为当前时间，二次确认</td><td>立即全部失效</td></tr>
+        <tr><td>重新签发</td><td>换一个新的授权码明文并替换哈希，其他参数不变。可以选"系统生成"，也可以选"自定义"后自己录入；二次确认；新明文展示一次</td><td>立即全部失效（旧明文若已泄露也随之作废）</td></tr>
+        <tr><td>强制下线</td><td>可下线单个会话，也可一键下线该授权码的全部会话</td><td>被选中的会话立即失效</td></tr>
+        <tr><td>编辑</td><td>名称、备注、有效期、使用次数上限、并发上限、会话时长可改；授权码明文本身不可改（需用重新签发）</td><td>缩短有效期可能使会话失效；调小会话时长只影响之后建立的会话</td></tr>
+        <tr><td>删除</td><td>逻辑删除，二次确认并列出在线会话数</td><td>立即全部失效，授权关联一并移除</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>列表的"状态"列展示实时计算结果，顺序为：已禁用 → 已过期 → 已达上限 → 待启用 → 未生效 → 正常。</li>
+    <li>"待启用"表示管理员尚未放行；"未生效"表示已启用但还没到开始时间，两者都拒绝验证，提示不同。</li>
+    <li>使用次数上限只能调大不能调小到低于当前已用次数，避免出现"改完即失效"的意外；需要立即阻断时使用禁用。</li>
+  </ul>
+
+  <h2>授权权限分配</h2>
+  <p>授权码与应用为多对多，关联表只存两者 id。分配页面提供两种视角，结果等价：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>视角</th><th>适用场景</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>按授权码</td><td>给某张授权码增减应用</td><td>左侧选授权码，右侧在应用树上勾选；勾选分组即全选组内应用</td></tr>
+        <tr><td>按应用</td><td>新应用上线后批量授权</td><td>左侧选应用，右侧勾选授权码</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>保存采用"整体替换"语义：提交勾选结果的完整集合，服务端在一个事务内计算差集并增删关联记录。</li>
+    <li>保存前页面显示"将影响 N 个在线会话"；保存后立即删除对应授权码的授权范围缓存，在线用户下一次请求即按新范围判断。</li>
+    <li>已停用的应用在勾选树中置灰但保留已有勾选，应用重新启用后授权自动恢复，不需要再配一遍。</li>
+    <li>没有任何授权应用的授权码无法通过验证；移除某授权码的最后一个应用时给出提醒。</li>
+    <li>分配变更写操作日志，记录增加与移除的应用编码。</li>
+  </ul>
+
+  <h2>使用记录与会话管理</h2>
+  <h3>授权使用记录</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>时间、来源 IP、设备信息</td><td>设备由 User-Agent 解析为"浏览器 / 操作系统 / 类型"摘要，原文另行保留</td></tr>
+        <tr><td>授权码、掩码</td><td>关联到授权码记录；验证的授权码不存在时为空，只保留掩码</td></tr>
+        <tr><td>结果、失败原因</td><td>成功 / 失败；失败原因对应<a href="business-flow.html">验证判定顺序</a>中的错误码</td></tr>
+        <tr><td>关联会话</td><td>验证成功时记录会话 id，可据此查到会话的创建与结束时间</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>使用记录只增不改，按时间范围、结果、授权码名称、IP 筛选，支持导出。保留期与访问日志一致，到期由清理任务删除。</p>
+  <h3>会话管理</h3>
+  <ul>
+    <li>授权码详情与"在线 / 并发"列可查看该授权码的会话列表：会话 id、状态、来源 IP、设备、创建时间、最近活动、过期时间、结束原因。</li>
+    <li>管理员可强制下线单个会话或全部会话；操作写操作日志。</li>
+    <li>会话列表默认只显示 active，可切换查看最近 7 天已结束的会话。</li>
+    <li>会话的生命周期与状态转换见<a href="business-flow.html">业务流程设计</a>。</li>
+  </ul>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

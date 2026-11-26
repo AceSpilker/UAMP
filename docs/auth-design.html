@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>授权验证与权限控制 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>授权验证与权限控制</h1>
+  <p class="lead">两套身份、三道防线：授权用户凭授权码进入，管理员凭账号密码进入；门户菜单由服务端决定、应用访问由 Nginx 逐请求鉴权、后台操作按角色权限点校验。任何一道防线都不依赖前端隐藏。</p>
+
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>授权码</b><span>系统生成或自定义 · 只存哈希</span></div>
+      <span class="dg-h"><i>验证成功</i></span>
+      <div class="dg-box dg-c-blue"><b>授权会话</b><span>HttpOnly Cookie · 服务端可吊销</span></div>
+      <span class="dg-h"><i>每个应用请求</i></span>
+      <div class="dg-box dg-c-blue"><b>Nginx auth_request</b><span>代理前先鉴权</span></div>
+      <span class="dg-h"><i>子请求</i></span>
+      <div class="dg-box dg-c-violet"><b>鉴权接口</b><span>会话 → 授权码 → 应用授权</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>管理员</b><span>账号密码 · 角色</span></div>
+      <span class="dg-h"><i>登录</i></span>
+      <div class="dg-box dg-c-green"><b>后台会话</b><span>HttpOnly Cookie · 30 分钟</span></div>
+      <span class="dg-h"><i>每次后台请求</i></span>
+      <div class="dg-box dg-c-green"><b>Django 权限类</b><span>会话认证 + 权限点校验</span></div>
+      <span class="dg-h"><i>审计</i></span>
+      <div class="dg-box dg-c-violet"><b>操作日志</b><span>所有写操作</span></div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>防线</th><th>保护对象</th><th>实现</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>第一道：授权码验证</td><td>进入平台的资格</td><td>授权码哈希比对 + 有效性逐项判定，通过后创建服务端会话</td></tr>
+        <tr><td>第二道：应用访问鉴权</td><td>每个接入应用的每一次请求</td><td>Nginx <code>auth_request</code> 向 Django 发内部子请求，按会话、授权码、应用授权三步核对</td></tr>
+        <tr><td>第三道：后台权限控制</td><td>管理后台的每个接口</td><td>Django 会话认证 + 角色权限点；菜单显隐使用同一套权限点</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>授权码设计</h2>
+  <h3>格式与生成</h3>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-violet"><b>前缀</b><span>系统参数，默认 UAMP</span></div>
+      <span class="dg-h"><i>-</i></span>
+      <div class="dg-box dg-c-violet"><b>5 位</b><span>随机</span></div>
+      <span class="dg-h"><i>-</i></span>
+      <div class="dg-box dg-c-violet"><b>5 位</b><span>随机</span></div>
+      <span class="dg-h"><i>-</i></span>
+      <div class="dg-box dg-c-violet"><b>5 位</b><span>随机</span></div>
+      <span class="dg-h"><i>-</i></span>
+      <div class="dg-box dg-c-violet"><b>5 位</b><span>随机</span></div>
+    </div>
+  </div>
+  <ul>
+    <li>正文 20 位，字符集为 32 个字符（数字 + 大写字母，去掉易混淆的 I、L、O、U），每个字符 5 位熵，共 100 位随机熵，无法靠在线穷举猜中。</li>
+    <li>前缀可由管理员在生成时指定（如按合作方区分），长度 1–8 位，仅允许大写字母与数字。默认值取系统参数 <code>authcode.prefix</code>。</li>
+    <li>用 <code>secrets</code> 生成，每个字符独立抽样；展示时按 5 位一组用连字符分隔。</li>
+    <li>验证前先规范化：转大写、去掉空格、连字符与下划线。因此用户带不带分隔符、大小写是否正确都能通过。</li>
+    <li>生成之后还可以"重新生成"（作废本批、按相同设置再来一批），也可以改为自定义，规则见下文。</li>
+  </ul>
+<pre><code># apps/authorization/services/code.py
+import hashlib, hmac, re, secrets
+from django.conf import settings
+
+ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"      # 32 个字符，5 位熵
+BODY_LENGTH = 20
+GENERATED_RE = re.compile(r"^(?P&lt;prefix&gt;[A-Z0-9]{1,8})(?P&lt;body&gt;[A-Z0-9]{20})$")
+CUSTOM_RE = re.compile(r"^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{8,32}$")
+
+def normalize(raw: str) -&gt; str:
+    """转大写、去掉空白与分隔符。验证、查重、计算摘要都用这个形式。"""
+    return re.sub(r"[\s\-_]", "", raw).upper()
+
+def display(code: str, kind: str) -&gt; str:
+    """展示用：系统生成的授权码按 5 位一组加连字符，自定义授权码原样显示。
+    按授权码记录里的 kind 判断，不用正则猜：21–28 位的自定义授权码长得和系统生成的一样。"""
+    if kind != "generated":
+        return code
+    head, body = code[:-BODY_LENGTH], code[-BODY_LENGTH:]
+    return head + "-" + "-".join(body[i:i + 5] for i in range(0, BODY_LENGTH, 5))
+
+def generate(prefix: str) -&gt; str:
+    body = "".join(secrets.choice(ALPHABET) for _ in range(BODY_LENGTH))
+    return normalize(prefix) + body
+
+def has_run(text: str, n: int = 4) -&gt; bool:
+    """是否含 n 个连续递增或递减的字符，如 1234、ABCD、DCBA。"""
+    steps = [ord(b) - ord(a) for a, b in zip(text, text[1:])]
+    return any(s != 0 and steps[i:i + n - 1] == [s] * (n - 1) for i, s in enumerate(steps[:len(steps) - n + 2]))
+
+def validate_custom(raw: str) -&gt; str:
+    """校验管理员录入的自定义授权码，返回规范形式；不合法时抛 BizError。"""
+    code = normalize(raw)
+    if not CUSTOM_RE.fullmatch(code) or re.search(r"(.)\1{3}", code) or has_run(code):
+        raise BizError(20014)                       # 长度、字符或复杂度不符合要求
+    return code
+
+def hash_code(code: str) -&gt; str:
+    """HMAC-SHA256(服务端密钥, 规范化授权码) 的十六进制摘要，64 位。"""
+    return hmac.new(settings.AUTH_CODE_PEPPER.encode(), normalize(code).encode(), hashlib.sha256).hexdigest()</code></pre>
+  <h3>存储与比对</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>数据</th><th>存储内容</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code_hash</code></td><td>HMAC-SHA256 摘要，唯一索引</td><td>单向不可逆；混入服务端密钥（环境变量 <code>AUTH_CODE_PEPPER</code>），数据库泄露也无法反推出授权码</td></tr>
+        <tr><td><code>code_kind</code></td><td>0 系统生成 / 1 自定义</td><td>决定掩码的取法，以及结果弹窗里是否出现"重新生成"</td></tr>
+        <tr><td><code>code_hint</code></td><td>系统生成取正文第一组 5 位；自定义取前 4 位</td><td>仅供列表展示与人工核对，形如 <code>ABCDE-*****</code>、<code>ABCD-****</code>，不足以还原完整授权码</td></tr>
+        <tr><td>明文</td><td>不落库、不写日志</td><td>只在生成、重新生成或重新签发的响应里返回一次；使用记录与操作日志中只出现掩码</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>验证时计算规范化授权码的摘要并按唯一索引等值查询，再比较完整摘要。系统生成时若摘要冲突（概率可忽略），由唯一索引拦截后自动重试；自定义授权码冲突时不重试，直接提示"已被使用"。</p>
+  <h3>自定义授权码</h3>
+  <p>除了系统生成，管理员也可以自己指定授权码，便于按内部约定命名（如项目代号加年份）。自定义授权码同样只存摘要，验证路径与系统生成的完全一样，只是录入时多一道规则校验：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>规则</th><th>要求</th><th>不满足时的错误码</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>开关</td><td>系统参数 <code>authcode.custom_enabled</code> 为真</td><td>20016</td></tr>
+        <tr><td>长度与字符</td><td>8–32 位，只含字母与数字；保存为大写</td><td>20014</td></tr>
+        <tr><td>复杂度</td><td>至少各含一个字母和一个数字；同一字符不连续出现 4 次；不含 4 位及以上的顺排或倒排（如 <code>1234</code>、<code>ABCD</code>、<code>DCBA</code>）</td><td>20014</td></tr>
+        <tr><td>唯一</td><td>规范化后的摘要不与任何已有授权码相同，已逻辑删除的也算占用</td><td>20015</td></tr>
+        <tr><td>数量</td><td>一次录入一个，不参与批量</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li>录入框自动转大写并过滤掉其他字符，管理员看到的就是要保存的形式。用户验证时大小写、分隔符都可以忽略，与系统生成的授权码一致。</li>
+    <li>自定义授权码的强度取决于取值，弱于系统生成，适合内部约定、便于记忆的场景；对外发放仍建议系统生成。无论哪种授权码，验证失败都按来源 IP 限流。</li>
+    <li>是否自定义记在 <code>code_kind</code> 字段里，列表用"自定义"标签区分，掩码取前 4 位。</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>密钥不可随意更换</strong><code>AUTH_CODE_PEPPER</code> 一旦投入使用就不能更换，否则所有已签发的授权码全部失效。部署时生成并妥善保管，见<a href="deploy.html">部署文档</a>。
+  </div>
+
+  <h2>授权码验证</h2>
+  <p>判定顺序与提示见<a href="business-flow.html">业务流程</a>，这里说明实现要点：所有检查与写入在一个数据库事务内完成，对授权码行加锁，保证"使用次数"与"并发会话数"在高并发验证下不被突破。</p>
+<pre><code># apps/authorization/services/verify.py
+def verify(raw_code: str, ip: str, user_agent: str) -&gt; tuple[AuthSession, str]:
+    """返回 (会话, 会话令牌明文)。失败统一抛 BizError，并写使用记录。"""
+    code = normalize(raw_code)                                   # 系统生成与自定义走同一条验证路径
+    if not (GENERATED_RE.fullmatch(code) or CUSTOM_RE.fullmatch(code)):
+        raise usage_log_failure(None, ip, user_agent, reason=20001)
+    login_throttle.check(ip)                                   # IP 维度验证频率
+    auth_code = AuthCode.objects.filter(code_hash=hash_code(code)).first()
+    if auth_code is None:
+        login_throttle.fail(ip)
+        raise usage_log_failure(None, ip, user_agent, reason=20001)
+
+    try:
+        with transaction.atomic():
+            auth_code = AuthCode.objects.select_for_update().get(pk=auth_code.pk)
+            reason = effective_problem(auth_code)                   # 状态、有效期、使用次数
+            if reason:
+                raise BizError(reason)
+            if not authorized_app_ids(auth_code):                   # 至少一个启用中的应用
+                raise BizError(20008)
+            if auth_code.max_concurrent_sessions:
+                online = AuthSession.objects.filter(
+                    code=auth_code, status="active", expires_at__gt=timezone.now()).count()
+                if online &gt;= auth_code.max_concurrent_sessions:
+                    raise BizError(20007)
+            AuthCode.objects.filter(pk=auth_code.pk).update(usage_count=F("usage_count") + 1)
+            session, token = create_session(auth_code, ip, user_agent)
+    except BizError as exc:
+        # 事务已回滚（使用次数、会话都没有写入），在这里补一条失败记录
+        raise usage_log_failure(auth_code, ip, user_agent, reason=exc.code)
+
+    usage_log_success(auth_code, session)
+    login_throttle.reset(ip)
+    return session, token</code></pre>
+  <ul>
+    <li><strong>使用次数</strong>：验证成功一次加一，达到上限后拒绝新的验证；已建立的会话不受影响。</li>
+    <li><strong>并发会话数</strong>：统计"状态为 active 且未过期"的会话数，新会话超出上限即拒绝（默认策略），不挤掉已有会话。</li>
+    <li><strong>验证频率</strong>：按来源 IP 在 Redis 计数，默认 5 分钟内失败 10 次则拒绝该 IP 15 分钟（阈值取系统参数）。按 IP 而不是按授权码计数，是因为验证前不知道用户输入的是哪个授权码。</li>
+    <li><strong>失败也留痕</strong>：每次验证无论成败都写一条使用记录，记录掩码、原因、IP、设备；不存在的授权码不记录原始输入。</li>
+    <li><strong>来源校验</strong>：验证与退出接口要求 <code>Origin</code> 头与平台域名一致，防止第三方页面诱导用户的浏览器提交验证请求。</li>
+  </ul>
+
+  <h2>会话管理</h2>
+  <h3>数据结构</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>数据</th><th>存放位置</th><th>内容与作用</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>会话记录</td><td>MySQL <code>auth_session</code></td><td>会话 id、令牌哈希、授权码 id、会话时长、状态、来源 IP、设备、创建 / 最近活动 / 过期 / 结束时间、结束原因。用于审计、并发计数、管理员查看；也是会话的权威数据，Redis 里的热数据丢了由它重建</td></tr>
+        <tr><td>会话热数据</td><td>Redis <code>uamp:sess:{token_hash}</code></td><td>会话 id、授权码 id、过期时间。键的存活期等于会话剩余有效期，到期自动消失。它只是热数据：键被淘汰或 Redis 重启后，由会话记录回填</td></tr>
+        <tr><td>授权范围</td><td>Redis <code>uamp:authz:{code_id}</code></td><td>授权码状态、有效期、已授权的应用 id 集合。授权码或关联关系变更时主动删除</td></tr>
+        <tr><td>启用应用</td><td>Redis <code>uamp:apps:active</code></td><td>当前启用中的应用 id 集合。应用启停时主动删除</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>浏览器侧只有一枚 Cookie：<code>uamp_session</code>，值为 32 字节随机令牌。服务端只保存令牌的哈希，Redis 未命中时回查 MySQL 并回填。每次验证成功都签发全新令牌并让旧令牌失效，不存在会话固定问题。</p>
+  <p>回查数据库这条路径同时承担了容错：平台的 Redis 是外部实例，键可能被淘汰，实例也可能重启或丢掉最近几分钟的写入。无论哪一种，在线会话都不会失效——下一个请求回查数据库并回填，用户无感。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Cookie</th><th>HttpOnly</th><th>Secure</th><th>SameSite</th><th>Path</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>uamp_session</code></td><td>是</td><td>是</td><td>Lax</td><td><code>/</code></td><td>授权会话。Lax 保证用户从外部链接点进应用页面时 Cookie 仍然随请求发送；页面脚本读不到它</td></tr>
+        <tr><td><code>uamp_admin_session</code></td><td>是</td><td>是</td><td>Strict</td><td><code>/api/v1</code></td><td>后台会话。Path 限定在接口前缀下，不会随应用页面的请求发送出去</td></tr>
+        <tr><td><code>csrftoken</code></td><td>否</td><td>是</td><td>Strict</td><td><code>/api/v1</code></td><td>后台 CSRF 令牌，前端读出后放入 <code>X-CSRFToken</code> 请求头</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>会话时长与自动续期</h3>
+  <ul>
+    <li><strong>会话时长按授权码设置</strong>：每个授权码有自己的会话时长（<code>session_duration_minutes</code>），新建时默认取系统参数 <code>session.default_duration_minutes</code>（7 天）。验证成功创建会话时，把当时的时长记在会话上，之后调整授权码的时长只影响新会话。</li>
+    <li><strong>过期时间</strong> = min（最近活动时间 + 会话时长，授权码结束时间）。没有"最长寿命"：只要一直在用，会话就一直有效。</li>
+    <li><strong>自动续期</strong>：下面三种行为都算活动，每次活动都把过期时间按"当前时间 + 会话时长"重新计算，不需要用户点任何按钮——经 Nginx 代理的应用请求（鉴权通过）、门户自己的接口请求、门户页面的续期心跳（页面前台且最近 5 分钟内有操作时，每 60 秒一次）。用户在应用内持续操作时不会被中途踢出。</li>
+    <li><strong>写库节流</strong>：Redis 中的过期时间每次续期都更新；MySQL 中的最近活动时间与过期时间至多每 60 秒落库一次，会话结束时补齐。Redis 的热数据丢失时，数据库里的过期时间最多比真实值早 60 秒，回填后的会话可能提前这一小段时间过期，用户重新验证即可。</li>
+    <li><strong>总开关</strong>：系统参数 <code>session.renew_enabled</code> 关闭后不自动续期，会话在"登录时间 + 会话时长"到期，心跳接口原样返回过期时间。</li>
+  </ul>
+  <div class="callout warn">
+    <strong>会话可以很长，吊销手段要熟悉</strong>会话时长最长可设为一年，也没有最长寿命，代价是一枚被盗的 Cookie 只要持续使用就一直有效。平台不靠"到期"来控制这种风险，而是靠随时可以吊销：禁用、提前失效、重新签发授权码会结束其全部会话，管理员也可以对单个会话强制下线；并发会话数有上限，使用记录与访问日志可以追溯。需要硬性截止时间时，用授权码的结束时间。
+  </div>
+  <h3>失效与吊销</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>触发事件</th><th>处理</th><th>生效时机</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>用户退出</td><td>删除 Redis 键，会话置为 ended，清除浏览器 Cookie</td><td>立即</td></tr>
+        <tr><td>超时无活动</td><td>Redis 键到期失效；定时任务把记录置为 expired</td><td>到期即失效</td></tr>
+        <tr><td>授权码被禁用、过期、提前失效、重新签发、删除</td><td>批量把该授权码下 active 会话置为 revoked，删除对应 Redis 键</td><td>下一次请求即返回 401</td></tr>
+        <tr><td>授权范围调整</td><td>删除 <code>uamp:authz:{code_id}</code></td><td>下一次请求即按新范围判断</td></tr>
+        <tr><td>授权码的会话时长被调小</td><td>不改动已有会话</td><td>只对之后建立的会话生效</td></tr>
+        <tr><td>管理员强制下线</td><td>删除指定会话的 Redis 键，记录置为 revoked</td><td>立即</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>应用访问鉴权</h2>
+  <p>用户即使知道应用的访问路径，也必须经过服务端验证。平台在站点配置的 <code>server</code> 级统一开启 <code>auth_request</code>，每个应用路径对应的 <code>location</code> 自动继承：Nginx 在转发之前先向 Django 的内部接口发一个子请求，只有返回 2xx 才继续代理。Nginx 侧配置见<a href="nginx-config.html">Nginx 代理与动态配置</a>，这里是 Django 侧的实现。</p>
+<pre><code># apps/permission/views.py
+class AuthVerifyView(APIView):
+    """Nginx auth_request 子请求。子请求固定为 GET，携带原始请求的 Cookie 与自定义头。"""
+    authentication_classes = []            # 不走 DRF 认证，直接读 Cookie
+    permission_classes = [InternalOnly]    # 只接受来自 Nginx 的内部调用
+    throttle_classes = []
+
+    def get(self, request):
+        session = SessionStore.load(request.COOKIES.get("uamp_session", ""))
+        if session is None:                                     # ① 会话不存在或已过期
+            return HttpResponse(status=401)
+
+        reason = session.code_problem()                         # ② 授权码当前是否有效
+        if reason:
+            SessionStore.revoke(session, reason=reason)
+            return HttpResponse(status=401)
+
+        rule = RouteMatcher.match(request.headers.get("X-Original-URI", ""))
+        app = rule.application if rule else None                # ③ 按 URI 找到应用
+        if app is None or not app.is_active:
+            return HttpResponse(status=403)
+
+        if app.id not in session.app_ids():                     # ④ 应用是否在授权范围内
+            return HttpResponse(status=403)
+
+        SessionStore.touch(session)                             # ⑤ 自动续期：按会话记录的时长顺延过期时间
+        return HttpResponse(status=200, headers={
+            "X-Uamp-Session": session.public_id,                # 写入访问日志，用于关联会话
+            "X-Uamp-Code": session.code_public_id,
+            "X-Uamp-App": app.code,
+        })</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>鉴权接口返回</th><th>Nginx 的处理</th><th>用户看到的结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>200</td><td>继续代理，并把响应头里的会话标识写入访问日志</td><td>应用页面</td></tr>
+        <tr><td>401</td><td>交给 <code>@uamp_unauthenticated</code> 处理</td><td>页面导航：跳到验证页并带回跳地址；接口请求：401 JSON</td></tr>
+        <tr><td>403</td><td>交给 <code>@uamp_forbidden</code> 处理</td><td>页面导航：跳到门户并提示无权限；接口请求：403 JSON</td></tr>
+        <tr><td>其他（含 500）</td><td>直接返回 500</td><td>服务异常，不放行</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>区分页面导航与接口请求</h3>
+  <p>同是 401，浏览器地址栏打开页面时应该跳转到验证页，应用里的接口调用则应该收到 401 状态码。如果直接返回 302，接口会拿到一个 200 的 HTML，应用前端无法识别。因此失败处理也交给 Django 按请求特征区分：</p>
+<pre><code># apps/permission/views.py
+def is_page_navigation(request) -&gt; bool:
+    dest = request.headers.get("Sec-Fetch-Dest")
+    if dest:                                       # 现代浏览器都会带
+        return dest == "document"
+    accept = request.headers.get("Accept", "")
+    return "text/html" in accept and "application/json" not in accept   # 旧浏览器兜底
+
+def unauthenticated(request):
+    uri = request.headers.get("X-Original-URI", "/")
+    resp = HttpResponse(status=401)
+    resp.delete_cookie("uamp_session")             # 清掉已失效的 Cookie
+    if request.method == "GET" and is_page_navigation(request):
+        return HttpResponseRedirect(f"/?redirect={quote(uri, safe='')}")
+    resp.content = json.dumps({"code": 20011, "message": "会话未登录或已失效", "data": {"redirect": "/"}})
+    resp["Content-Type"] = "application/json"
+    return resp</code></pre>
+  <p>跳转地址由 Django 生成并对原始地址做完整编码，因此带查询串的深链接（如 <code>/data/list?page=2&amp;kw=a</code>）也能在验证后准确回跳。回跳地址只接受以单个 <code>/</code> 开头的站内路径，防止被利用为开放重定向。</p>
+  <h3>权限缓存与即时生效</h3>
+  <ul>
+    <li>鉴权接口是每个应用请求都会走的热路径，必须尽量只读 Redis：会话热数据 → 授权范围缓存 → 启用应用缓存，三层都命中时不访问 MySQL。</li>
+    <li>缓存的正确性靠"写操作主动失效"保证，而不是靠短过期时间：授权范围或应用启停一旦变更，立即删除对应缓存键，在线用户的下一次请求就按新状态判断。</li>
+    <li>缓存仍然设置过期时间（5 分钟）作为兜底，防止删除失败导致脏数据长期存在。</li>
+    <li><strong>Redis 不可用时</strong>（连接失败、超时）：读缓存一律按未命中处理，回查数据库并照常给出结论——鉴权接口变慢，但在线用户的应用访问不中断。授权验证与后台登录依赖 Redis 里的失败计数，这两个入口在 Redis 不可用期间直接返回"服务暂不可用"：宁可暂时拒绝新的验证与登录，也不在失去计数能力时放行。</li>
+    <li>鉴权接口不启用 DRF 限流，否则应用的高频静态资源请求会被误伤；它自身不暴露在外，只能由 Nginx 发起。</li>
+  </ul>
+
+  <h2>管理员认证与角色权限</h2>
+  <ul>
+    <li><strong>认证方式</strong>：沿用 Django 自带认证（密码 PBKDF2 哈希）与服务端会话，管理员模型扩展自 <code>AbstractUser</code>，对应表 <code>sys_admin</code>。</li>
+    <li><strong>登录</strong>：先检查来源 IP 是否在后台白名单内，再依次检查账号锁定、启用状态、密码。失败按账号与 IP 两个维度计数，默认 5 分钟内 5 次失败锁定 10 分钟。</li>
+    <li><strong>后台会话</strong>：30 分钟无操作过期；Cookie 为 HttpOnly + Secure + SameSite=Strict；所有非 GET 请求启用 CSRF 校验与 Origin 校验。</li>
+    <li><strong>超级管理员</strong>：<code>is_superuser</code> 为真，跳过权限点校验；预置一名，不可删除。</li>
+    <li><strong>普通管理员</strong>：权限来自所属角色的权限点集合（多角色取并集）。</li>
+  </ul>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>模块</th><th>资源</th><th>动作</th><th>权限点示例</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="3">应用管理</td><td>应用 <code>application</code></td><td>list / view / create / update / delete / enable</td><td><code>app:application:create</code></td></tr>
+        <tr><td>分组 <code>group</code></td><td>list / create / update / delete</td><td><code>app:group:update</code></td></tr>
+        <tr><td>门户菜单 <code>menu</code></td><td>view / update</td><td><code>app:menu:update</code></td></tr>
+        <tr><td rowspan="2">授权管理</td><td>授权码 <code>code</code></td><td>list / view / create / update / delete / enable / reissue / extend / assign / revoke-session</td><td><code>auth:code:assign</code></td></tr>
+        <tr><td>使用记录 <code>usage</code></td><td>list / export</td><td><code>auth:usage:list</code></td></tr>
+        <tr><td rowspan="3">代理管理</td><td>代理规则 <code>rule</code></td><td>list / create / update / delete / enable</td><td><code>proxy:rule:create</code></td></tr>
+        <tr><td>Nginx 配置 <code>config</code></td><td>view / validate / publish / rollback / reload</td><td><code>nginx:config:publish</code></td></tr>
+        <tr><td>错误日志 <code>log</code></td><td>view</td><td><code>nginx:log:view</code></td></tr>
+        <tr><td rowspan="3">运行监控</td><td>健康检查 <code>health</code></td><td>view / check</td><td><code>monitor:health:check</code></td></tr>
+        <tr><td>Nginx 状态 <code>nginx</code></td><td>view</td><td><code>monitor:nginx:view</code></td></tr>
+        <tr><td>访问日志 <code>access-log</code></td><td>list / export</td><td><code>monitor:access-log:list</code></td></tr>
+        <tr><td rowspan="4">系统管理</td><td>管理员 <code>admin</code></td><td>list / create / update / delete / enable / reset-password</td><td><code>system:admin:reset-password</code></td></tr>
+        <tr><td>角色 <code>role</code></td><td>list / create / update / delete</td><td><code>system:role:update</code></td></tr>
+        <tr><td>系统参数 <code>config</code></td><td>view / update</td><td><code>system:config:update</code></td></tr>
+        <tr><td>操作日志 <code>operation-log</code></td><td>list</td><td><code>audit:operation-log:list</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>权限点格式为 <code>模块:资源:动作</code>。角色的权限集合支持通配：<code>app:*</code> 表示应用管理全部功能，<code>proxy:rule:*</code> 表示代理规则的全部动作。视图上声明所需权限点，由统一的权限类校验：</p>
+<pre><code>class ApplicationViewSet(ModelViewSet):
+    permission_classes = [IsAuthenticated, RolePermission]
+    required_permissions = {
+        "list": "app:application:list",   "retrieve": "app:application:view",
+        "create": "app:application:create", "update": "app:application:update",
+        "destroy": "app:application:delete", "enable": "app:application:enable",
+    }</code></pre>
+  <div class="callout tip">
+    <strong>高危操作单独授权</strong>配置发布、回滚、重载使用独立的权限点，可以只授予负责运维的管理员；授权码的"重新签发"与"强制下线"也单独成点，便于职责分离。
+  </div>
+
+  <h2>安全威胁与对策</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>威胁</th><th>对策</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>授权码被猜测</td><td>系统生成的授权码有 100 位随机熵；IP 维度失败限流；"不存在"与"格式错误"合并提示</td></tr>
+        <tr><td>自定义授权码过于简单</td><td>录入时校验长度、字符、复杂度与重复；可用系统参数关闭自定义；验证失败同样按 IP 限流</td></tr>
+        <tr><td>会话被长期复用</td><td>会话时长按授权码逐个设置并有上限；Cookie 为 HttpOnly；禁用、提前失效、重新签发会结束全部会话，也可对单个会话强制下线</td></tr>
+        <tr><td>数据库泄露导致授权码外流</td><td>只存 HMAC 摘要并混入服务端密钥，明文不落库</td></tr>
+        <tr><td>授权码明文在传递中外泄</td><td>明文只展示一次，可通过"重新签发"作废旧码；支持设置有效期与使用次数上限</td></tr>
+        <tr><td>会话令牌被页面脚本窃取</td><td>Cookie 为 HttpOnly；前端状态与接口响应中从不出现令牌</td></tr>
+        <tr><td>绕过门户直接访问应用路径</td><td><code>auth_request</code> 逐请求鉴权；路径可被猜到也进不来</td></tr>
+        <tr><td>伪造鉴权结果</td><td>鉴权接口在 Nginx 中标记为 internal，外部访问返回 404；后端端口不对外；接口只信任 Nginx 传入的原始 URI</td></tr>
+        <tr><td>平台会话泄露给接入应用</td><td>转发前剥离 <code>uamp_session</code> Cookie，应用后端与访问日志里都不会出现平台令牌</td></tr>
+        <tr><td>第三方页面冒用用户身份提交请求</td><td>SameSite 策略 + Origin 校验；后台接口另有 CSRF 令牌</td></tr>
+        <tr><td>验证后被带到外部站点</td><td>回跳地址只接受站内相对路径</td></tr>
+        <tr><td>后台被暴力破解</td><td>账号与 IP 双维度失败锁定；后台 IP 白名单；登录接口限流</td></tr>
+        <tr><td>越权管理</td><td>角色权限点逐接口校验；不能禁用或删除自己；所有写操作记操作日志</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>同源风险说明</h3>
+  <p>"所有应用共用一个域名"意味着所有应用与平台同源，浏览器对它们一视同仁：任意一个接入应用的页面脚本，都能以当前用户的身份向其他已授权应用发请求。这是统一入口架构的固有代价，平台采取以下措施控制影响面：</p>
+  <ul>
+    <li><strong>平台令牌本身不可读</strong>：HttpOnly 使应用脚本拿不到 <code>uamp_session</code>，无法把会话带离用户的浏览器长期复用；会话时长按授权码设置并有上限，禁用、重新签发、强制下线都能立即吊销。</li>
+    <li><strong>后台与应用隔离</strong>：后台 Cookie 的 Path 限定在 <code>/api/v1</code>，不会随应用请求外发；后台会话 Strict 且 30 分钟过期；发布、回滚等高危操作需要二次确认。</li>
+    <li><strong>接入前评估信任级别</strong>：应用接入属于变更操作，应经过评审；来源不可信的应用不应接入本平台。</li>
+    <li><strong>建议管理员与普通用户分浏览器使用</strong>：管理员不要在登录后台的同一浏览器里打开应用页面。</li>
+    <li><strong>可选加固</strong>：把管理后台部署到独立子域名可从源上隔离后台与应用。平台的后台路由与 Cookie 策略已按独立部署设计，需要时只需调整 Nginx 站点配置与平台域名参数。</li>
+  </ul>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

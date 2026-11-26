@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统功能架构 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>系统功能架构</h1>
+  <p class="lead">UAMP 的功能分为三层：面向用户的三个入口（验证页、应用门户、管理后台），六个业务功能域，以及它们共用的平台支撑能力。最下层是被接入的外部应用，平台只管理其入口与访问，不介入其业务。</p>
+
+  <h2>功能架构总图</h2>
+  <div class="diagram">
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-blue">用户入口</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-blue"><b>授权验证页</b><span>输入授权码 · 建立会话</span></div>
+          <div class="dg-box dg-c-blue"><b>应用门户</b><span>按授权展示应用卡片</span></div>
+          <div class="dg-box dg-c-blue"><b>管理后台</b><span>平台管理员使用</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-violet">业务功能</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-violet"><b>统一访问入口</b><span>验证 · 门户 · 会话</span></div>
+          <div class="dg-box dg-c-violet"><b>应用管理</b><span>应用 · 分组 · 菜单</span></div>
+          <div class="dg-box dg-c-violet"><b>授权管理</b><span>授权码 · 权限 · 记录</span></div>
+        </div>
+        <div class="dg-row">
+          <div class="dg-box dg-c-violet"><b>代理管理</b><span>规则 · 配置 · 发布 · 回滚</span></div>
+          <div class="dg-box dg-c-violet"><b>运行监控</b><span>健康检查 · 状态 · 访问日志</span></div>
+          <div class="dg-box dg-c-violet"><b>系统管理</b><span>管理员 · 角色 · 参数 · 操作日志</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-green">平台支撑</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-green"><b>认证与权限</b><span>管理员会话 · 授权会话 · 角色权限点</span></div>
+          <div class="dg-box dg-c-green"><b>配置生成与发布</b><span>规则 → 配置片段 → 校验 → 发布 → 回滚</span></div>
+          <div class="dg-box dg-c-green"><b>日志与审计</b><span>访问日志 · 操作日志 · 授权记录</span></div>
+          <div class="dg-box dg-c-green"><b>缓存与异步</b><span>Redis · Celery 定时任务</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-amber">接入应用</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box"><b>数据管理系统</b><span>/data</span></div>
+          <div class="dg-box"><b>数据分析系统</b><span>/analysis</span></div>
+          <div class="dg-box"><b>任务管理系统</b><span>/task</span></div>
+          <div class="dg-box"><b>更多应用…</b><span>后台配置即可接入</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>功能模块清单</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>功能域</th><th>二级功能</th><th>要点</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="4">统一访问入口</td><td>授权验证</td><td>输入授权码 → 服务端验证 → 创建会话；失败、过期、禁用分别给出明确提示</td></tr>
+        <tr><td>应用门户</td><td>按分组展示已授权应用卡片（图标、名称、描述），点击进入应用</td></tr>
+        <tr><td>会话管理</td><td>每个授权码单独设置会话时长、有效会话自动恢复、自动续期、超时重新验证、主动退出</td></tr>
+        <tr><td>应用访问鉴权</td><td>访问任何应用路径都要经过服务端权限验证，不能只靠前端隐藏入口</td></tr>
+
+        <tr><td rowspan="3">应用管理</td><td>应用列表</td><td>新增、编辑、删除、启用、禁用；维护接入配置（访问路径、目标服务、转发模式）</td></tr>
+        <tr><td>应用分组</td><td>新增、修改、删除、排序、图标、状态；预设数据管理、业务管理、运维工具、开发工具、其他应用</td></tr>
+        <tr><td>应用菜单管理</td><td>门户菜单的排序、显隐与分组归属；查看门户呈现效果</td></tr>
+
+        <tr><td rowspan="3">授权管理</td><td>授权码管理</td><td>系统生成（单个或批量）或自定义、重新生成、前缀与备注、会话时长、有效期、使用次数与并发上限、启用禁用、延期、提前失效、重新签发</td></tr>
+        <tr><td>授权权限分配</td><td>授权码与应用多对多关联；调整后对在线会话立即生效</td></tr>
+        <tr><td>授权使用记录</td><td>每次验证的时间、来源 IP、设备、结果与失败原因、关联会话的起止时间</td></tr>
+
+        <tr><td rowspan="4">代理管理</td><td>代理规则</td><td>访问路径、目标协议/地址/端口/路径、转发模式、WebSocket、超时、请求头、启停、冲突检测</td></tr>
+        <tr><td>Nginx 配置管理</td><td>当前生效配置查看、配置预览、语法校验、发布、重载、错误日志</td></tr>
+        <tr><td>配置发布记录</td><td>每次发布的时间、操作人、校验结果、发布结果、失败原因</td></tr>
+        <tr><td>配置历史版本</td><td>历史版本查看、版本对比、一键回滚</td></tr>
+
+        <tr><td rowspan="3">运行监控</td><td>应用健康检查</td><td>Celery 定时探测目标服务，记录状态码、响应时间、最近检查时间与异常记录</td></tr>
+        <tr><td>Nginx 服务状态</td><td>运行状态、版本、当前生效版本、是否存在待发布变更</td></tr>
+        <tr><td>访问日志</td><td>按时间、应用、会话、IP、状态码筛选；记录方法、路径、耗时、浏览器信息、访问结果</td></tr>
+
+        <tr><td rowspan="4">系统管理</td><td>管理员管理</td><td>账号创建、登录、改密、启用禁用、分配角色</td></tr>
+        <tr><td>角色权限</td><td>预置超级管理员与普通管理员；普通管理员按权限点分工</td></tr>
+        <tr><td>系统参数</td><td>平台名称（中英文）、Logo、ICP 备案号、默认语言、域名、会话时长、安全策略、日志保留、健康检查间隔等</td></tr>
+        <tr><td>操作日志</td><td>所有重要后台操作的审计记录</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>模块关系</h2>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-violet"><b>应用分组</b><span>分类展示</span></div>
+      <span class="dg-h"><i>归类</i></span>
+      <div class="dg-box dg-c-violet"><b>应用</b><span>业务属性</span></div>
+      <span class="dg-h"><i>拥有 1..N 条</i></span>
+      <div class="dg-box dg-c-violet"><b>代理规则</b><span>接入与转发属性</span></div>
+      <span class="dg-h"><i>生成</i></span>
+      <div class="dg-box dg-c-amber"><b>Nginx 配置片段</b><span>校验 · 发布 · 回滚</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>授权码</b><span>有效期 · 次数 · 并发</span></div>
+      <span class="dg-h"><i>多对多</i></span>
+      <div class="dg-box dg-c-violet"><b>应用</b><span>被授权的访问对象</span></div>
+      <span class="dg-h"><i>每次请求核对</i></span>
+      <div class="dg-box dg-c-blue"><b>授权会话</b><span>由验证成功创建</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>访问日志</b><span>会话 · 应用 · 路径 · 状态码</span></div>
+      <span class="dg-h"><i>写入</i></span>
+      <div class="dg-box dg-c-green"><b>健康检查记录</b><span>应用可用性</span></div>
+      <span class="dg-h"><i>写入</i></span>
+      <div class="dg-box dg-c-green"><b>操作日志</b><span>管理员的行为</span></div>
+    </div>
+  </div>
+  <ul>
+    <li><strong>应用与代理规则</strong>：应用持有名称、编码、分组、图标、描述、启停、是否显示在门户；代理规则持有访问路径、目标服务、转发模式等接入参数。一个应用至少有一条"主规则"，也可以有多条（例如再开一条独立的 API 路径）。应用的访问地址取自其主规则。</li>
+    <li><strong>授权码与应用</strong>：多对多。授权码不直接关联代理规则，权限判断的对象始终是应用。</li>
+    <li><strong>会话与授权码</strong>：会话由"授权码验证成功"创建并绑定该授权码；授权码被禁用或过期时，其下所有在线会话立即失效。</li>
+    <li><strong>日志与监控</strong>：横切所有模块。访问日志由 Nginx 产生、平台采集入库；操作日志由后端在写操作时落库。</li>
+  </ul>
+
+  <h2>后台菜单与权限映射</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>一级菜单</th><th>页面</th><th>路由（<code>/admin/</code> 下）</th><th>权限点前缀</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>工作台</td><td>平台概览</td><td><code>/dashboard</code></td><td>登录即可</td></tr>
+        <tr><td rowspan="3">应用管理</td><td>应用列表</td><td><code>/app/list</code></td><td><code>app:application</code></td></tr>
+        <tr><td>应用分组</td><td><code>/app/group</code></td><td><code>app:group</code></td></tr>
+        <tr><td>应用菜单管理</td><td><code>/app/menu</code></td><td><code>app:menu</code></td></tr>
+        <tr><td rowspan="3">授权管理</td><td>授权码管理</td><td><code>/auth/code</code></td><td><code>auth:code</code></td></tr>
+        <tr><td>授权权限分配</td><td><code>/auth/assign</code></td><td><code>auth:code:assign</code></td></tr>
+        <tr><td>授权使用记录</td><td><code>/auth/usage</code></td><td><code>auth:usage</code></td></tr>
+        <tr><td rowspan="4">代理管理</td><td>代理规则管理</td><td><code>/proxy/rule</code></td><td><code>proxy:rule</code></td></tr>
+        <tr><td>Nginx 配置管理</td><td><code>/proxy/nginx</code></td><td><code>nginx:config</code></td></tr>
+        <tr><td>配置发布记录</td><td><code>/proxy/publish</code></td><td><code>nginx:config</code></td></tr>
+        <tr><td>配置历史版本</td><td><code>/proxy/history</code></td><td><code>nginx:config</code></td></tr>
+        <tr><td rowspan="3">运行监控</td><td>应用健康检查</td><td><code>/monitor/health</code></td><td><code>monitor:health</code></td></tr>
+        <tr><td>Nginx 服务状态</td><td><code>/monitor/nginx</code></td><td><code>monitor:nginx</code></td></tr>
+        <tr><td>访问日志</td><td><code>/monitor/access-log</code></td><td><code>monitor:access-log</code></td></tr>
+        <tr><td rowspan="4">系统管理</td><td>管理员管理</td><td><code>/system/admin</code></td><td><code>system:admin</code></td></tr>
+        <tr><td>角色权限</td><td><code>/system/role</code></td><td><code>system:role</code></td></tr>
+        <tr><td>系统参数</td><td><code>/system/config</code></td><td><code>system:config</code></td></tr>
+        <tr><td>操作日志</td><td><code>/system/operation-log</code></td><td><code>audit:operation-log</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>权限点的完整定义见<a href="monitor-audit-design.html">监控、日志与系统管理</a>，接口与权限点的对应关系见<a href="api-reference.html">API 文档</a>。前端菜单按当前管理员的权限点过滤显示，后端接口按同一套权限点校验——菜单隐藏只是体验优化，后端校验才是防线。</p>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

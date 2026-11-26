@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>部署方案与部署文档 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>部署方案与部署文档</h1>
+  <p class="lead">Docker Compose 单机部署的全部内容：部署拓扑与网络规划、编排文件与镜像构建、应用目标地址怎么填，以及首次部署、升级回滚、备份恢复的标准步骤，并附部署到内网 NAS 的示例。面向实施与运维人员。</p>
+
+  <h2>部署架构</h2>
+  <p>平台的 6 个服务运行在一台 Docker 主机上，只有 Nginx 对外开放两个端口（<code>HTTP_PORT</code>、<code>HTTPS_PORT</code>，默认 80 / 443）；平台后端只在容器网络内可达。MySQL 与 Redis 不在编排之内，使用<strong>平台专用的外部实例</strong>——独立的数据库服务器，或内网 NAS 上按项目隔离的共享实例——只有后端容器连接它们。接入的应用同样不在这套编排之内：它们部署在各自的位置，Nginx 通过代理规则找到它们。</p>
+  <div class="diagram">
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-blue">Docker 主机</div>
+      <div class="dg-layer-body">
+        <div class="dg-row">
+          <div class="dg-box dg-c-blue"><b>nginx</b><span>HTTP_PORT / HTTPS_PORT · 官方镜像 + 挂载的平台配置</span></div>
+          <div class="dg-box dg-c-amber"><b>nginx-manager</b><span>Nginx Agent · 不接入网络 · 共享 nginx 进程命名空间</span></div>
+          <div class="dg-box"><b>nginx-init</b><span>启动时写入占位片段后退出</span></div>
+          <div class="dg-box"><b>deploy/ 目录</b><span>宿主机上挂载进来的：平台配置 · 证书 · 前端产物 · 日志</span></div>
+        </div>
+        <div class="dg-cols">
+          <div class="dg-col">
+            <div class="dg-v"><i>edge（固定网段）</i></div>
+            <div class="dg-box dg-c-violet"><b>web</b><span>Gunicorn · API 与鉴权子请求</span></div>
+          </div>
+          <div class="dg-col">
+            <div class="dg-v"><i>apps（固定网段）</i></div>
+            <div class="dg-box dg-c-amber"><b>接入的应用</b><span>同机容器，或经主机可达的其他服务器</span></div>
+          </div>
+        </div>
+        <div class="dg-v"><i>apps（固定网段）</i></div>
+        <div class="dg-row">
+          <div class="dg-box dg-c-violet"><b>worker / beat</b><span>Celery · 健康检查、日志采集、清理</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="dg-layer">
+      <div class="dg-tag dg-t-green">外部实例</div>
+      <div class="dg-layer-body">
+        <div class="dg-v"><i>web / worker / beat 经内网访问 · 不经过 Nginx</i></div>
+        <div class="dg-row">
+          <div class="dg-box dg-c-green"><b>MySQL 8</b><span>平台专用的库与账号</span></div>
+          <div class="dg-box dg-c-green"><b>Redis</b><span>平台专用的 DB 号</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>服务</th><th>镜像</th><th>作用</th><th>所在网络</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>nginx</code></td><td>官方 Nginx 镜像</td><td>统一入口：静态托管、<code>/api</code> 反代、应用代理、鉴权子请求、访问日志</td><td>edge、apps</td></tr>
+        <tr><td><code>nginx-init</code></td><td>同 nginx</td><td>片段文件不存在时写入占位内容，运行一次即退出</td><td>无（<code>network_mode: none</code>）</td></tr>
+        <tr><td><code>nginx-manager</code></td><td><code>uamp-nginx-manager/Dockerfile</code></td><td>Nginx Agent：校验、备份、发布、重载、回滚</td><td>无（<code>network_mode: none</code>）</td></tr>
+        <tr><td><code>web</code></td><td><code>uamp-server/Dockerfile</code></td><td>全部 HTTP API</td><td>edge、apps</td></tr>
+        <tr><td><code>worker</code></td><td>同 web</td><td>Celery worker：健康检查、访问日志采集、数据清理</td><td>apps</td></tr>
+        <tr><td><code>beat</code></td><td>同 web</td><td>Celery beat：定时调度（全局仅一个实例）</td><td>apps</td></tr>
+        <tr><td>MySQL / Redis</td><td>外部实例</td><td>业务数据；缓存、限流计数、分布式锁、Celery broker</td><td>不在编排内，只有后端三个服务连接</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>网络规划</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>网络</th><th>成员</th><th>用途</th><th>约束</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>edge</code></td><td>nginx、web</td><td>Nginx 访问平台后端</td><td>网段固定（<code>EDGE_SUBNET</code>，默认 <code>10.254.0.0/24</code>）。内部鉴权接口只接受来自这个网段的请求，以此识别"调用方是 Nginx"；web 在这个网络上使用别名 <code>uamp-web</code>，保证 Nginx 解析到的是 edge 地址</td></tr>
+        <tr><td><code>apps</code></td><td>nginx、web、worker、beat</td><td>访问接入的应用；访问外部的 MySQL 与 Redis</td><td>网段固定（<code>APPS_SUBNET</code>，默认 <code>10.254.1.0/24</code>），同机的应用容器从这里分配固定 IP</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>两个网段都不能与主机上已有的 Docker 网络或内网网段冲突，冲突时改 <code>.env</code> 中对应的值再启动。Nginx 与 Agent 容器里没有任何需要在加载配置时解析的域名：应用目标与平台后端都在请求时解析，所以 Nginx 的启动不依赖任何应用或后端是否在线（见<a href="nginx-config.html">Nginx 代理与动态配置</a>）。</p>
+  <div class="callout note">
+    <strong>web 与 worker 为什么要加入 apps 网络</strong>保存规则时的连通性预检（web）和定时健康检查（worker）需要直接访问应用目标。代价是同机的应用容器可以直接访问 Django 的 8000 端口，但这绕不过任何鉴权：内部接口校验来源网段，管理接口需要后台会话。
+  </div>
+  <div class="callout warn">
+    <strong>后端地址必须经 edge 网络解析</strong>web 同时接入 edge 与 apps 两个网络，Docker 内置 DNS 对多网络容器的名字解析并不保证返回哪一个地址——实测返回的是 apps 网络的地址。照此 Nginx 就不经 edge 访问后端，内部鉴权接口的来源校验会把每一个鉴权子请求都拒绝。因此 web 只在 edge 网络上声明别名 <code>uamp-web</code>，Nginx 的 upstream 固定写这个别名：别名只存在于一个网络，解析结果必然是 edge 地址。
+  </div>
+
+  <h3>目录与环境要求</h3>
+  <p>发布包中的 <code>deploy/</code> 目录就是部署目录，在其下执行所有 <code>docker compose</code> 命令：</p>
+<pre><code>deploy/
+├── docker-compose.yml
+├── .env                      # 由 .env.example 复制而来，权限 600
+├── nginx/
+│   ├── nginx.conf            # 主配置（平台提供，一般不用改）
+│   ├── conf.d/
+│   │   ├── 00-uamp-http.conf # DNS 解析器、日志格式、平台后端
+│   │   └── uamp-platform.conf# HTTPS 站点：需把 server_name 改成平台域名
+│   └── certs/
+│       ├── fullchain.pem     # 证书链（含中间证书）
+│       └── privkey.pem       # 私钥
+└── www/                      # uamp-web 的 dist/ 整体：index.html 与 static/</code></pre>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>要求</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>操作系统</td><td>Linux x86_64 或 arm64，内核 5.x 及以上</td></tr>
+        <tr><td>Docker</td><td>Docker Engine 24 及以上，含 Compose v2 插件（<code>docker compose version</code> 可执行）；已在 Docker 28.5.2 + Compose v2.40.3 上验证</td></tr>
+        <tr><td>规格</td><td>起步 2 核 4 GB；数据盘单独挂载给 <code>/var/lib/docker</code>。数据库与缓存在外部实例上，容量规划见<a href="database-design.html">数据库设计</a></td></tr>
+        <tr><td>端口</td><td>入方向开放 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code>（默认 80、443）；出方向可访问 MySQL、Redis、各接入应用与 DNS</td></tr>
+        <tr><td>MySQL</td><td>MySQL 8.0 及以上（已在 8.4.13 上验证）。为平台建<strong>专用的库与账号</strong>：账号对本库有全部权限、对其他库没有任何权限；库的字符集与排序规则为 utf8mb4 / utf8mb4_0900_ai_ci</td></tr>
+        <tr><td>Redis</td><td>Redis 7 及以上（Celery、缓存与会话类读写已在 8.8.4 上验证）。为平台分配<strong>专用的 DB 号</strong>，平台写入的全部键都带 <code>uamp:</code> 前缀</td></tr>
+        <tr><td>时间</td><td>主机与 Docker 虚拟机做时间同步（NTP）。Agent 的请求签名允许 60 秒时钟偏差，会话时长与审计记录也依赖准确的时钟</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>编排文件与镜像</h2>
+  <h3>docker-compose.yml</h3>
+<pre><code># file: deploy/docker-compose.yml
+# UAMP 统一应用管理平台 · Docker Compose 编排
+# 在本目录（deploy/）下执行：docker compose up -d
+# MySQL 与 Redis 不在本编排内：使用平台专用的外部实例，连接信息在 .env 中填写
+name: uamp
+
+x-logging: &amp;default-logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-web-env: &amp;web-env
+  DJANGO_SETTINGS_MODULE: config.settings.prod
+  DEBUG: "false"
+  ALLOWED_HOSTS: ${PLATFORM_DOMAIN}
+  CSRF_TRUSTED_ORIGINS: ${PLATFORM_ORIGIN}
+  SECRET_KEY: ${SECRET_KEY}
+  MYSQL_HOST: ${MYSQL_HOST}
+  MYSQL_PORT: ${MYSQL_PORT}
+  MYSQL_DATABASE: ${MYSQL_DATABASE}
+  MYSQL_USER: ${MYSQL_USER}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+  REDIS_URL: ${REDIS_URL}
+  AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER}
+  AGENT_SOCKET: /run/uamp-agent/agent.sock
+  AGENT_TOKEN: ${AGENT_TOKEN}
+  NGINX_INTERNAL_CIDRS: ${EDGE_SUBNET}      # 内部鉴权接口只接受 nginx 的来源网段（edge）
+  MEDIA_ROOT: /app/media
+
+services:
+  # ---------- 统一入口：平台独占的 Nginx 容器，与主机上其他服务的 Nginx 互不相干 ----------
+  nginx:
+    image: ${NGINX_IMAGE}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      nginx-init:
+        condition: service_completed_successfully   # 片段文件必须先存在；不依赖 web（后端在运行时解析）
+    ports:
+      - "${HTTP_PORT:-80}:80"                       # 宿主机监听端口在 .env 中指定；容器内固定 80 / 443
+      - "${HTTPS_PORT:-443}:443"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 需要代理到宿主机上的进程时，目标可写 host.docker.internal
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./www:/srv/uamp:ro                 # 前端构建产物：uamp-web 的 dist/ 整体
+      - nginx-conf:/etc/nginx/uamp         # 配置片段（目录挂载，Agent 原子替换）
+      - ./logs/nginx:/var/log/uamp           # 绑定挂载：宿主机 logrotate 直接轮转这里的文件
+      - nginx-run:/run/uamp
+    networks: [edge, apps]
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------- 首次部署时写入占位配置片段；每次启动都会运行，片段已存在时不做任何事 ----------
+  nginx-init:
+    image: ${NGINX_IMAGE}
+    restart: "no"
+    network_mode: "none"                  # 不需要网络；不声明的话编排会额外创建一个自动分配网段的 default 网络
+    read_only: true
+    cap_drop: [ALL]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        f=/etc/nginx/uamp/uamp.conf
+        if [ ! -s "$$f" ]; then
+          printf '# UAMP 配置片段尚未发布。\n# 首次发布后由 Agent 原子替换本文件。\n' > "$$f.tmp" &amp;&amp; mv -f "$$f.tmp" "$$f"
+          echo "已写入占位片段 $$f"
+        else
+          echo "配置片段已存在，跳过"
+        fi
+    volumes:
+      - nginx-conf:/etc/nginx/uamp
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+  # ---------- Nginx Agent：nginx 的边车，不接入网络 ----------
+  nginx-manager:
+    build:
+      context: ../uamp-nginx-manager
+      args: { NGINX_IMAGE: "${NGINX_IMAGE}" }
+    image: uamp-nginx-manager:${RELEASE_TAG}
+    restart: unless-stopped
+    pid: "service:nginx"                    # 共享 nginx 的进程命名空间
+    network_mode: "none"                    # 不接入任何网络，只通过 Unix socket 通信
+    depends_on: [nginx]
+    environment:
+      UAMP_AGENT_TOKEN: ${AGENT_TOKEN}
+      UAMP_AGENT_SOCKET: /run/uamp-agent/agent.sock
+      UAMP_AGENT_SOCKET_GID: "1000"         # 允许连接 socket 的用户组（web / worker 的属组）
+      UAMP_UPSTREAM_ALLOWLIST: ${NGINX_UPSTREAM_ALLOWLIST}
+      UAMP_UPSTREAM_DOMAIN_ALLOWLIST: ${NGINX_UPSTREAM_DOMAIN_ALLOWLIST}
+    volumes:
+      - nginx-conf:/etc/nginx/uamp                        # 读写：发布配置片段（必须按目录挂载）
+      - ./logs/nginx:/var/log/uamp:ro                    # 只读：重载后验证时扫描 error.log
+      - nginx-run:/run/uamp:ro                            # 只读：读取 nginx.pid
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro       # 只读：暂存校验时复制整棵配置树
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - agent-state:/var/lib/uamp-nginx-manager           # 读写：历史、暂存、审计日志
+      - agent-sock:/run/uamp-agent                        # 读写：socket 目录（与 web / worker 共享）
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]         # nginx -t 会创建临时目录并 chown 给 nginx 用户，这两处必须可写
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]          # 写共享卷中的文件、设置 socket 属组、创建临时目录
+    security_opt: ["no-new-privileges:true"]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os, sys; sys.exit(0 if os.path.exists('/run/uamp-agent/agent.sock') else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------- 平台后端（三个服务都经 apps 网络访问外部的 MySQL 与 Redis） ----------
+  web:
+    build:
+      context: ../uamp-server
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment: *web-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 连通性预检与 Nginx 使用同一个宿主机地址
+    volumes:
+      - app-media:/app/media                # 应用图标
+      - agent-sock:/run/uamp-agent          # 调用 Agent
+    networks:
+      edge:
+        aliases: [uamp-web]             # 只在 edge 网络上可解析：Nginx 必须经 edge 访问后端，内部鉴权接口据此识别来源
+      apps:
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "worker", "-Q", "default,io", "-c", "4", "--max-tasks-per-child=200", "-l", "INFO"]
+    environment: *web-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 健康检查与 Nginx 使用同一个宿主机地址
+    volumes:
+      - ./logs/nginx:/var/log/uamp:ro      # 采集 Nginx 访问日志
+      - agent-sock:/run/uamp-agent
+    networks: [apps]                       # 健康检查需要直达应用目标，同时访问 MySQL 与 Redis
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+  beat:
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "beat", "-l", "INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *web-env
+    networks: [apps]                       # 只访问 MySQL 与 Redis
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  nginx-conf:
+  nginx-run:
+  agent-state:
+  agent-sock:
+  app-media:
+
+networks:
+  edge:                                     # nginx ↔ web；固定网段，内部鉴权接口据此识别来源
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET}
+  apps:                                     # nginx / web / worker ↔ 接入应用，以及后端访问外部的 MySQL 与 Redis；固定网段，便于给应用容器分配固定 IP
+    ipam:
+      config:
+        - subnet: ${APPS_SUBNET}</code></pre>
+  <p>编排中几处写法的用意：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>写法</th><th>用意</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>nginx-init</code> 一次性服务</td><td>Nginx 的站点配置固定引入片段文件，文件不存在时 Nginx 无法启动。这个服务只在片段不存在时写入一段注释，之后每次启动都运行但不做任何事。它声明了 <code>network_mode: none</code>，否则编排会额外创建一个自动分配网段的 default 网络</td></tr>
+        <tr><td>Agent 的 <code>pid</code>、<code>network_mode</code>、<code>read_only</code>、<code>cap_*</code></td><td>Agent 的最小权限运行环境：能观察 nginx 的进程、读写片段目录，除此之外既不能联网也不能写任何位置。完整说明见<a href="nginx-agent.html">Nginx Agent 设计</a></td></tr>
+        <tr><td><code>nginx-conf</code>、<code>agent-sock</code> 按目录挂载</td><td>单个文件挂载进容器后无法改名替换，Agent 的原子发布会失败；共享的必须是目录</td></tr>
+        <tr><td>MySQL 与 Redis 不在编排内</td><td>两者是平台专用的外部实例，升级、备份、扩容按实例自己的节奏进行，不与平台发布耦合，平台只持有连接信息。后端三个服务启动时不连接数据库与 Redis（首个请求、首个任务才连接），所以不需要等它们就绪</td></tr>
+        <tr><td><code>HTTP_PORT</code>、<code>HTTPS_PORT</code></td><td>容器内固定监听 80 / 443，宿主机端口在 <code>.env</code> 中指定。与其他服务共用一台主机时（如 NAS 上 80 / 443 已被系统占用）改成空闲端口即可，容器内的配置不用改</td></tr>
+        <tr><td>日志驱动限制大小</td><td>容器标准输出日志每个文件 20 MB、保留 5 份，避免长期运行把磁盘写满</td></tr>
+        <tr><td><code>depends_on</code> 的条件</td><td>Nginx 只等 <code>nginx-init</code> 完成，不等后端；Agent 在 Nginx 启动之后启动</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h3>.env.example</h3>
+<pre><code># file: deploy/.env.example
+# 复制为 .env 后填写，并限制权限：cp .env.example .env &amp;&amp; chmod 600 .env
+# 修改需要重建容器才生效：docker compose up -d
+
+# ---- 密钥：三项互不相同，各自独立生成 ----
+# 生成命令：python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+# Django 密钥
+SECRET_KEY=
+# 授权码与会话令牌的哈希密钥，投入使用后不可更换
+AUTH_CODE_PEPPER=
+# 平台与 Nginx Agent 的共享令牌，泄露等同于泄露配置发布权限
+AGENT_TOKEN=
+# 平台连接数据库所用账号的密码，由数据库实例的管理员提供
+MYSQL_PASSWORD=
+
+# ---- 平台 ----
+# 访问平台用的主机名（域名或 IP），只填一个，ALLOWED_HOSTS 使用它
+PLATFORM_DOMAIN=uamp.example.com
+# 浏览器地址栏里的协议 + 主机名 + 端口，CSRF 校验使用；非标准端口必须写上，如 https://192.168.5.88:18443
+PLATFORM_ORIGIN=https://uamp.example.com
+# 镜像标签，与发布版本一致
+RELEASE_TAG=1.1.0
+# 需 1.27.3 及以上。stable-alpine 与 alpine 都是滚动标签，上线前固定到具体小版本；Agent 镜像使用同一基础镜像
+NGINX_IMAGE=nginx:stable-alpine
+
+# ---- 入口端口：宿主机监听端口，容器内固定为 80 / 443 ----
+HTTP_PORT=80
+HTTPS_PORT=443
+
+# ---- 数据库与缓存：平台专用的外部实例，库、账号、DB 号都不得与其他项目共用 ----
+MYSQL_HOST=10.0.0.5
+MYSQL_PORT=3306
+MYSQL_DATABASE=uamp
+MYSQL_USER=uamp
+# 格式 redis://:密码@主机:6379/DB号；密码里的 @ 等特殊字符要做 URL 编码（@ 写作 %40）
+REDIS_URL=redis://:password@10.0.0.5:6379/0
+
+# ---- 网络：网段不能与现有网络冲突 ----
+# nginx 与 web 之间的网络，内部鉴权接口据此识别 nginx
+EDGE_SUBNET=10.254.0.0/24
+# 平台与接入应用之间的网络，同机应用容器的固定 IP 从这里分配
+APPS_SUBNET=10.254.1.0/24
+
+# ---- Nginx Agent 的硬边界：只能在这里放宽，后台的系统参数只能在此范围内收紧 ----
+# 允许作为代理目标的网段
+NGINX_UPSTREAM_ALLOWLIST=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8
+# 允许作为代理目标的域名后缀，逗号分隔；留空表示不允许域名目标
+NGINX_UPSTREAM_DOMAIN_ALLOWLIST=</code></pre>
+  <p>网段默认值覆盖了三个私有地址段与回环地址，因此 <code>edge</code> 网段也落在允许范围内；Django 侧另有"目标不得指向平台自身地址"的校验，两层配合防止 Nginx 把请求代理给自己。</p>
+
+  <h3>后端镜像</h3>
+  <p>多阶段构建：第一阶段只用来把 Python 依赖编译成 wheel，运行镜像里不带编译工具链。容器以专用账号 <code>uamp</code>（uid / gid 1000）运行，这个组号决定了谁能连接 Agent 的 socket。</p>
+<pre><code># file: uamp-server/Dockerfile
+# ---------- 第一阶段：编译依赖，产出 wheel ----------
+FROM python:3.12-slim AS builder
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /wheels
+RUN apt-get update \
+    &amp;&amp; apt-get install -y --no-install-recommends build-essential default-libmysqlclient-dev pkg-config \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+COPY requirements/ requirements/
+RUN pip wheel --wheel-dir /wheels -r requirements/prod.txt
+
+# ---------- 第二阶段：运行镜像 ----------
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    DJANGO_SETTINGS_MODULE=config.settings.prod
+RUN apt-get update \
+    &amp;&amp; apt-get install -y --no-install-recommends default-mysql-client \
+    &amp;&amp; rm -rf /var/lib/apt/lists/* \
+    &amp;&amp; groupadd --gid 1000 uamp \
+    &amp;&amp; useradd --uid 1000 --gid 1000 --home-dir /app --shell /usr/sbin/nologin uamp
+WORKDIR /app
+COPY --from=builder /wheels /wheels
+COPY requirements/ requirements/
+RUN pip install --no-index --find-links=/wheels -r requirements/prod.txt &amp;&amp; rm -rf /wheels
+COPY . .
+RUN mkdir -p /app/media &amp;&amp; chown -R uamp:uamp /app
+USER uamp
+EXPOSE 8000
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", \
+     "--timeout", "60", "--graceful-timeout", "30", "--access-logfile", "-", "--error-logfile", "-"]</code></pre>
+<pre><code># file: uamp-server/.dockerignore
+.git
+.venv
+__pycache__
+*.pyc
+.env
+.pytest_cache
+media/</code></pre>
+  <p>web、worker、beat 三个服务共用这个镜像，靠 <code>command</code> 区分：web 用镜像默认的 Gunicorn，worker 与 beat 覆盖为 Celery 命令。</p>
+
+  <h3>Agent 镜像</h3>
+  <p>Agent 镜像以<strong>与 Nginx 服务相同的基础镜像</strong>构建，再装上 Python 运行时。这样 Agent 执行 <code>nginx -t</code> 时用的就是 Nginx 服务实际运行的那个版本与模块集合，校验结果才有意义。Agent 只监听 Unix socket，不打开任何 TCP 端口。</p>
+<pre><code># file: uamp-nginx-manager/Dockerfile
+ARG NGINX_IMAGE=nginx:stable-alpine
+FROM ${NGINX_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt .
+RUN apk add --no-cache python3 py3-pip \
+    &amp;&amp; pip3 install --no-cache-dir --break-system-packages -r requirements.txt \
+    &amp;&amp; rm -rf /root/.cache
+COPY app/ app/
+CMD ["python3", "-m", "app"]</code></pre>
+<pre><code># file: uamp-nginx-manager/app/main.py
+def serve() -&gt; None:
+    """只监听 Unix socket：不传 host / port，uvicorn 不会再打开任何 TCP 端口。"""
+    path = Path(settings.AGENT_SOCKET)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.unlink()                                   # 上次异常退出留下的旧 socket
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.bind(str(path))
+    if settings.AGENT_SOCKET_GID:
+        os.chown(path, -1, settings.AGENT_SOCKET_GID)   # 属组设为 web / worker 的组，需要 CAP_CHOWN
+    os.chmod(path, 0o660)                               # 只有属主与同组进程能连接
+    sock.listen(128)
+    uvicorn.Server(uvicorn.Config(app, log_level="info", access_log=False)).run(sockets=[sock])</code></pre>
+
+  <h3>验证记录</h3>
+  <p>上面的编排文件已在内网 NAS 上实际启动验证，开发机上验证过它的早期版本（当时 MySQL 与 Redis 还在编排内）。两次都用替身容器代替 Django 与 Agent：只验证它们在编排中的网络、挂载、权限与运行约束，镜像内的业务逻辑不在验证之内。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>环境</th><th>主机与版本</th><th>Nginx 镜像</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>内网 NAS（飞牛 fnOS）</td><td>x86_64 · Docker 28.5.2 · Compose v2.40.3 · MySQL 与 Redis 为 NAS 上的外部实例</td><td><code>nginx:stable-alpine</code>（1.30.8，稳定版）</td></tr>
+        <tr><td>开发机（Apple Silicon）</td><td>Docker Desktop · Compose v5</td><td><code>nginx:alpine</code>（1.31.9，主线版）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>NAS 环境验证的是当前这份编排文件，逐项结果如下：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>验证项</th><th>结果</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>启动顺序与健康检查</td><td><code>nginx-init</code> 退出码 0 后启动 nginx，最后启动 Agent；nginx、nginx-manager、web 达到 healthy，worker、beat 为 running。再次 <code>docker compose up -d</code> 时 <code>nginx-init</code> 输出"已存在，跳过"</td></tr>
+        <tr><td>网络</td><td>只创建 edge、apps 两个网络，网段与 <code>.env</code> 一致；Agent 容器不能访问外网，web、worker、beat 可以</td></tr>
+        <tr><td>入口端口</td><td><code>HTTP_PORT=18080</code>、<code>HTTPS_PORT=18443</code> 映射成功，IPv4 与 IPv6 都在监听，与主机上已有的服务互不占用</td></tr>
+        <tr><td>连接外部 MySQL 与 Redis</td><td>web、worker、beat 三个容器都连上了外部实例上的 MySQL（走 TLS）与 Redis 的指定 DB；Celery beat 经 Redis 派发，worker 在两个队列上执行任务正常</td></tr>
+        <tr><td>Nginx 经 edge 访问后端</td><td>后端看到的来源地址是 nginx 的 edge 地址（10.254.0.3）。把 upstream 改回服务名 <code>web</code> 作对照，来源变成 apps 地址（10.254.1.5），正是上面告警框里说的问题</td></tr>
+        <tr><td>Agent 沙箱</td><td>容器内只有回环网卡，能看到 nginx 的全部进程，读得到 pid 与日志；除片段目录、状态目录、socket 目录与两个 tmpfs 外全部只读；不能联网，也解析不了任何域名</td></tr>
+        <tr><td>Agent 内暂存校验</td><td>在上述沙箱容器里按文档做法执行 <code>nginx -t -c</code>，通过：候选片段先放入暂存副本、再改写路径时，带 <code>access_log</code> 指令的真实片段也能通过；先改写后放入则报 <code>Read-only file system</code>。线上日志与 pid 文件零改动</td></tr>
+        <tr><td>Agent socket 权限</td><td>socket 为 <code>rw-rw----</code>、属组 1000：gid 1000 的进程连接成功，其他用户被拒绝</td></tr>
+        <tr><td>发布与回滚</td><td>语法错误的片段在暂存校验被拒，返回带文件与行号的错误，线上片段未被改动；正常片段发布成功并留下历史文件；回滚到占位片段后应用路径回到门户页面，再次发布后恢复代理</td></tr>
+        <tr><td>入口行为</td><td><code>/healthz</code>、<code>/readyz</code>、<code>/</code>（门户）、<code>/admin/</code>、静态资源与平台接口均 200；<code>/api/v1/internal/</code> 与 <code>/_uamp/auth</code> 返回 404；HTTP 301 跳转到 HTTPS，非标准端口下跳转地址带着正确的端口</td></tr>
+        <tr><td>应用代理</td><td>固定 IP 目标（外部容器以固定 IP 加入 <code>apps</code> 网络）与容器名目标均正常代理：未登录的页面请求跳转验证页、接口请求返回 401、无权限返回 403；上游拿不到平台 Cookie，<code>Set-Cookie</code> 的 Path 被改写；WebSocket 头按规则开关透传</td></tr>
+        <tr><td>web 容器重建</td><td>地址不变时访问不中断；地址变化后不重启、不重载 Nginx，7.6 秒内自动恢复</td></tr>
+        <tr><td>共享主机互不影响</td><td>测试前后的快照对比：主机上其他服务的容器、网络、镜像、监听端口完全一致，只有本平台新增了自己的容器、两个网络与两个监听端口</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>开发机环境得出的结论中，<code>host.docker.internal</code> 目标的代理与静态 <code>upstream</code> 的对照记录在<a href="nginx-config.html">Nginx 配置</a>；Nginx 主线版本（1.31.9）与稳定版本（1.30.8）在本平台用到的功能上行为一致。</p>
+
+  <h2>应用目标地址怎么填</h2>
+  <p>代理规则里的"目标地址"是 <strong>Nginx 容器</strong> 视角下的地址。需求示例中的 <code>127.0.0.1:8081</code> 指的是"Nginx 所在的那台机器"；Nginx 运行在容器里时，回环地址指向容器自身，不能照搬。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>应用部署位置</th><th>目标地址示例</th><th>前提与说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>另一台服务器</td><td><code>http://10.0.0.11:8081/</code></td><td>最常见的情况。应用服务器对平台主机的地址开放端口即可（从容器发出的流量经主机转发，对端看到的是平台主机地址）</td></tr>
+        <tr><td>同机的容器，固定 IP（推荐）</td><td><code>http://10.254.1.20:8081/</code></td><td>应用容器加入 <code>uamp_apps</code> 网络并分配固定 IP。IP 目标不经过 DNS，容器重建后地址不变</td></tr>
+        <tr><td>同机的容器，按名称</td><td><code>http://data-app:8081/</code></td><td>应用容器加入 <code>uamp_apps</code> 网络即可（容器名，或它在网络上声明的别名）。目标在请求时解析，容器重建后地址变化自动生效。需要先把容器名（或它的域名后缀）加入 <code>NGINX_UPSTREAM_DOMAIN_ALLOWLIST</code>；应用下线前先在平台停用它的规则</td></tr>
+        <tr><td>宿主机上的进程，或宿主机上已发布的端口</td><td><code>http://host.docker.internal:8081/</code></td><td>Nginx、web、worker 三个容器都把 <code>host.docker.internal</code> 指向宿主机，代理、连通性预检与健康检查看到的因此是同一个地址。它是一个域名，同样需要加入域名后缀白名单。改用宿主机的内网地址加端口（如 <code>http://192.168.5.88:8080/</code>）访问的是同一批服务，按 IP 目标校验</td></tr>
+        <tr><td>HTTPS 目标</td><td><code>https://data.corp.local/</code></td><td>片段自动加上 SNI；默认不校验上游证书</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>同机的应用容器在自己的 compose 文件里加入平台的网络并固定 IP。网络名是"项目名_网络名"，平台的 compose 项目名为 <code>uamp</code>：</p>
+<pre><code># file: docs-example/app-compose.yml
+# 接入应用自己的 compose 文件（片段）
+services:
+  data-app:
+    image: your/data-app:1.0
+    restart: unless-stopped
+    networks:
+      uamp_apps:
+        ipv4_address: 10.254.1.20       # 从平台 .env 的 APPS_SUBNET 中分配，每个应用一个，不与其他应用重复
+
+networks:
+  uamp_apps:
+    external: true                      # 网络已由平台创建</code></pre>
+  <p>无论目标在哪里，应用自身都要按统一访问路径构建，否则页面内的资源与路由会落到平台门户的路径下。具体做法见<a href="nginx-config.html">前端兼容性</a>。</p>
+
+  <h2>首次部署</h2>
+  <h3>步骤</h3>
+  <ol>
+    <li><strong>检查环境</strong>：<code>docker version</code>、<code>docker compose version</code> 可执行；<code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 对应的端口未被占用（默认端口：<code>ss -lntp | grep -E ':80 |:443 '</code>）；主机时间准确。</li>
+    <li><strong>准备数据库与缓存</strong>：由实例的管理员为平台建好专用的库、账号与 Redis DB 号（要求见"目录与环境要求"）。拿到连接信息后先确认连得上，账号只能看到平台自己的库：</li>
+  </ol>
+<pre><code>mysql -h &lt;MYSQL_HOST&gt; -P &lt;MYSQL_PORT&gt; -u &lt;MYSQL_USER&gt; -p -e "SELECT VERSION(), DATABASE();" &lt;MYSQL_DATABASE&gt;
+redis-cli -h &lt;REDIS 主机&gt; -p 6379 -a '&lt;密码&gt;' -n &lt;DB 号&gt; PING</code></pre>
+  <ol start="3">
+    <li><strong>上传发布包并进入部署目录</strong>：<code>cd deploy</code>。前端产物由构建步骤产生：在 <code>uamp-web</code> 下执行 <code>pnpm install &amp;&amp; pnpm build</code>，把 <code>dist/</code> 整体放入 <code>deploy/www/</code>。</li>
+    <li><strong>填写配置</strong>：
+      <ul>
+        <li><code>cp .env.example .env &amp;&amp; chmod 600 .env</code>，逐项填写。三项密钥用 <code>python3 ../uamp-server/scripts/gen_secret.py</code> 生成，互不相同；数据库密码向实例管理员索取，平台不使用任何管理账号。</li>
+        <li><code>PLATFORM_DOMAIN</code> 填访问平台的主机名（域名或 IP）；<code>PLATFORM_ORIGIN</code> 填浏览器地址栏里的协议、主机名与端口，两者必须对应。</li>
+        <li>把 <code>nginx/conf.d/uamp-platform.conf</code> 中两处 <code>server_name uamp.example.com;</code> 改为 <code>PLATFORM_DOMAIN</code> 的值。映射到非标准端口时，再把同一文件里的 <code>$uamp_https_origin</code> 改成与 <code>PLATFORM_ORIGIN</code> 相同的地址（不带结尾的斜杠）。</li>
+        <li>确认 <code>nginx/conf.d/00-uamp-http.conf</code> 中的 <code>resolver</code>：Docker 部署保持 <code>127.0.0.11</code>。</li>
+        <li>把证书链与私钥放入 <code>nginx/certs/</code>，文件名为 <code>fullchain.pem</code>、<code>privkey.pem</code>。</li>
+      </ul>
+    </li>
+    <li><strong>构建镜像</strong>：<code>docker compose build</code>。无法联网的服务器，在可联网的机器上执行同一命令构建，再导出导入（两台机器的 CPU 架构必须相同）：</li>
+  </ol>
+<pre><code># 可联网的构建机（同样需要有发布包中的 uamp-server 与 uamp-nginx-manager 目录）
+docker compose build
+docker save uamp-server:1.1.0 uamp-nginx-manager:1.1.0 nginx:stable-alpine | gzip &gt; uamp-images.tar.gz
+
+# 目标服务器
+gunzip -c uamp-images.tar.gz | docker load</code></pre>
+  <ol start="6">
+    <li><strong>初始化数据库</strong>（用一次性容器执行，不会启动 web 服务）。第一条命令能执行成功，就说明数据库连得上、库与账号的权限没有问题：</li>
+  </ol>
+<pre><code>docker compose run --rm web python manage.py migrate
+docker compose run --rm web python manage.py createsuperuser          # 创建首个超级管理员
+docker compose run --rm web python manage.py init_data                 # 内置角色、预置分组、系统参数（幂等）
+docker compose run --rm web python manage.py partition_maintain        # 预建访问日志分区</code></pre>
+  <ol start="7">
+    <li><strong>启动全部服务</strong>：<code>docker compose up -d</code>，然后 <code>docker compose ps -a</code> 确认状态。</li>
+    <li><strong>部署自检</strong>：<code>docker compose exec web python scripts/check_deploy.py</code>，全部通过后再继续。自检包含 Agent socket 与片段文件，所以要等 Agent 启动之后执行。</li>
+    <li><strong>接入第一个应用</strong>：用超级管理员登录后台，依次完成"核对参数 → 创建应用 → 配置代理 → 校验发布"：</li>
+  </ol>
+  <ol start="10">
+    <li>系统管理 → 系统参数：核对 <code>platform.domain</code>；如需域名目标，确认 <code>nginx.upstream_domain_allowlist</code> 不超过 Agent 的硬边界。</li>
+    <li>应用管理 → 应用分组、应用列表：创建分组与应用，填写统一访问路径。</li>
+    <li>代理管理 → 代理规则管理：新建规则，填写访问路径、目标地址与转发模式，保存时自动做冲突检测与网段校验。</li>
+    <li>运行监控 → Nginx 配置管理：预览配置 → 校验 → 发布。发布成功后"当前生效版本"从"未发布"变为 v1。</li>
+    <li>生成一个授权码并分配该应用，在门户验证后点击进入应用。</li>
+  </ol>
+
+  <h3>部署自检与验收</h3>
+  <p><code>scripts/check_deploy.py</code> 在容器内逐项检查并输出结果，任何一项不通过都不要继续上线：环境变量齐全且三项密钥互不相同；<code>DEBUG=False</code>；数据库与 Redis 可连接；迁移已全部执行、初始数据存在；Agent socket 可连接；片段文件存在；平台域名能通过 <code>ALLOWED_HOSTS</code> 校验。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>检查项</th><th>命令</th><th>预期</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>容器状态</td><td><code>docker compose ps -a</code></td><td>nginx、nginx-manager、web 显示 healthy；worker、beat 为 running；nginx-init 为 Exited (0)</td></tr>
+        <tr><td>入口存活</td><td><code>curl -k https://127.0.0.1:$HTTPS_PORT/healthz</code></td><td><code>ok</code></td></tr>
+        <tr><td>平台就绪</td><td><code>curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1:$HTTPS_PORT/readyz</code></td><td><code>200</code>：数据库与 Redis 都连通才会返回 200</td></tr>
+        <tr><td>门户与后台</td><td>浏览器打开 <code>PLATFORM_ORIGIN</code> 与其下的 <code>/admin/</code></td><td>页面正常加载，浏览器无混合内容告警，可登录后台</td></tr>
+        <tr><td>内部接口不可达</td><td><code>curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1:$HTTPS_PORT/api/v1/internal/auth/verify</code></td><td><code>404</code></td></tr>
+        <tr><td>HTTP 跳转</td><td><code>curl -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:$HTTP_PORT/</code></td><td><code>301</code>，跳转地址是 <code>PLATFORM_ORIGIN</code></td></tr>
+        <tr><td>Agent</td><td>后台 → 运行监控 → Nginx 服务状态</td><td>Agent 可达，Nginx 运行中，配置无漂移</td></tr>
+        <tr><td>只有入口端口对外</td><td><code>ss -lntp</code></td><td>平台只新增 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 两个监听端口；数据库与 Redis 的端口不是平台打开的</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>部署到内网 NAS（示例）</h3>
+  <p>内网的飞牛 fnOS NAS（192.168.5.88）是本平台的开发与验证环境。它用 Docker 跑着多个项目共用的 MySQL 与 Redis；平台的 Nginx 则是平台<strong>独占的一个容器</strong>，与 NAS 上已有的 Nginx 容器互不相干，各自有独立的网络、配置与端口。与通用步骤相比，只有下面这些取值不同：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>取值</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>部署目录</td><td><code>/vol1/1000/docker/uamp/deploy</code></td><td>与 NAS 上其他项目的数据放在同一层</td></tr>
+        <tr><td><code>HTTP_PORT</code> / <code>HTTPS_PORT</code></td><td><code>18080</code> / <code>18443</code></td><td>80、443 被 fnOS 系统占用，8080 等端口已被其他服务使用；认领时这两个端口空闲</td></tr>
+        <tr><td><code>PLATFORM_DOMAIN</code> / <code>PLATFORM_ORIGIN</code></td><td><code>192.168.5.88</code> / <code>https://192.168.5.88:18443</code></td><td>按 IP 访问；站点配置里的 <code>server_name</code> 与 <code>$uamp_https_origin</code> 改成同样的值</td></tr>
+        <tr><td><code>MYSQL_*</code></td><td>主机 <code>192.168.5.88</code>、端口 <code>3306</code>、库 <code>uamp_dev</code>、账号 <code>uamp</code></td><td>库与账号已按 NAS 的"项目资源隔离规划"创建：账号只对 <code>uamp_dev</code> 有权限，另有 Django 测试库 <code>test_uamp_dev</code> 的权限</td></tr>
+        <tr><td><code>REDIS_URL</code></td><td><code>redis://:&lt;密码&gt;@192.168.5.88:6379/6</code></td><td>认领的是 DB 6，只属于平台</td></tr>
+        <tr><td>证书</td><td>含 <code>IP:192.168.5.88</code> 的自签名证书</td><td>生成命令见"TLS 证书"；浏览器会提示不受信任</td></tr>
+        <tr><td><code>EDGE_SUBNET</code> / <code>APPS_SUBNET</code></td><td>默认值 <code>10.254.0.0/24</code> / <code>10.254.1.0/24</code></td><td>与 NAS 上已有的 Docker 网络（172.17.0.0/16、172.18.0.0/16）不冲突</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>凭据不复制</strong>：数据库密码与 Redis 密码只记录在 NAS 的文档中心（<code>Nas/docs</code> 的 MySQL 服务、Redis 服务两页）。本中心的文档、示例与命令一律用占位符。</li>
+    <li><strong>镜像</strong>：NAS 上的 Docker 已配置飞牛的镜像加速，<code>docker pull</code> 以及 Agent 镜像构建用到的 apk 与 pip 都能联网完成，不需要离线导入。NAS 是 x86_64，Apple Silicon 开发机上构建的镜像不能直接拿过来用。</li>
+    <li><strong>共享实例的约束</strong>：MySQL 与 Redis 由多个项目共用，平台按<a href="database-design.html">数据库设计</a>与<a href="backend-design.html">后端设计</a>中的约定使用它们——连接数有上限、Redis 里的数据随时可能被淘汰，一切以数据库为准。</li>
+    <li><strong>允许网段的含义</strong>：默认的允许网段覆盖整个内网，NAS 上其他容器映射出来的端口也落在其中。有规则权限的管理员因此可以把 NAS 上的其他服务当作应用接入平台，这与接入任何内网应用是同一类操作，按规则权限管理即可。</li>
+    <li><strong>日志文件的权限</strong>：fnOS 的存储卷带自己的权限层，Nginx 以 root 写出的日志文件显示为属主 root、组权限为空、其他用户只读。worker 以 uid 1000 读取访问日志没有问题，不需要额外调整。</li>
+    <li><strong>资源</strong>：NAS 是 2 核 8 GB，与其他项目共用。替身容器实测：Nginx 8 MB、Agent 13 MB、web 30 MB、worker 87 MB、beat 45 MB；真实的 Django 与 Celery 进程会大得多，整体按 1 GB 左右预估。</li>
+  </ul>
+
+  <h2>升级与回滚</h2>
+  <h3>升级步骤</h3>
+  <ol>
+    <li><strong>备份</strong>：按下一节执行一次数据库备份与配置备份。</li>
+    <li><strong>更新部署目录</strong>：用新版本的发布包覆盖 <code>deploy/www</code>，并把 <code>deploy/nginx/</code> 中的平台配置与新版对比，把差异合入本地文件（保留已改的 <code>server_name</code>、<code>resolver</code> 与证书）。在 <code>.env</code> 中把 <code>RELEASE_TAG</code> 改为新版本。</li>
+    <li><strong>构建新镜像</strong>：<code>docker compose build</code>（或导入离线镜像）。</li>
+    <li><strong>先执行数据库迁移</strong>：<code>docker compose run --rm web python manage.py migrate</code>，再执行 <code>init_data</code> 补齐新增的初始数据。</li>
+    <li><strong>更新服务</strong>：<code>docker compose up -d</code>。后端三个服务被替换为新镜像；Nginx 与 Agent 只在各自镜像或挂载的配置变化时才会重建。</li>
+    <li><strong>重载平台配置</strong>：如果 <code>deploy/nginx/</code> 下有文件变化，执行 <code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code>。</li>
+    <li><strong>验收</strong>：执行"部署自检与验收"中的全部检查，并在后台确认 Agent 正常、配置无漂移。用户刷新页面即可拿到新版本：<code>index.html</code> 不缓存，带内容哈希的资源长期缓存。</li>
+  </ol>
+  <div class="callout warn">
+    <strong>数据库迁移必须向前兼容</strong>迁移在新旧两个版本的代码之间共享同一个数据库，因此一个版本内只做新增表、新增带默认值的列这类变更；删除与重命名拆成两个版本，先停止使用，下一个版本再删除。这样代码回滚时不需要回滚数据库。
+  </div>
+  <p>配置片段不受代码升级影响：它由数据库中的代理规则生成，升级后内容哈希不变，不会触发漂移告警。</p>
+  <div class="callout warn">
+    <strong>不要单独重启 nginx</strong>Agent 与 nginx 共享进程命名空间，nginx 容器重启时 Agent 会随之退出，而且不会自己恢复：实测 <code>docker compose restart nginx</code> 之后 Agent 停在 Exited，<code>docker compose restart nginx nginx-manager</code> 在 Compose v2.40 上直接报错。这段时间里用户访问与应用代理不受影响，只有发布、回滚与状态查询不可用。确需重启 nginx 时执行 <code>docker compose up -d --force-recreate nginx nginx-manager</code>；已经单独重启过的话，补一句 <code>docker compose up -d</code> 即可把 Agent 拉起来（实测约 8 秒恢复 healthy）。日常改配置用 <code>nginx -s reload</code>，不涉及这个问题。
+  </div>
+
+  <h3>回滚</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>场景</th><th>做法</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>新版本后端有问题</td><td>把 <code>RELEASE_TAG</code> 改回上一个版本，恢复上一版的 <code>www/</code> 与 <code>nginx/</code>，执行 <code>docker compose up -d</code>。数据库保持现状（迁移向前兼容，旧代码可以直接运行）</td></tr>
+        <tr><td>新版本执行了不兼容的迁移</td><td>这违反了上面的约定。只能恢复升级前的数据库备份，丢失备份之后产生的业务数据——所以升级前必须备份，并且每一步迁移都要按约定评审</td></tr>
+        <tr><td>某次配置发布把应用访问弄坏了</td><td>不需要回滚代码。后台 → 运行监控 → 配置历史版本，选择上一个版本一键回滚；Agent 会按与发布相同的安全流程处理</td></tr>
+        <tr><td>配置片段卷丢失</td><td>例如误执行了 <code>docker compose down -v</code>。<code>nginx-init</code> 会重新写入占位片段，此时所有应用路径都不可访问；在后台对"当前生效版本"执行一次回滚，片段内容会从数据库重新写回</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>备份、恢复与证书</h2>
+  <h3>备份对象</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>对象</th><th>方式</th><th>频率与保留</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>MySQL</strong>（平台自己的库，全部业务数据）</td><td><code>mysqldump</code> 逻辑备份，见下方命令。只备份平台的库，不涉及实例上其他的库</td><td>每日一次，保留 14 天；每月 1 日的备份保留 12 个月</td></tr>
+        <tr><td><strong>部署配置</strong></td><td>打包 <code>deploy/</code> 下的 <code>.env</code> 与 <code>nginx/</code>（含证书）</td><td>每次变更后。包含密钥与私钥，需加密存放</td></tr>
+        <tr><td>Agent 本机历史</td><td>卷 <code>agent-state</code></td><td>可不备份。发布历史的权威记录在数据库里，本机副本只用于应急</td></tr>
+        <tr><td>前端产物与镜像</td><td>—</td><td>不需要备份，从发布包或镜像仓库可以重新获得</td></tr>
+        <tr><td>Redis</td><td>—</td><td>不需要备份。里面只有可重建的缓存与会话热数据，权威数据都在数据库里：Redis 重启或被清空之后，会话自动从数据库回填，用户无感</td></tr>
+        <tr><td>Nginx 日志文件、片段文件</td><td>—</td><td>不需要备份。访问日志在库内保留 90 天；片段可由数据库重新发布</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre><code># 数据库备份（在部署目录下执行）：用 web 容器里的 mysqldump 连接外部实例，密码取自容器环境变量，不出现在命令行里
+# --single-transaction：InnoDB 表的一致性快照且不锁表；--no-tablespaces：平台的账号没有全局的 PROCESS 权限；
+# --add-drop-database：备份里带上删库建库语句，恢复时先重建平台的库
+mkdir -p backup
+docker compose exec -T web sh -c 'mysqldump -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" \
+  --single-transaction --no-tablespaces --routines --triggers --add-drop-database --databases "$MYSQL_DATABASE"' \
+  | gzip &gt; "backup/uamp-$(date +%F).sql.gz"
+
+# 配置备份
+tar czf "backup/deploy-config-$(date +%F).tar.gz" .env nginx/</code></pre>
+
+  <h3>恢复步骤</h3>
+  <ol>
+    <li>恢复部署目录：解开上一版本的发布包，再覆盖以备份的 <code>.env</code> 与 <code>nginx/</code>。</li>
+    <li><strong>停止会写库的服务</strong>：<code>docker compose stop web worker beat</code>。Nginx 继续提供门户页面，平台接口与应用访问在此期间返回 502。</li>
+    <li><strong>导入数据库</strong>：备份里带了删库建库语句，导入会先删除再重建<strong>平台自己的库</strong>，不影响实例上其他的库。</li>
+  </ol>
+<pre><code>gunzip -c backup/uamp-2026-11-25.sql.gz \
+  | docker compose exec -T web sh -c 'mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD"'</code></pre>
+  <ol start="4">
+    <li><strong>启动全部服务</strong>：<code>docker compose up -d</code>，然后执行"部署自检与验收"。</li>
+    <li><strong>写回配置片段</strong>：后台 → 运行监控 → 配置历史版本，对当前生效版本执行一次回滚。</li>
+  </ol>
+  <p>数据库回到了备份时刻，Redis 里却可能留着比它新的缓存与会话热数据。平台的 DB 号只属于平台，整库清空即可；清空之后，备份时刻已存在的会话会自动从数据库回填，用户不需要重新验证授权码：</p>
+<pre><code>docker compose exec -T web python -c "import os, redis; print(redis.Redis.from_url(os.environ['REDIS_URL']).flushdb())"</code></pre>
+
+  <h3>TLS 证书</h3>
+  <ul>
+    <li>证书链放在 <code>deploy/nginx/certs/fullchain.pem</code>（包含中间证书），私钥放在 <code>privkey.pem</code>。Nginx 主进程以 root 读取私钥，文件权限设为 600 即可。</li>
+    <li>续期或更换证书：用新文件覆盖后执行 <code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code>，不需要重启容器，现有连接不受影响。也可以在后台"运行监控 → Nginx 配置管理"中点击"重载"。</li>
+    <li>HTTP 访问由站点配置强制 301 跳转到 HTTPS；会话 Cookie 都带 <code>Secure</code> 标记，在 HTTP 下不会被浏览器发送。平台映射到非标准端口时，跳转目标由站点配置里的 <code>$uamp_https_origin</code> 指定（见首次部署）。</li>
+    <li>内网测试可以使用自签名证书，浏览器会提示不受信任；正式环境使用受信任的证书，否则应用的静态资源、字体与接口调用可能被浏览器拦截。按 IP 访问时，证书里要包含这个 IP：</li>
+  </ul>
+<pre><code>openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout privkey.pem -out fullchain.pem \
+  -subj "/CN=uamp" -addext "subjectAltName=IP:192.168.5.88"</code></pre>
+  <ul>
+    <li>证书到期前 30 天开始告警，巡检方法见<a href="ops.html">运维文档</a>。</li>
+  </ul>
+  <div class="callout note">
+    <strong>平台位于负载均衡之后时</strong>在 <code>docker-compose.yml</code> 里把端口映射写成只监听内网地址（如 <code>"10.0.0.5:8443:443"</code>），由负载均衡转发。此时 Nginx 看到的客户端地址是负载均衡的地址，访问日志与限流都会失真：需要在 <code>00-uamp-http.conf</code> 的 http 级加上 <code>set_real_ip_from &lt;负载均衡网段&gt;;</code>、<code>real_ip_header X-Forwarded-For;</code>、<code>real_ip_recursive on;</code>，并确认负载均衡传递了 <code>X-Forwarded-Proto</code>。
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

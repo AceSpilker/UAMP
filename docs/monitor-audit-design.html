@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>监控、日志与系统管理 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>监控、日志与系统管理</h1>
+  <p class="lead">平台的可观测性与后台基础能力：应用健康检查、Nginx 状态监控、访问日志采集，授权使用记录与管理员操作日志，管理员与角色权限，以及可在线调整的系统参数。</p>
+
+  <h2>应用健康检查</h2>
+  <p>由 Celery 定时任务执行，直接探测应用的目标服务（不经过 Nginx），把结果汇总到应用表并在工作台、应用列表、健康检查页展示。</p>
+  <h3>探测方式与判定</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>项</th><th>规则</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>探测对象</td><td>每个 <code>is_active</code> 且 <code>health_enabled</code> 的应用，取其主规则的目标</td></tr>
+        <tr><td>探测地址</td><td>目标协议 + 目标地址 + 端口，再接上"剥离模式取目标路径、保留模式取访问路径"，最后拼健康检查路径。例：<code>http://10.0.0.11:8081/</code>、<code>http://10.0.0.12:8082/analysis/</code></td></tr>
+        <tr><td>请求方式</td><td>HTTP GET，超时取 <code>health.timeout_seconds</code>（默认 5 秒），最多跟随 3 次跳转，不带任何凭据</td></tr>
+        <tr><td>正常</td><td>响应状态码为 2xx 或 3xx</td></tr>
+        <tr><td>异常</td><td>连接失败、超时、响应状态码为 4xx / 5xx；记录错误信息（连接被拒绝、超时、状态码）</td></tr>
+        <tr><td>防抖</td><td>连续失败达到 <code>health.failure_threshold</code>（默认 2）次才把应用标为异常，恢复一次即标为正常，避免网络抖动导致状态反复跳变</td></tr>
+        <tr><td>安全</td><td>探测目标来自已通过允许网段校验的代理规则，不会访问到网段之外</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>状态与记录</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>状态</th><th>含义</th><th>进入条件</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>未检测</strong>（unknown）</td><td>还没有检查结果</td><td>应用刚创建；或被停用后重新启用</td></tr>
+        <tr><td><strong>检查中</strong>（checking）</td><td>任务已派发、结果未返回</td><td>每次派发时写入 Redis 标记，返回结果后清除。标记被淘汰时界面回到上一次的结果，检查本身不受影响</td></tr>
+        <tr><td><strong>正常</strong>（healthy）</td><td>最近一次探测成功</td><td>状态码 2xx / 3xx</td></tr>
+        <tr><td><strong>异常</strong>（unhealthy）</td><td>连续失败达到阈值</td><td>连接失败、超时或 4xx / 5xx</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>每次检查都写一条 <code>app_health_check</code> 记录：状态、HTTP 状态码、响应耗时、错误信息、检查时间。</li>
+    <li>应用表上保存最近一次检查的摘要（状态、状态码、耗时、时间、错误），列表页与工作台不需要关联查询。</li>
+    <li>结果返回时间超过"检查间隔 × 3"时，界面显示"数据已过期"提示——通常是 Celery worker 未运行。</li>
+    <li>"立即检查"按钮跳过调度，直接派发一次检查并在页面等待结果（通常 1 秒内）。</li>
+    <li>保留期：正常记录 7 天，异常记录 180 天，由每日清理任务删除。</li>
+  </ul>
+  <h3>调度</h3>
+  <p>beat 按 <code>health.check_interval_seconds</code>（默认 60 秒）触发派发任务，后者为每个待检应用各投递一个检查任务到 <code>io</code> 队列。单个应用探测失败不影响其他应用；worker 重启或任务超时不会造成重复汇总。应用数量在千级以内时，单次派发在一秒内完成。</p>
+
+  <h2>Nginx 状态监控</h2>
+  <p>Nginx 的运行信息来自三个数据源，在"运行监控 → Nginx 服务状态"页与工作台状态卡上汇总展示：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>展示项</th><th>数据来源</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Agent 是否可达</td><td>调用 <code>GET /v1/status</code></td><td>连接失败即标记不可达，其余运行项显示"未知"而不是沿用旧值</td></tr>
+        <tr><td>运行状态、master 进程、worker 数量</td><td>Agent 状态</td><td>读 pid 文件与进程信息</td></tr>
+        <tr><td>Nginx 版本、启动时间、最近重载时间</td><td>Agent 状态</td><td>最近重载时间取 Agent 最后一次成功执行的重载</td></tr>
+        <tr><td>当前生效版本、发布人、发布时间</td><td><code>nginx_config_history</code>（<code>is_current = 1</code>）</td><td>—</td></tr>
+        <tr><td>待发布变更数</td><td>代理规则表中 <code>config_status = pending</code> 的条数</td><td>工作台与页面顶栏据此提醒</td></tr>
+        <tr><td>配置漂移</td><td>Agent 读回的线上片段哈希 与 当前版本的内容哈希</td><td>不一致说明有人手工改过文件，页面警示，下次发布会覆盖</td></tr>
+        <tr><td>错误日志</td><td><code>GET /v1/error-log</code></td><td>只读，行数上限 1000</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>Agent 状态结果缓存 10 秒，多个页面同时刷新不会压垮 Agent。Agent 不可达只影响发布与状态查看，不影响用户访问。</p>
+
+  <h2>访问日志</h2>
+  <h3>采集链路</h3>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>① Nginx</b><span>每个应用请求写一行 JSON</span></div>
+      <span class="dg-h"><i>共享卷</i></span>
+      <div class="dg-box"><b>uamp-access.json</b><span>/var/log/uamp</span></div>
+      <span class="dg-h"><i>每 30 秒读增量</i></span>
+      <div class="dg-box dg-c-amber"><b>② Celery 采集任务</b><span>解析 · 关联 · 批量入库</span></div>
+      <span class="dg-h"><i>写入</i></span>
+      <div class="dg-box dg-c-green"><b>③ access_log 表</b><span>按月分区</span></div>
+    </div>
+  </div>
+  <ol>
+    <li>Nginx 在每个应用 location 中把请求写成一整行 JSON（格式见<a href="nginx-config.html">平台固定配置</a>）。页面、接口等平台自身请求不写入此文件。</li>
+    <li>采集任务每 30 秒运行：从数据库里记录的采集位点（<code>audit_checkpoint</code> 表）开始读取新增内容，逐行解析。</li>
+    <li>按请求路径把每条记录关联到代理规则与应用（规则映射每个周期从数据库刷新一次）；按会话标识关联到授权会话与授权码。</li>
+    <li>每批最多 1000 条：日志行与新的采集位点在<strong>同一个事务</strong>里写入，提交成功位点才前移。写入失败则整批回滚、位点不动，下一周期从上一次提交的位点重读，不会重复入库，也不会丢。</li>
+    <li>位点只存在数据库里，不放在 Redis：共享的 Redis 随时可能淘汰键，位点一丢，日志就会重复入库或漏采。</li>
+    <li>无法解析的行记入应用日志后丢弃，不阻塞后续记录。</li>
+  </ol>
+  <h3>字段映射</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Nginx 日志字段</th><th>access_log 列</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>time</code></td><td><code>request_time</code></td><td>请求时间（ISO 8601，采集时转为本地时间）</td></tr>
+        <tr><td><code>sid</code></td><td><code>session_id</code></td><td>会话标识，由鉴权接口的响应头写入；鉴权未通过时为空</td></tr>
+        <tr><td><code>code</code></td><td><code>code_id</code></td><td>授权码标识，同上</td></tr>
+        <tr><td><code>app</code></td><td><code>app_code</code> / <code>application_id</code></td><td>应用编码；采集时按路径重新匹配，保证应用信息始终准确</td></tr>
+        <tr><td><code>method</code> / <code>uri</code></td><td><code>method</code> / <code>path</code></td><td>请求方法与完整路径（含查询串）</td></tr>
+        <tr><td><code>status</code></td><td><code>status_code</code></td><td>返回给浏览器的状态码</td></tr>
+        <tr><td><code>rt</code></td><td><code>request_ms</code></td><td>请求总耗时（秒 → 毫秒）</td></tr>
+        <tr><td><code>ip</code> / <code>ua</code></td><td><code>ip</code> / <code>user_agent</code></td><td>来源 IP 与浏览器信息</td></tr>
+        <tr><td>（推导）</td><td><code>result</code></td><td>有会话标识且状态码小于 400 为 allow；401 为 unauthorized；403 且无会话标识为 forbidden；5xx 为 error</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><code>urt</code>（上游响应耗时）、<code>bytes</code>、<code>upstream</code> 三个字段只留在文件中用于现场排查，不入库。</p>
+  <h3>轮转、查询与保留</h3>
+  <ul>
+    <li>日志文件由宿主机 logrotate 按天轮转，保留 3 天：文件被改名为 <code>uamp-access.json.1</code>，随后 Nginx 重新打开新文件。采集位点里记着当前文件的标识（设备号与 inode），Nginx 重新打开后标识变了：采集任务先把改名后的旧文件从位点读到末尾并入库，再从 0 开始读新文件，轮转瞬间不丢记录。位点指向的旧文件已经被轮转掉时（采集停了两天以上），从新文件开头读，并在应用日志里记一条告警。操作步骤见<a href="ops.html">运维文档</a>。</li>
+    <li>查询必须带时间范围（起止时间或"最近 N 小时"），页面默认最近 7 天；在此基础上可按应用、会话、IP、状态码、方法、路径前缀筛选；访问日志页支持导出 CSV。数据库是共享实例、缓冲池不大，不带时间范围的查询会被拒绝。</li>
+    <li>数据保留 90 天，按分区整体删除。入库有约 30 秒延迟，页面会提示"数据延迟约 30 秒"。</li>
+  </ul>
+
+  <h2>授权使用记录与操作日志</h2>
+  <h3>授权使用记录</h3>
+  <p>每次授权码验证（无论成败）写一条记录，设计见<a href="app-authz-design.html">应用与授权管理设计</a>。这里补充两点：记录只增不改；验证接口不存在的授权码时，只保留用户输入规范化后的前 5 位作为掩码，完整输入不落库。</p>
+  <h3>操作日志</h3>
+  <p>操作日志由中间件自动记录，业务代码不需要手工埋点。记录范围：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>模块</th><th>记录的动作</th><th>要点</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>应用</td><td>新增、编辑、删除、启用、停用</td><td>记录应用编码、名称与变更字段</td></tr>
+        <tr><td>分组与门户菜单</td><td>新增、编辑、删除、排序</td><td>—</td></tr>
+        <tr><td>授权码</td><td>生成、编辑、删除、启用、禁用、延期、提前失效、重新签发、强制下线、授权分配</td><td>只记录授权码 id 与掩码；分配操作记录增加与移除的应用编码</td></tr>
+        <tr><td>代理规则</td><td>新增、编辑、删除、启用、停用</td><td>记录访问路径与目标地址</td></tr>
+        <tr><td>Nginx 配置</td><td>校验、发布、回滚、重载</td><td>记录版本号、结果、耗时、失败原因、是否触发回滚</td></tr>
+        <tr><td>管理员</td><td>登录成功、登录失败、登出、改密、重置密码、启用、停用、编辑</td><td>登录失败也记录（含输入的用户名与来源 IP），用于发现暴力破解</td></tr>
+        <tr><td>角色与系统参数</td><td>新增、编辑、删除；参数修改</td><td>参数记录修改前后的值</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>脱敏</strong>：写入前丢弃名称包含 <code>password</code>、<code>secret</code>、<code>token</code> 的字段以及授权码明文字段；其余参数截断到 4KB。只读操作（GET）不记录，避免日志被查询行为淹没。</p>
+
+  <h2>管理员与角色权限</h2>
+  <h3>账号规则</h3>
+  <ul>
+    <li>用户名唯一且不区分大小写；密码至少 10 位，必须同时包含字母与数字，使用 Django 默认的 PBKDF2 哈希存储。</li>
+    <li>登录失败按账号与 IP 双维度计数：默认 5 分钟内 5 次失败锁定 10 分钟。</li>
+    <li>后台支持 IP 白名单与黑名单（系统参数）；白名单为空表示不限制。</li>
+    <li>不能禁用自己；最后一名启用的超级管理员不能被禁用；管理员不提供删除。</li>
+    <li>首个超级管理员在部署时通过 <code>createsuperuser</code> 命令创建。</li>
+  </ul>
+  <h3>权限模型</h3>
+  <p>权限点格式为 <code>模块:资源:动作</code>，完整目录见<a href="auth-design.html">管理员认证与角色权限</a>。角色是权限点的集合，支持通配：<code>app:*</code> 表示应用管理全部功能，<code>proxy:rule:*</code> 表示代理规则的全部动作。预置两个角色：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>编码</th><th>名称</th><th>权限</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>SUPER_ADMIN</code></td><td>超级管理员</td><td>全部（由 <code>is_superuser</code> 标记决定，不看权限点）</td><td>内置，不可修改、不可删除</td></tr>
+        <tr><td><code>ADMIN</code></td><td>普通管理员</td><td>默认拥有应用、授权、代理规则的查看与编辑权限，不含配置发布与系统管理</td><td>内置，不可删除；权限可按需调整</td></tr>
+        <tr><td>自定义</td><td>如"运维管理员"</td><td>如 <code>nginx:config:*</code>、<code>monitor:*</code>、<code>audit:operation-log:list</code></td><td>按岗位职责创建</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>角色的权限变更在管理员下一次请求时生效（权限点在每次请求时从角色读取并短暂缓存，角色保存时主动失效缓存）。</p>
+
+  <h2>系统参数</h2>
+  <p>参数保存在 <code>sys_config</code> 表，后台"系统管理 → 系统参数"页按分组展示。除标注只读的参数外，保存后立即生效（缓存主动失效），不需要重启服务。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>参数</th><th>默认值</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="3"><strong>平台信息</strong></td></tr>
+        <tr><td><code>platform.name</code></td><td>UAMP 统一应用管理平台</td><td>平台名称，显示在门户与后台</td></tr>
+        <tr><td><code>platform.name_en</code></td><td>空</td><td>平台的英文名称，英文界面使用；为空时英文界面也显示中文名称</td></tr>
+        <tr><td><code>platform.logo</code></td><td>空</td><td>平台 Logo 地址</td></tr>
+        <tr><td><code>platform.default_locale</code></td><td><code>zh-CN</code></td><td>默认界面语言：<code>zh-CN</code> / <code>en-US</code>。用户自己切换过的，以浏览器里记住的选择为准</td></tr>
+        <tr><td><code>platform.icp_number</code></td><td><code>辽ICP备2026003691号-2</code></td><td>ICP 备案号，显示在门户页面与后台登录页的底部；留空则不显示</td></tr>
+        <tr><td><code>platform.icp_link</code></td><td><code>https://beian.miit.gov.cn/</code></td><td>备案号指向的备案系统地址</td></tr>
+        <tr><td><code>platform.domain</code></td><td><code>https://uamp.example.com</code></td><td>平台域名，用于 Origin 校验与跳转地址生成</td></tr>
+        <tr><td><code>portal.default_page</code></td><td><code>/portal</code></td><td>验证成功后的默认页面</td></tr>
+        <tr><td colspan="3"><strong>会话</strong></td></tr>
+        <tr><td><code>session.default_duration_minutes</code></td><td>10080</td><td>新建授权码时会话时长的默认值（分钟），即 7 天；范围 1 到 <code>session.max_duration_minutes</code>。只影响之后新建的授权码</td></tr>
+        <tr><td><code>session.max_duration_minutes</code></td><td>525600</td><td>单个授权码的会话时长允许的最大值（分钟），默认 365 天。调小后已有的更长时长保持不变，再次编辑时必须改到范围内</td></tr>
+        <tr><td><code>session.renew_enabled</code></td><td>true</td><td>是否自动续期。关闭后会话在"登录时间 + 会话时长"到期</td></tr>
+        <tr><td colspan="3"><strong>授权码策略</strong></td></tr>
+        <tr><td><code>authcode.prefix</code></td><td>UAMP</td><td>生成授权码的默认前缀</td></tr>
+        <tr><td><code>authcode.custom_enabled</code></td><td>true</td><td>是否允许管理员自定义授权码</td></tr>
+        <tr><td><code>authcode.verify_fail_limit</code></td><td>10</td><td>验证失败次数上限（按 IP）</td></tr>
+        <tr><td><code>authcode.verify_fail_window_minutes</code></td><td>5</td><td>失败计数窗口（分钟）</td></tr>
+        <tr><td><code>authcode.verify_lock_minutes</code></td><td>15</td><td>达到上限后的封禁时长（分钟）</td></tr>
+        <tr><td colspan="3"><strong>登录与访问限制</strong></td></tr>
+        <tr><td><code>security.admin_login_fail_limit</code></td><td>5</td><td>后台登录失败次数上限</td></tr>
+        <tr><td><code>security.admin_login_lock_minutes</code></td><td>10</td><td>后台账号锁定时长（分钟）</td></tr>
+        <tr><td><code>security.admin_ip_allowlist</code></td><td><code>[]</code></td><td>后台 IP 白名单（JSON 数组，支持 CIDR）；空 = 不限制</td></tr>
+        <tr><td><code>security.ip_blocklist</code></td><td><code>[]</code></td><td>IP 黑名单（JSON 数组）；命中的 IP 不能访问平台</td></tr>
+        <tr><td colspan="3"><strong>Nginx</strong></td></tr>
+        <tr><td><code>nginx.upstream_allowlist</code></td><td>回环地址与三个私有地址段</td><td>代理目标允许网段（JSON 数组）。必须是 Agent 硬边界的子集，保存时校验</td></tr>
+        <tr><td><code>nginx.upstream_domain_allowlist</code></td><td><code>[]</code></td><td>允许作为代理目标的域名后缀（JSON 数组，支持不带点的容器名）。为空 = 不允许域名目标；必须是 Agent 硬边界的子集</td></tr>
+        <tr><td><code>nginx.reserved_paths</code></td><td>9 个保留路径</td><td>应用不可使用的访问路径（JSON 数组），可在默认基础上增加</td></tr>
+        <tr><td><code>system.nginx_paths</code></td><td>—</td><td>只读。Nginx 配置目录、执行程序路径等，来自 Agent 所在环境</td></tr>
+        <tr><td colspan="3"><strong>日志与健康检查</strong></td></tr>
+        <tr><td><code>log.access_retention_days</code></td><td>90</td><td>访问日志保留天数（按分区删除）</td></tr>
+        <tr><td><code>log.operation_retention_days</code></td><td>365</td><td>操作日志保留天数</td></tr>
+        <tr><td><code>log.usage_retention_days</code></td><td>180</td><td>授权使用记录保留天数</td></tr>
+        <tr><td><code>log.session_retention_days</code></td><td>90</td><td>已结束会话记录的保留天数</td></tr>
+        <tr><td><code>health.check_interval_seconds</code></td><td>60</td><td>健康检查间隔（秒），10–3600；下次调度起生效</td></tr>
+        <tr><td><code>health.timeout_seconds</code></td><td>5</td><td>单次探测超时（秒）</td></tr>
+        <tr><td><code>health.failure_threshold</code></td><td>2</td><td>连续失败多少次判定为异常</td></tr>
+        <tr><td><code>health.record_retention_days</code></td><td>7</td><td>正常检查记录保留天数</td></tr>
+        <tr><td><code>health.anomaly_retention_days</code></td><td>180</td><td>异常检查记录保留天数</td></tr>
+        <tr><td colspan="3"><strong>系统信息</strong></td></tr>
+        <tr><td><code>system.version</code></td><td>V1.1</td><td>只读。系统版本</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>保存时逐项校验类型与取值范围，任何一项不合法则整批不保存并返回字段级错误。参数修改记入操作日志，包含修改前后的值。</p>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

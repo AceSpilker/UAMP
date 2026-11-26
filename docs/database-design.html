@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据库设计与 ER 图 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>数据库设计与 ER 图</h1>
+  <p class="lead">MySQL 8，共 16 张表：需求书规划的 14 张，外加授权码使用记录表与访问日志采集位点表。全部通过 Django ORM 定义并由 Migration 建表；访问日志表按月分区以应对数据量增长。MySQL 是平台专用的外部实例，本文的建表、迁移与分区维护语句已在其上（MySQL 8.4.13）以平台账号执行验证。</p>
+
+  <h2>设计规范</h2>
+  <ul>
+    <li>存储引擎 InnoDB，字符集 <code>utf8mb4</code>，排序规则 <code>utf8mb4_0900_ai_ci</code>。</li>
+    <li>表名用"域前缀 + 业务名"：<code>sys_</code> 系统与管理员、<code>app_</code> 应用、<code>auth_</code> 授权与会话、<code>nginx_</code> 代理与配置；日志表按需求书原名 <code>access_log</code>、<code>operation_log</code>。</li>
+    <li>主键统一为 <code>id</code>，bigint 自增。</li>
+    <li>不建数据库级外键，关联关系在应用层（ORM）维护并加索引：方便归档、清理与分库。</li>
+    <li>索引命名 <code>idx_表名_字段</code>，唯一索引 <code>uk_表名_字段</code>；高频查询条件（时间、状态、关联 id）都建索引。</li>
+    <li>时间字段统一 <code>datetime(6)</code>（精确到微秒），由应用层写入，存服务器本地时间。datetime 列不做时区换算，与实例的 <code>time_zone</code> 设置无关。</li>
+    <li>凭据类数据只存哈希：管理员密码存 PBKDF2 哈希，授权码与会话令牌存 HMAC-SHA256 摘要。</li>
+  </ul>
+  <h3>两类基础字段</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="3"><strong>业务表</strong>（BaseModel，下文各表不再重复列出）</td></tr>
+        <tr><td><code>id</code></td><td>bigint 自增</td><td>主键</td></tr>
+        <tr><td><code>created_at</code> / <code>updated_at</code></td><td>datetime(6)</td><td>创建时间、更新时间，自动维护</td></tr>
+        <tr><td><code>created_by</code></td><td>bigint，可空</td><td>创建管理员 id，保存时自动填充</td></tr>
+        <tr><td><code>is_deleted</code></td><td>tinyint(1)，默认 0</td><td>逻辑删除标记；默认查询自动过滤已删除数据</td></tr>
+        <tr><td colspan="3"><strong>记录表</strong>（LogModel，下文各表不再重复列出）</td></tr>
+        <tr><td><code>id</code></td><td>bigint 自增</td><td>主键</td></tr>
+        <tr><td><code>created_at</code></td><td>datetime(6)</td><td>写入时间</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>删除方式</th><th>适用的表</th><th>原因</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>逻辑删除</td><td>应用、分组、授权码、角色</td><td>被日志与历史引用，保留记录才能让历史数据可追溯。逻辑删除后唯一编码仍然占用，不可被新记录复用</td></tr>
+        <tr><td>物理删除</td><td>代理规则、配置历史、系统参数</td><td>代理规则的每次变更都已完整保存在配置历史中；配置历史本身按条数保留</td></tr>
+        <tr><td>不提供删除</td><td>管理员</td><td>只启用 / 禁用，避免操作日志中的操作人失去归属</td></tr>
+        <tr><td>按保留期清理</td><td>授权使用记录、健康检查记录、访问日志、操作日志</td><td>由定时任务按保留期删除；访问日志按分区整体删除</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>ER 图</h2>
+  <div class="diagram">
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>sys_admin</b><span>管理员</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box dg-c-green"><b>sys_admin_role</b><span>管理员角色关联</span></div>
+      <span class="dg-h"><i>N : 1</i></span>
+      <div class="dg-box dg-c-green"><b>sys_role</b><span>角色 · 权限点</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box dg-c-green"><b>operation_log</b><span>操作日志</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-violet"><b>app_group</b><span>应用分组</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box dg-c-violet"><b>app_application</b><span>应用</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box dg-c-amber"><b>nginx_proxy_rule</b><span>代理规则</span></div>
+      <span class="dg-h"><i>生成</i></span>
+      <div class="dg-box dg-c-amber"><b>nginx_config_history</b><span>配置历史</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>auth_code</b><span>授权码</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box dg-c-blue"><b>auth_code_application</b><span>授权码与应用关联</span></div>
+      <span class="dg-h"><i>N : 1</i></span>
+      <div class="dg-box dg-c-violet"><b>app_application</b><span>应用</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>auth_code</b><span>授权码</span></div>
+      <span class="dg-h"><i>1 : N（验证成功）</i></span>
+      <div class="dg-box dg-c-blue"><b>auth_session</b><span>授权会话</span></div>
+      <span class="dg-h"><i>1 : N（每次验证）</i></span>
+      <div class="dg-box dg-c-blue"><b>auth_code_usage</b><span>使用记录</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-blue"><b>auth_session</b><span>授权会话</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box"><b>access_log</b><span>访问日志（按月分区）</span></div>
+      <span class="dg-h"><i>N : 1</i></span>
+      <div class="dg-box dg-c-violet"><b>app_application</b><span>应用</span></div>
+      <span class="dg-h"><i>1 : N</i></span>
+      <div class="dg-box"><b>app_health_check</b><span>健康检查记录</span></div>
+    </div>
+    <div class="dg-row">
+      <div class="dg-box dg-c-green"><b>sys_config</b><span>系统参数（独立表，无关联）</span></div>
+      <span class="dg-h"><i></i></span>
+      <div class="dg-box dg-c-green"><b>audit_checkpoint</b><span>访问日志采集位点（独立表，无关联）</span></div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>关系</th><th>基数</th><th>外键列</th><th>删除时的处理</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>管理员 — 角色</td><td>多对多</td><td><code>sys_admin_role.admin_id / role_id</code></td><td>删除角色时先移除全部关联</td></tr>
+        <tr><td>管理员 — 操作日志</td><td>一对多</td><td><code>operation_log.admin_id</code></td><td>管理员不删除；日志冗余保存 <code>username</code></td></tr>
+        <tr><td>分组 — 应用</td><td>一对多</td><td><code>app_application.group_id</code></td><td>删除分组前要求组内应用为 0</td></tr>
+        <tr><td>应用 — 代理规则</td><td>一对多</td><td><code>nginx_proxy_rule.application_id</code></td><td>逻辑删除应用时一并停用其规则</td></tr>
+        <tr><td>代理规则 → 配置历史</td><td>逻辑生成</td><td>无（以内容快照形式保存）</td><td>历史版本永久保留规则当时的完整内容</td></tr>
+        <tr><td>授权码 — 应用</td><td><strong>多对多</strong></td><td><code>auth_code_application.code_id / application_id</code></td><td>任一方逻辑删除时移除关联</td></tr>
+        <tr><td>授权码 — 会话</td><td>一对多</td><td><code>auth_session.code_id</code></td><td>授权码逻辑删除前先结束全部会话</td></tr>
+        <tr><td>授权码 — 使用记录</td><td>一对多，可空</td><td><code>auth_code_usage.code_id</code></td><td>验证的授权码不存在时为空</td></tr>
+        <tr><td>会话 — 访问日志</td><td>一对多，可空</td><td><code>access_log.session_id</code></td><td>鉴权未通过的请求为空</td></tr>
+        <tr><td>应用 — 健康检查记录</td><td>一对多</td><td><code>app_health_check.application_id</code></td><td>记录按保留期清理</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>表结构：管理员、应用与代理</h2>
+  <h3>sys_admin（管理员）</h3>
+  <p>由自定义用户模型扩展 <code>AbstractUser</code> 而来，对应表名 <code>sys_admin</code>；Django 自带的 <code>auth_group</code>、<code>auth_permission</code> 等表不使用（迁移中排除）。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>username</code></td><td>varchar(64)，唯一</td><td>登录名，不区分大小写</td></tr>
+        <tr><td><code>password</code></td><td>varchar(128)</td><td>PBKDF2 哈希（Django 默认算法），不可逆</td></tr>
+        <tr><td><code>display_name</code></td><td>varchar(64)</td><td>显示名称</td></tr>
+        <tr><td><code>email</code> / <code>phone</code></td><td>varchar(128) / varchar(32)，可空</td><td>联系方式</td></tr>
+        <tr><td><code>is_active</code></td><td>tinyint(1)</td><td>是否启用；禁用后会话立即失效</td></tr>
+        <tr><td><code>is_superuser</code></td><td>tinyint(1)</td><td>超级管理员，跳过权限点校验</td></tr>
+        <tr><td><code>last_login_at</code> / <code>last_login_ip</code></td><td>datetime(6) / varchar(64)，可空</td><td>最近一次登录</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>sys_role（角色）与 sys_admin_role（管理员角色关联）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>表</th><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="6">sys_role</td><td><code>code</code></td><td>varchar(64)，唯一</td><td>角色编码，如 <code>SUPER_ADMIN</code>、<code>ADMIN</code>、<code>OPS</code></td></tr>
+        <tr><td><code>name</code></td><td>varchar(64)</td><td>角色名称</td></tr>
+        <tr><td><code>description</code></td><td>varchar(255)</td><td>说明</td></tr>
+        <tr><td><code>permissions</code></td><td>json</td><td>权限点数组，支持通配，如 <code>["app:*", "nginx:config:view"]</code>；<code>["*"]</code> 表示全部</td></tr>
+        <tr><td><code>is_builtin</code></td><td>tinyint(1)</td><td>内置角色不可删除，权限可调整（超级管理员除外）</td></tr>
+        <tr><td><code>sort</code></td><td>int</td><td>排序</td></tr>
+        <tr><td rowspan="3">sys_admin_role</td><td><code>admin_id</code></td><td>bigint</td><td>联合唯一 <code>uk_admin_role(admin_id, role_id)</code></td></tr>
+        <tr><td><code>role_id</code></td><td>bigint</td><td>索引 <code>idx_admin_role_role</code>，用于反查"角色下有哪些管理员"</td></tr>
+        <tr><td><code>created_at</code></td><td>datetime(6)</td><td>分配时间</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>角色的权限点直接以 JSON 数组存放。权限点目录是代码中的固定常量（见<a href="auth-design.html">权限点目录</a>），数量有限且由版本控制，不需要再拆一张"角色—权限明细"表。</p>
+
+  <h3>app_group（应用分组）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code</code></td><td>varchar(64)，唯一</td><td>分组编码，创建后不可修改</td></tr>
+        <tr><td><code>name</code></td><td>varchar(64)</td><td>分组名称</td></tr>
+        <tr><td><code>icon</code></td><td>varchar(256)，可空</td><td>图标</td></tr>
+        <tr><td><code>description</code></td><td>varchar(255)，可空</td><td>说明</td></tr>
+        <tr><td><code>sort</code></td><td>int</td><td>排序，越小越靠前</td></tr>
+        <tr><td><code>is_active</code></td><td>tinyint(1)</td><td>停用后门户中隐藏，其下应用归入"其他应用"</td></tr>
+        <tr><td><code>is_builtin</code></td><td>tinyint(1)</td><td>内置分组不可删除</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>app_application（应用）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code</code></td><td>varchar(64)，唯一</td><td>应用编码，创建后不可修改</td></tr>
+        <tr><td><code>name</code></td><td>varchar(128)</td><td>应用名称</td></tr>
+        <tr><td><code>icon</code></td><td>varchar(256)，可空</td><td>图标地址</td></tr>
+        <tr><td><code>description</code></td><td>varchar(512)，可空</td><td>应用描述</td></tr>
+        <tr><td><code>group_id</code></td><td>bigint，可空</td><td>所属分组，索引 <code>idx_application_group</code></td></tr>
+        <tr><td><code>sort</code></td><td>int</td><td>组内排序</td></tr>
+        <tr><td><code>is_active</code></td><td>tinyint(1)</td><td>启用状态，索引 <code>idx_application_active</code></td></tr>
+        <tr><td><code>show_in_portal</code></td><td>tinyint(1)</td><td>是否显示在门户菜单</td></tr>
+        <tr><td><code>health_enabled</code></td><td>tinyint(1)</td><td>是否参与定时健康检查，默认开启</td></tr>
+        <tr><td><code>health_path</code></td><td>varchar(256)</td><td>健康检查路径，默认 <code>/</code>；与主规则的目标拼接成探测地址</td></tr>
+        <tr><td><code>health_status</code></td><td>varchar(16)</td><td>unknown 未检测 / checking 检查中 / healthy 正常 / unhealthy 异常</td></tr>
+        <tr><td><code>last_check_at</code></td><td>datetime(6)，可空</td><td>最近一次检查时间</td></tr>
+        <tr><td><code>last_http_status</code> / <code>last_latency_ms</code></td><td>int，可空</td><td>最近一次检查的状态码与响应耗时</td></tr>
+        <tr><td><code>last_error</code></td><td>varchar(512)，可空</td><td>最近一次异常信息</td></tr>
+        <tr><td><code>failed_count</code></td><td>int</td><td>连续失败次数，用于判定"异常"与告警</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>健康摘要直接放在应用表上，列表与工作台一次查询即可展示，不必关联记录表；逐次检查的明细在 <code>app_health_check</code>。访问路径、目标服务等转发字段不在本表，见<a href="nginx-config.html">代理规则设计</a>。</p>
+  <h3>nginx_proxy_rule（代理规则）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code></td><td>varchar(128)</td><td>规则名称</td></tr>
+        <tr><td><code>application_id</code></td><td>bigint</td><td>关联应用，索引 <code>idx_proxy_rule_app</code></td></tr>
+        <tr><td><code>access_path</code></td><td>varchar(128)，唯一</td><td>统一访问路径，如 <code>/data</code>。未启用的规则同样占用路径，唯一索引防止重复</td></tr>
+        <tr><td><code>is_primary</code></td><td>tinyint(1)</td><td>是否应用的主规则（决定应用在门户中的访问地址）</td></tr>
+        <tr><td><code>target_scheme</code></td><td>varchar(8)</td><td><code>http</code> / <code>https</code></td></tr>
+        <tr><td><code>target_host</code></td><td>varchar(255)</td><td>IPv4、域名或方括号 IPv6</td></tr>
+        <tr><td><code>target_port</code></td><td>smallint</td><td>1–65535</td></tr>
+        <tr><td><code>target_path</code></td><td>varchar(256)</td><td>目标服务路径，默认 <code>/</code>，仅剥离模式生效</td></tr>
+        <tr><td><code>path_mode</code></td><td>varchar(16)</td><td><code>keep</code> 保留前缀 / <code>strip</code> 剥离前缀</td></tr>
+        <tr><td><code>enable_websocket</code></td><td>tinyint(1)</td><td>是否透传 WebSocket 升级头</td></tr>
+        <tr><td><code>host_header_mode</code></td><td>varchar(16)</td><td><code>platform</code> 传平台的访问地址（含端口）/ <code>upstream</code> 传目标地址</td></tr>
+        <tr><td><code>rewrite_cookie_path</code></td><td>tinyint(1)</td><td>是否把上游 Cookie 的 Path 改写到访问路径下，默认开</td></tr>
+        <tr><td><code>connect_timeout</code> / <code>read_timeout</code> / <code>send_timeout</code></td><td>int</td><td>秒，默认 5 / 60 / 60</td></tr>
+        <tr><td><code>extra_headers</code></td><td>json</td><td>附加请求头 <code>[{"name","value"}]</code></td></tr>
+        <tr><td><code>is_active</code></td><td>tinyint(1)</td><td>是否启用，索引 <code>idx_proxy_rule_active</code></td></tr>
+        <tr><td><code>config_status</code></td><td>varchar(16)</td><td>pending 待发布 / published 已发布 / conflict 冲突 / disabled 未启用</td></tr>
+        <tr><td><code>remark</code></td><td>varchar(255)，可空</td><td>备注</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>nginx_config_history（配置历史）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>version_no</code></td><td>int，唯一</td><td>发布序号，单调递增；失败的尝试同样占用序号</td></tr>
+        <tr><td><code>content</code></td><td>longtext</td><td>配置片段全文</td></tr>
+        <tr><td><code>content_hash</code></td><td>char(64)</td><td>片段内容的 SHA-256，用于漂移检测</td></tr>
+        <tr><td><code>rules_hash</code></td><td>char(64)</td><td>生成时规则集的指纹，用于判断是否存在待发布变更</td></tr>
+        <tr><td><code>rule_count</code></td><td>int</td><td>参与生成的规则数</td></tr>
+        <tr><td><code>status</code></td><td>varchar(16)</td><td>success 成功 / failed 失败 / rolled_back 已被回滚替代</td></tr>
+        <tr><td><code>is_current</code></td><td>tinyint(1)</td><td>是否为当前生效版本，索引 <code>idx_config_history_current</code></td></tr>
+        <tr><td><code>trigger_type</code></td><td>varchar(16)</td><td>manual 手动发布 / rollback 回滚</td></tr>
+        <tr><td><code>operator_id</code></td><td>bigint，可空</td><td>操作管理员</td></tr>
+        <tr><td><code>validation_output</code></td><td>text，可空</td><td>校验输出（失败时含文件与行号）</td></tr>
+        <tr><td><code>error_message</code></td><td>text，可空</td><td>失败原因与 Agent 返回的明细</td></tr>
+        <tr><td><code>steps</code></td><td>json，可空</td><td>Agent 返回的分步结果与耗时</td></tr>
+        <tr><td><code>duration_ms</code></td><td>int，可空</td><td>发布总耗时</td></tr>
+        <tr><td><code>published_at</code></td><td>datetime(6)，可空</td><td>发布成功的时间</td></tr>
+        <tr><td><code>rollback_to_id</code></td><td>bigint，可空</td><td>回滚操作时指向被恢复的来源版本</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>"配置发布记录"与"配置历史版本"是同一张表的两个视图：前者列出全部记录（含失败），后者只列 <code>status = success</code> 且不是当前版本的记录，供回滚选择。</p>
+
+  <h2>表结构：授权、日志与系统参数</h2>
+  <h3>auth_code（授权码）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code></td><td>varchar(128)</td><td>授权码名称</td></tr>
+        <tr><td><code>code_hash</code></td><td>char(64)，唯一</td><td>HMAC-SHA256 摘要，验证时按此等值查询</td></tr>
+        <tr><td><code>code_kind</code></td><td>tinyint</td><td>0 系统生成 / 1 自定义</td></tr>
+        <tr><td><code>code_hint</code></td><td>varchar(8)</td><td>掩码，列表展示用：系统生成取正文前 5 位，自定义取前 4 位</td></tr>
+        <tr><td><code>prefix</code></td><td>varchar(8)，可空</td><td>系统生成时使用的前缀；自定义授权码为空</td></tr>
+        <tr><td><code>remark</code></td><td>varchar(512)，可空</td><td>备注</td></tr>
+        <tr><td><code>status</code></td><td>tinyint</td><td>0 待启用 / 1 正常 / 2 已禁用，索引 <code>idx_auth_code_status</code></td></tr>
+        <tr><td><code>start_at</code></td><td>datetime(6)，可空</td><td>开始生效时间，空 = 立即生效</td></tr>
+        <tr><td><code>expire_at</code></td><td>datetime(6)，可空</td><td>结束有效时间，空 = 永久有效，索引 <code>idx_auth_code_expire</code></td></tr>
+        <tr><td><code>max_usage</code></td><td>int</td><td>最大使用次数，0 = 不限</td></tr>
+        <tr><td><code>usage_count</code></td><td>int</td><td>累计成功验证次数</td></tr>
+        <tr><td><code>max_concurrent_sessions</code></td><td>int</td><td>最大并发会话数，0 = 不限</td></tr>
+        <tr><td><code>session_duration_minutes</code></td><td>int</td><td>会话时长（分钟），默认 10080（7 天）；上限取系统参数 <code>session.max_duration_minutes</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>创建管理员记录在基础字段 <code>created_by</code> 中。"已过期""已达上限"不落库，由 <code>expire_at</code> 与 <code>usage_count</code> 实时计算。</p>
+  <h3>auth_code_application（授权码与应用关联）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code_id</code></td><td>bigint</td><td>联合唯一 <code>uk_code_app(code_id, application_id)</code></td></tr>
+        <tr><td><code>application_id</code></td><td>bigint</td><td>索引 <code>idx_code_app_app</code>，用于"按应用反查授权码"</td></tr>
+        <tr><td><code>created_at</code></td><td>datetime(6)</td><td>分配时间</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>auth_session（授权会话）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>token_hash</code></td><td>char(64)，唯一</td><td>会话令牌的哈希；浏览器 Cookie 中的明文不落库</td></tr>
+        <tr><td><code>code_id</code></td><td>bigint</td><td>所属授权码</td></tr>
+        <tr><td><code>duration_minutes</code></td><td>int</td><td>会话时长（分钟），登录时取自授权码并固定；之后调整授权码的时长不影响已有会话</td></tr>
+        <tr><td><code>status</code></td><td>varchar(16)</td><td>active / ended / revoked / expired</td></tr>
+        <tr><td><code>ip</code></td><td>varchar(64)</td><td>来源 IP</td></tr>
+        <tr><td><code>user_agent</code></td><td>varchar(512)</td><td>浏览器 User-Agent 原文</td></tr>
+        <tr><td><code>device</code></td><td>varchar(128)</td><td>解析后的设备摘要，如"Chrome 131 / macOS"</td></tr>
+        <tr><td><code>last_seen_at</code></td><td>datetime(6)</td><td>最近一次活动时间</td></tr>
+        <tr><td><code>expires_at</code></td><td>datetime(6)</td><td>过期时间</td></tr>
+        <tr><td><code>ended_at</code></td><td>datetime(6)，可空</td><td>结束时间</td></tr>
+        <tr><td><code>end_reason</code></td><td>varchar(32)，可空</td><td>LOGOUT / EXPIRED / CODE_DISABLED / CODE_EXPIRED / CODE_REISSUED / CODE_DELETED / REVOKED_BY_ADMIN</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>索引：<code>idx_session_code(code_id, status, expires_at)</code> 支撑"某授权码的在线会话数"计数，<code>idx_session_expires(expires_at)</code> 支撑过期会话清理。<code>created_at</code> 即登录时间。</p>
+  <h3>auth_code_usage（授权码使用记录）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>code_id</code></td><td>bigint，可空</td><td>验证的授权码不存在时为空</td></tr>
+        <tr><td><code>code_hint</code></td><td>varchar(8)</td><td>授权码掩码；不存在的授权码只保留输入的前 5 位</td></tr>
+        <tr><td><code>result</code></td><td>varchar(16)</td><td>success / failed</td></tr>
+        <tr><td><code>reason</code></td><td>varchar(32)，可空</td><td>失败原因码，对应业务错误码</td></tr>
+        <tr><td><code>ip</code> / <code>user_agent</code> / <code>device</code></td><td>varchar</td><td>来源信息</td></tr>
+        <tr><td><code>session_id</code></td><td>bigint，可空</td><td>验证成功时创建的会话 id</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>索引：<code>idx_code_usage_time(created_at)</code>、<code>idx_code_usage_code(code_id, created_at)</code>、<code>idx_code_usage_ip(ip)</code>。</p>
+
+  <h3>app_health_check（健康检查记录）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>application_id</code></td><td>bigint</td><td>联合索引 <code>idx_health_app_time(application_id, checked_at)</code></td></tr>
+        <tr><td><code>status</code></td><td>varchar(16)</td><td>healthy / unhealthy</td></tr>
+        <tr><td><code>http_status</code></td><td>int，可空</td><td>响应状态码；连接失败或超时为空</td></tr>
+        <tr><td><code>latency_ms</code></td><td>int，可空</td><td>响应耗时（毫秒）</td></tr>
+        <tr><td><code>error</code></td><td>varchar(512)，可空</td><td>异常信息</td></tr>
+        <tr><td><code>checked_at</code></td><td>datetime(6)</td><td>检查时间</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>access_log（访问日志，按月分区）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>request_time</code></td><td>datetime(6)</td><td>请求时间，<strong>分区键</strong></td></tr>
+        <tr><td><code>session_id</code></td><td>bigint，可空</td><td>授权会话 id，来自 Nginx 访问日志中的会话标识</td></tr>
+        <tr><td><code>code_id</code></td><td>bigint，可空</td><td>授权码 id</td></tr>
+        <tr><td><code>application_id</code> / <code>app_code</code></td><td>bigint / varchar(64)，可空</td><td>按路径匹配到的应用；冗余编码便于应用删除后仍可读</td></tr>
+        <tr><td><code>method</code></td><td>varchar(10)</td><td>请求方法</td></tr>
+        <tr><td><code>path</code></td><td>varchar(2048)</td><td>请求路径与查询串</td></tr>
+        <tr><td><code>status_code</code></td><td>int</td><td>HTTP 状态码</td></tr>
+        <tr><td><code>request_ms</code></td><td>int</td><td>请求耗时（毫秒）</td></tr>
+        <tr><td><code>ip</code></td><td>varchar(64)</td><td>来源 IP</td></tr>
+        <tr><td><code>user_agent</code></td><td>varchar(512)</td><td>浏览器信息</td></tr>
+        <tr><td><code>result</code></td><td>varchar(16)</td><td>allow 放行 / unauthorized 未登录 / forbidden 无权限 / error 错误</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>operation_log（管理员操作日志）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>admin_id</code> / <code>username</code></td><td>bigint，可空 / varchar(64)</td><td>操作管理员；冗余用户名</td></tr>
+        <tr><td><code>module</code></td><td>varchar(32)</td><td>app / auth / proxy / nginx / system</td></tr>
+        <tr><td><code>action</code></td><td>varchar(64)</td><td>操作标识，如 <code>app.create</code>、<code>nginx.publish</code></td></tr>
+        <tr><td><code>target_type</code> / <code>target_id</code></td><td>varchar(64)，可空</td><td>操作对象类型与 id</td></tr>
+        <tr><td><code>description</code></td><td>varchar(512)</td><td>可读的操作描述</td></tr>
+        <tr><td><code>method</code> / <code>path</code></td><td>varchar</td><td>请求方法与路径</td></tr>
+        <tr><td><code>params</code></td><td>text，可空</td><td>脱敏后的请求参数 JSON（授权码明文、密码等字段一律丢弃）</td></tr>
+        <tr><td><code>result</code></td><td>varchar(16)</td><td>success / failed</td></tr>
+        <tr><td><code>status_code</code></td><td>int</td><td>响应状态码</td></tr>
+        <tr><td><code>error_message</code></td><td>varchar(512)，可空</td><td>失败原因</td></tr>
+        <tr><td><code>ip</code> / <code>duration_ms</code> / <code>trace_id</code></td><td>varchar / int / varchar(32)</td><td>来源 IP、耗时、链路标识</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>audit_checkpoint（访问日志采集位点）</h3>
+  <p>访问日志采集任务的进度，只有 <code>access_log</code> 一行。位点是权威数据，必须放在数据库里：共享的 Redis 随时可能淘汰键，位点一丢，日志就会重复入库或漏采。每批日志与新的位点在同一个事务里写入，用法见<a href="monitor-audit-design.html">访问日志</a>。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>name</code></td><td>varchar(64)，唯一</td><td>位点名，目前只有 <code>access_log</code></td></tr>
+        <tr><td><code>file_ident</code></td><td>varchar(128)</td><td>正在读取的日志文件的标识（设备号 + inode）。日志轮转后 Nginx 重新打开新文件，标识随之变化</td></tr>
+        <tr><td><code>file_offset</code></td><td>bigint，默认 0</td><td>已入库的字节偏移，下一次从这里继续读</td></tr>
+        <tr><td><code>created_at</code> / <code>updated_at</code></td><td>datetime(6)</td><td>创建时间、最近一次前移的时间；长时间不更新说明采集任务没有在跑</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>本表不继承 BaseModel：它没有创建人，也不做逻辑删除。</p>
+  <h3>sys_config（系统参数）</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>config_key</code></td><td>varchar(128)，唯一</td><td>参数名，如 <code>session.default_duration_minutes</code></td></tr>
+        <tr><td><code>config_value</code></td><td>text</td><td>参数值，按 <code>value_type</code> 解析</td></tr>
+        <tr><td><code>value_type</code></td><td>varchar(16)</td><td>string / int / bool / json</td></tr>
+        <tr><td><code>group</code></td><td>varchar(32)</td><td>platform / session / authcode / security / nginx / log / health</td></tr>
+        <tr><td><code>label</code> / <code>description</code></td><td>varchar</td><td>显示名与说明</td></tr>
+        <tr><td><code>is_builtin</code></td><td>tinyint(1)</td><td>内置参数不可删除</td></tr>
+        <tr><td><code>is_readonly</code></td><td>tinyint(1)</td><td>只读展示（如系统版本、Agent 路径）</td></tr>
+        <tr><td><code>sort</code></td><td>int</td><td>组内排序</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>参数清单见<a href="monitor-audit-design.html">监控、日志与系统管理</a>。</p>
+
+  <h2>索引、容量与 Migration</h2>
+  <h3>索引与容量</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>表</th><th>数据量级</th><th>主要查询场景</th><th>应对</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>业务表（应用、分组、规则、授权码、角色等）</td><td>十到千级</td><td>全量列表、按 id 取详情</td><td>主键与唯一索引即可，访问频繁的数据走 Redis 缓存</td></tr>
+        <tr><td>auth_session</td><td>千到万级</td><td>按令牌哈希查会话；按授权码统计在线数；清理过期</td><td>热路径只读 Redis，未命中才回查；三个索引覆盖全部场景</td></tr>
+        <tr><td>auth_code_usage</td><td>万级 / 月</td><td>按时间、授权码、IP 筛选</td><td>时间 + (code_id, 时间) + IP 索引；保留 180 天</td></tr>
+        <tr><td>operation_log</td><td>千级 / 月</td><td>按时间、管理员、模块筛选</td><td>时间与 (admin_id, 时间) 索引；保留 365 天</td></tr>
+        <tr><td>app_health_check</td><td>十万级 / 天</td><td>按应用查历史趋势</td><td>(application_id, checked_at) 索引；正常记录保留 7 天，异常记录保留 180 天</td></tr>
+        <tr><td>access_log</td><td><strong>百万级 / 月</strong></td><td>按时间范围 + 应用 / 会话 / IP / 状态码筛选</td><td>按月分区；索引均为"条件列 + request_time"；保留 90 天，到期整分区删除</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>访问日志是唯一的大表。按 200 名用户、每人每天 600 次应用请求（一个页面及其静态资源、接口约计 20 次）估算，每月约 360 万行、300MB 左右。按月分区后，带时间范围的查询只扫描涉及的分区，清理旧数据时直接删除整个分区，不产生大事务。</p>
+  <p>实例是多个项目共用的，缓冲池不大（NAS 上 <code>innodb_buffer_pool_size</code> 为 128 MB），90 天的访问日志约 900 MB，装不进内存。查询因此必须带时间范围，靠分区裁剪只扫涉及的月份，再靠"条件列 + request_time"的索引定位；访问日志页的默认范围取最近 7 天。</p>
+
+  <h3>迁移规划</h3>
+  <p>表结构由 Django Migration 生成，不在数据库中手工执行建表语句。迁移文件按应用拆分，随代码入库：</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>迁移文件</th><th>内容</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>admin_user/migrations/0001_initial.py</code></td><td>sys_admin、sys_role、sys_admin_role</td></tr>
+        <tr><td><code>app_group/migrations/0001_initial.py</code></td><td>app_group</td></tr>
+        <tr><td><code>application/migrations/0001_initial.py</code></td><td>app_application</td></tr>
+        <tr><td><code>proxy/migrations/0001_initial.py</code></td><td>nginx_proxy_rule</td></tr>
+        <tr><td><code>nginx_manager/migrations/0001_initial.py</code></td><td>nginx_config_history</td></tr>
+        <tr><td><code>authorization/migrations/0001_initial.py</code></td><td>auth_code、auth_code_application、auth_code_usage</td></tr>
+        <tr><td><code>permission/migrations/0001_initial.py</code></td><td>auth_session</td></tr>
+        <tr><td><code>monitor/migrations/0001_initial.py</code></td><td>app_health_check</td></tr>
+        <tr><td><code>audit/migrations/0001_initial.py</code></td><td>access_log、operation_log、audit_checkpoint</td></tr>
+        <tr><td><code>audit/migrations/0002_access_log_partition.py</code></td><td>把 access_log 改造为分区表（<code>RunSQL</code>，两条语句）；具体的月份分区由 <code>partition_maintain</code> 按部署当月生成</td></tr>
+        <tr><td><code>system/migrations/0001_initial.py</code></td><td>sys_config</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <ul>
+    <li>自定义用户模型必须在首个迁移之前配置好 <code>AUTH_USER_MODEL</code>，之后不能再更换。</li>
+    <li>初始数据（内置角色、预置分组、系统参数）不写在数据迁移里，由管理命令 <code>python manage.py init_data</code> 幂等写入；首个超级管理员用 <code>createsuperuser</code> 创建。</li>
+    <li>分区改造只能在空表上执行，因此放在建表之后的第二个迁移里，且要求部署时按顺序执行迁移。MySQL 不允许把分区子句与其他 ALTER 子句写进同一条语句，也不接受给分区操作加 ALGORITHM / LOCK（两者实测均报语法错误），所以改造是两条语句：先把 <code>request_time</code> 并入主键，再建一个只含兜底分区的分区表。月份分区的名字取决于部署时间，不写死在迁移里，由迁移之后执行的 <code>partition_maintain</code> 按当月拆出来。</li>
+    <li>每月维护任务预建未来 3 个月的分区，运维侧提供 <code>manage.py partition_maintain</code> 手动执行入口。</li>
+  </ul>
+  <h3>代表性建表语句</h3>
+  <p>以下为 Migration 最终生成结构的等价 SQL，供评审与 DBA 审阅；其余表结构见上文各表字段定义。</p>
+<pre><code># file: docs-example/ddl-auth_code.sql
+CREATE TABLE auth_code (
+  id                         BIGINT       NOT NULL AUTO_INCREMENT,
+  name                       VARCHAR(128) NOT NULL,
+  code_hash                  CHAR(64)     NOT NULL,
+  code_kind                  TINYINT      NOT NULL DEFAULT 0,
+  code_hint                  VARCHAR(8)   NOT NULL,
+  prefix                     VARCHAR(8)   NULL,
+  remark                     VARCHAR(512) NULL,
+  status                     TINYINT      NOT NULL DEFAULT 1,
+  start_at                   DATETIME(6)  NULL,
+  expire_at                  DATETIME(6)  NULL,
+  max_usage                  INT          NOT NULL DEFAULT 0,
+  usage_count                INT          NOT NULL DEFAULT 0,
+  max_concurrent_sessions    INT          NOT NULL DEFAULT 0,
+  session_duration_minutes   INT          NOT NULL DEFAULT 10080,
+  created_at                 DATETIME(6)  NOT NULL,
+  updated_at                 DATETIME(6)  NOT NULL,
+  created_by                 BIGINT       NULL,
+  is_deleted                 TINYINT(1)   NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_auth_code_hash (code_hash),
+  KEY idx_auth_code_status (status),
+  KEY idx_auth_code_expire (expire_at),
+  KEY idx_auth_code_hint (code_hint)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;</code></pre>
+<pre><code># file: docs-example/ddl-access_log.sql
+CREATE TABLE access_log (
+  id             BIGINT        NOT NULL AUTO_INCREMENT,
+  request_time   DATETIME(6)   NOT NULL,
+  session_id     BIGINT        NULL,
+  code_id        BIGINT        NULL,
+  application_id BIGINT        NULL,
+  app_code       VARCHAR(64)   NULL,
+  method         VARCHAR(10)   NOT NULL,
+  path           VARCHAR(2048) NOT NULL,
+  status_code    INT           NOT NULL,
+  request_ms     INT           NOT NULL,
+  ip             VARCHAR(64)   NOT NULL,
+  user_agent     VARCHAR(512)  NULL,
+  result         VARCHAR(16)   NOT NULL,
+  PRIMARY KEY (id, request_time),                 -- 分区表的主键必须包含分区键
+  KEY idx_access_log_app     (application_id, request_time),
+  KEY idx_access_log_session (session_id),
+  KEY idx_access_log_status  (status_code, request_time),
+  KEY idx_access_log_ip      (ip, request_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+PARTITION BY RANGE COLUMNS(request_time) (
+  PARTITION p202611 VALUES LESS THAN ('2026-12-01'),
+  PARTITION p202612 VALUES LESS THAN ('2027-01-01'),
+  PARTITION p202701 VALUES LESS THAN ('2027-02-01'),
+  PARTITION pmax    VALUES LESS THAN (MAXVALUE)   -- 兜底：维护任务失败时日志仍可写入
+);</code></pre>
+  <p>预建分区时把空的 <code>pmax</code> 拆出新的月份分区，清理时直接 <code>DROP PARTITION</code>。这两类维护语句封装在 <code>partition_maintain</code> 命令中，平时由 Celery beat 每月自动执行。迁移、维护与回滚用到的语句如下：</p>
+<pre><code># file: docs-example/sql-partition.sql
+# ---- 迁移 0002：建表之后把 access_log 改造为分区表。两条语句，不能合并 ----
+# ① 分区表的每条唯一键都必须包含分区键：先把 request_time 并入主键
+ALTER TABLE access_log DROP PRIMARY KEY, ADD PRIMARY KEY (id, request_time), ALGORITHM=INPLACE, LOCK=NONE;
+# ② 再做分区，此时只有一个兜底分区。分区子句不能与其他 ALTER 子句同写，也不能带 ALGORITHM / LOCK
+ALTER TABLE access_log
+  PARTITION BY RANGE COLUMNS(request_time) (
+    PARTITION pmax VALUES LESS THAN (MAXVALUE)
+  );
+# 对应的回滚
+ALTER TABLE access_log REMOVE PARTITIONING;
+ALTER TABLE access_log DROP PRIMARY KEY, ADD PRIMARY KEY (id);
+
+# ---- partition_maintain：预建未来 3 个月的分区（把兜底分区拆开）----
+ALTER TABLE access_log REORGANIZE PARTITION pmax INTO (
+  PARTITION p202702 VALUES LESS THAN ('2027-03-01'),
+  PARTITION p202703 VALUES LESS THAN ('2027-04-01'),
+  PARTITION p202704 VALUES LESS THAN ('2027-05-01'),
+  PARTITION pmax    VALUES LESS THAN (MAXVALUE)
+);
+# ---- partition_maintain：删除超出保留期的月份 ----
+ALTER TABLE access_log DROP PARTITION p202611;</code></pre>
+  <p>以上语句连同上文的建表语句，都已在 MySQL 8.4.13 上以平台账号执行验证，包括拆分时兜底分区内已有记录的情况（记录保留在新的兜底分区里）。在空分区上，<code>REORGANIZE</code> 约 2 秒、<code>DROP PARTITION</code> 不到半秒。</p>
+
+  <h2>数据安全与保留</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>数据</th><th>保护措施</th><th>保留期</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>管理员密码</td><td>只存 PBKDF2 哈希；改密、重置密码需二次确认并记操作日志</td><td>长期</td></tr>
+        <tr><td>授权码</td><td>只存 HMAC 摘要；明文仅生成时返回一次；使用记录与操作日志只出现掩码</td><td>逻辑删除后保留</td></tr>
+        <tr><td>会话令牌</td><td>只存哈希；Redis 键随会话过期自动消失</td><td>会话记录保留 90 天后清理</td></tr>
+        <tr><td>操作日志的请求参数</td><td>写入前脱敏：丢弃密码、授权码明文等字段</td><td>365 天</td></tr>
+        <tr><td>授权使用记录</td><td>只读</td><td>180 天</td></tr>
+        <tr><td>访问日志</td><td>只追加；按分区删除</td><td>90 天（约 3 个分区）</td></tr>
+        <tr><td>健康检查记录</td><td>只追加</td><td>正常 7 天，异常 180 天</td></tr>
+        <tr><td>配置历史</td><td>只追加；Agent 本机另存离线副本</td><td>保留最近 200 个版本</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>数据库每日逻辑备份，保留 14 天，每月 1 日的备份保留 12 个月；步骤见<a href="deploy.html">部署文档</a>的"备份、恢复与证书"。</p>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>

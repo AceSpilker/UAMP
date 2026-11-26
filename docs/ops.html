@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运维文档 · UAMP 统一应用管理平台 文档</title>
+<link rel="stylesheet" href="doc.css?v=4">
+</head>
+<body>
+<main class="doc">
+
+  <h1>运维文档</h1>
+  <p class="lead">平台上线后的日常运维：巡检项与告警、路径与日志速查、常见故障处理、应急手册，以及日志轮转、证书续期、备份恢复、数据清理等例行操作的方法。下文以部署目录 <code>/opt/uamp/deploy</code> 为例，所有 <code>docker compose</code> 命令都在这个目录下执行；地址一律按默认端口书写，修改过 <code>HTTP_PORT</code>、<code>HTTPS_PORT</code> 的在地址后面加上对应的端口。MySQL 与 Redis 是外部实例，主机、进程与数据由实例的管理员维护，本文只涉及平台自己怎么连接和降级。</p>
+
+  <h2>巡检与告警</h2>
+  <h3>巡检项</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>周期</th><th>巡检项</th><th>方法</th><th>正常标准</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="5">每日</td><td>服务状态</td><td><code>docker compose ps -a</code></td><td>nginx、nginx-manager、web 为 healthy；worker、beat 为 running；没有反复重启的容器</td></tr>
+        <tr><td>入口与就绪</td><td><code>curl -k https://127.0.0.1/healthz</code>、<code>…/readyz</code></td><td>分别是 <code>ok</code> 与 200</td></tr>
+        <tr><td>外部实例</td><td><code>docker compose exec -T web python scripts/check_deploy.py</code></td><td>数据库与 Redis 可连接，没有待执行的迁移</td></tr>
+        <tr><td>后台工作台</td><td>浏览器登录后台</td><td>应用健康检查无异常项，Nginx 状态正常，没有"待发布变更"与"配置漂移"提醒，没有发布失败记录</td></tr>
+        <tr><td>磁盘</td><td><code>df -h /var/lib/docker /opt/uamp</code></td><td>使用率低于 80%</td></tr>
+        <tr><td rowspan="3">每周</td><td>错误日志</td><td><code>grep -c "\[emerg\]\|\[alert\]" logs/nginx/error.log</code>；<code>docker compose logs --since 168h web worker beat | grep -c '"level": "ERROR"'</code></td><td>没有与新出现的故障相关的记录</td></tr>
+        <tr><td>备份</td><td><code>ls -lh /opt/uamp/backup/</code></td><td>每天都有新的数据库备份，且大小与前一日在同一量级</td></tr>
+        <tr><td>证书</td><td><code>openssl x509 -in nginx/certs/fullchain.pem -noout -enddate</code></td><td>距到期超过 30 天</td></tr>
+        <tr><td rowspan="2">每月</td><td>数据保留</td><td>后台访问日志页把时间范围拉到最早</td><td>最早记录不早于保留期（90 天），说明清理任务在运行</td></tr>
+        <tr><td>访问日志分区</td><td>见<a href="#partition">"数据清理与分区维护"</a></td><td>当前月与未来 3 个月的分区存在</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>告警</h3>
+  <p>平台不内置邮件或短信通知。告警在后台工作台与顶栏展示，同时写入应用日志；需要电话或即时消息通知时，由外部监控系统采集日志关键字或探测接口来触发。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>级别</th><th>告警项</th><th>触发条件</th><th>发现途径</th></tr>
+      </thead>
+      <tbody>
+        <tr><td rowspan="3"><strong>紧急</strong></td><td>入口不可用</td><td><code>/healthz</code> 连续 3 次失败</td><td>外部探测</td></tr>
+        <tr><td>平台未就绪</td><td><code>/readyz</code> 连续 3 次失败（数据库或 Redis 不通）</td><td>外部探测</td></tr>
+        <tr><td>发布失败且回滚失败</td><td>应用日志出现 <code>PUBLISH_FAILED_ROLLBACK_FAILED</code></td><td>日志关键字；按<a href="#emergency-publish">应急手册</a>处理</td></tr>
+        <tr><td rowspan="4"><strong>重要</strong></td><td>发布失败已回滚</td><td>应用日志出现 <code>PUBLISH_FAILED_ROLLED_BACK</code></td><td>日志关键字；后台发布记录</td></tr>
+        <tr><td>Agent 不可达</td><td>后台 Nginx 服务状态显示 Agent 不可达</td><td>后台工作台</td></tr>
+        <tr><td>配置漂移</td><td>线上片段的哈希与当前生效版本不一致</td><td>后台工作台</td></tr>
+        <tr><td>应用健康异常</td><td>任一启用的应用连续 2 次探测失败</td><td>后台工作台、应用列表</td></tr>
+        <tr><td rowspan="3"><strong>提示</strong></td><td>证书将到期</td><td>距到期不足 30 天</td><td>外部巡检</td></tr>
+        <tr><td>磁盘使用率</td><td>超过 80%</td><td>外部监控</td></tr>
+        <tr><td>待发布变更</td><td>有规则修改后长时间未发布</td><td>后台顶栏</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p>需要采集的日志关键字汇总：<code>ROLLBACK_FAILED</code>、<code>ROLLED_BACK</code>、<code>配置漂移</code>、<code>Agent 不可达</code>、<code>[emerg]</code>、<code>[alert]</code>、<code>"level": "ERROR"</code>。</p>
+
+  <h2>路径与日志速查</h2>
+  <h3>路径</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>内容</th><th>位置</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>部署目录</td><td><code>/opt/uamp/deploy</code></td></tr>
+        <tr><td>环境变量（含密钥）</td><td><code>deploy/.env</code>，权限 600</td></tr>
+        <tr><td>Nginx 主配置、站点配置</td><td><code>deploy/nginx/nginx.conf</code>、<code>deploy/nginx/conf.d/</code></td></tr>
+        <tr><td>TLS 证书与私钥</td><td><code>deploy/nginx/certs/</code></td></tr>
+        <tr><td>前端构建产物</td><td><code>deploy/www/</code>（<code>index.html</code> 与 <code>static/</code>，门户与后台在同一份产物里）</td></tr>
+        <tr><td>Nginx 日志</td><td><code>deploy/logs/nginx/</code></td></tr>
+        <tr><td>配置片段（卷 <code>nginx-conf</code>）</td><td>容器内 <code>/etc/nginx/uamp/uamp.conf</code></td></tr>
+        <tr><td>Agent 状态（卷 <code>agent-state</code>）</td><td>容器内 <code>/var/lib/uamp-nginx-manager/</code>：<code>audit.log</code>、<code>history/</code>、<code>staging/</code></td></tr>
+        <tr><td>Agent socket（卷 <code>agent-sock</code>）</td><td>容器内 <code>/run/uamp-agent/agent.sock</code></td></tr>
+        <tr><td>应用图标（卷 <code>app-media</code>）</td><td>web 容器内 <code>/app/media/app-icons/</code></td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>日志</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>日志</th><th>记录什么</th><th>怎么查看</th><th>保留</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>access.log</code></td><td>平台自身的请求：门户页面、后台页面与静态资源、平台接口</td><td><code>tail -f logs/nginx/access.log</code></td><td>文件 3 天</td></tr>
+        <tr><td><code>uamp-access.json</code></td><td>每个应用请求一行 JSON：会话、授权码、应用、路径、状态码、耗时</td><td>文件：<code>tail -f logs/nginx/uamp-access.json</code>；入库后：后台 → 运行监控 → 访问日志</td><td>文件 3 天，库内 90 天</td></tr>
+        <tr><td><code>error.log</code></td><td>Nginx 错误与每次重载的结果（带文件与行号）</td><td>后台 → 运行监控 → Nginx 配置管理 → 错误日志；或 <code>tail -f logs/nginx/error.log</code></td><td>文件 3 天</td></tr>
+        <tr><td>后端、worker、beat 标准输出</td><td>应用日志，JSON 格式，每条带 <code>trace_id</code></td><td><code>docker compose logs -f --tail 200 web</code></td><td>每个容器 20 MB × 5 份</td></tr>
+        <tr><td>Agent <code>audit.log</code></td><td>本机的每次校验、发布、回滚、重载：结果、耗时、失败原因</td><td><code>docker compose exec nginx-manager tail -n 50 /var/lib/uamp-nginx-manager/audit.log</code></td><td>10 MB × 3 份</td></tr>
+        <tr><td>操作日志</td><td>后台的全部写操作：谁、何时、改了什么</td><td>后台 → 系统管理 → 操作日志</td><td>365 天</td></tr>
+        <tr><td>授权使用记录</td><td>每次授权码验证的成败与原因</td><td>后台 → 授权管理 → 授权使用记录</td><td>180 天</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <p><strong>按链路标识排查</strong>：每个接口的响应头都带 <code>X-Trace-Id</code>。用户反馈某次操作出错时，让用户提供或从浏览器开发者工具中找到这个值，<code>docker compose logs web | grep &lt;trace_id&gt;</code> 就能定位到那次请求的全部日志。</p>
+
+  <h2>常见故障处理</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>现象</th><th>可能原因</th><th>排查与处理</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>平台整体打不开，<code>/healthz</code> 不通</td><td>Nginx 没有运行</td><td><code>docker compose ps -a nginx</code>、<code>docker compose logs --tail 50 nginx</code>。常见原因：片段文件不存在（<code>nginx-init</code> 没有成功执行）、证书文件缺失、有人手改了 <code>nginx/</code> 下的配置。用 <code>docker compose run --rm --entrypoint nginx nginx -t</code> 看具体错误</td></tr>
+        <tr><td>页面能打开，但所有接口 502</td><td>后端不可用或找不到后端</td><td>先看 <code>docker compose logs --tail 100 web</code>。再查 <code>logs/nginx/error.log</code>：<code>could not be resolved</code> 说明 <code>resolver</code> 配置不对或容器名解析不了（<code>docker compose exec nginx getent hosts uamp-web</code>）；<code>connect() failed (111</code> 说明 web 进程没有监听</td></tr>
+        <tr><td><code>/healthz</code> 正常但 <code>/readyz</code> 不是 200</td><td>数据库或 Redis 不通，或迁移未执行</td><td>两者是外部实例。先执行 <code>docker compose exec -T web python scripts/check_deploy.py</code>，它会指出连不上的那一个；连接信息改过而容器还拿着旧值时，执行 <code>docker compose up -d web worker beat</code>。实例自身的问题（宕机、连接数占满、网络不通）联系实例的管理员。升级后忘记执行迁移时也会出现，按<a href="deploy.html">升级步骤</a>执行 <code>migrate</code></td></tr>
+        <tr><td>访问某个应用返回 502</td><td>应用目标不可达</td><td>该应用的规则目标填错，或应用服务没有运行，或目标容器重建后 IP 变了（IP 目标）。在后台"代理规则管理"核对目标，用"连通性预检"确认可达。域名目标还要确认它在 <code>NGINX_UPSTREAM_DOMAIN_ALLOWLIST</code> 内</td></tr>
+        <tr><td>访问应用返回 504</td><td>应用响应超过读超时，或目标地址连接不上</td><td>耗时约等于规则的读超时（默认 60 秒）是前者：大文件下载或长耗时接口需要调大读超时，然后重新发布。耗时约等于连接超时（默认 5 秒）是后者：目标地址是一个不通的地址，核对规则</td></tr>
+        <tr><td>应用页面能打开但样式与资源 404</td><td>应用没有按统一访问路径构建</td><td>应用的基础路径要与访问路径一致，处理方法见<a href="nginx-config.html">前端兼容性</a></td></tr>
+        <tr><td>刚进入应用就被送回门户验证页</td><td>授权会话过期或被结束</td><td>正常情况下重新验证即可。Redis 重启或键被淘汰不会造成这种情况——会话会从数据库回填。如果所有用户都频繁掉线，检查相关授权码的会话时长是否被调小、自动续期是否被关闭，以及主机时钟是否准确</td></tr>
+        <tr><td>进入应用后提示"无权访问"</td><td>授权码没有分配这个应用</td><td>后台 → 授权管理 → 授权权限分配，为授权码勾选该应用。调整后对在线会话立即生效，不需要重新验证</td></tr>
+        <tr><td>应用之间登录状态互相影响</td><td>应用设置了 <code>Path=/</code> 的 Cookie</td><td>确认规则开启了"Cookie 路径隔离"（默认开启）；应用自身的 Cookie 路径问题需应用方修正</td></tr>
+        <tr><td>WebSocket 连接随即断开</td><td>规则没有开启 WebSocket</td><td>编辑规则打开 WebSocket 并发布；未开启时升级请求头不会被转发</td></tr>
+        <tr><td>上传文件返回 413</td><td>超过入口的大小上限</td><td>主配置 <code>client_max_body_size</code> 默认 100m，按需调整后 <code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code></td></tr>
+        <tr><td>后台显示 Agent 不可达</td><td>Agent 容器没有运行，或令牌、时钟不一致</td><td><code>docker compose ps nginx-manager</code>、<code>docker compose logs --tail 50 nginx-manager</code>。Agent 与 nginx 共享进程命名空间，<strong>单独重启 nginx 会连带终止 Agent，而且不会自动恢复</strong>：Agent 容器显示 Exited 时执行 <code>docker compose up -d</code>，约 8 秒恢复。不要用 <code>docker compose restart nginx nginx-manager</code>，实测在 Compose v2.40 上会报错；确需两者都重启时用 <code>docker compose up -d --force-recreate nginx nginx-manager</code>。返回 <code>UNAUTHORIZED</code> 时核对 <code>.env</code> 的 <code>AGENT_TOKEN</code> 与主机时间</td></tr>
+        <tr><td>发布失败</td><td>见下表"发布失败的错误码"</td><td>按错误码处理；发布失败不会影响线上配置</td></tr>
+        <tr><td>工作台提示"配置漂移"</td><td>有人在主机上手改了片段文件</td><td>平台以数据库为准。确认不需要保留手工改动后重新发布一次即可覆盖；今后不要手改片段，它会在每次发布时被覆盖</td></tr>
+        <tr><td>健康检查全部显示"数据已过期"</td><td>Celery 没有在跑</td><td><code>docker compose ps worker beat</code>、<code>docker compose logs --tail 50 beat worker</code>。beat 全局只有一个实例，确认没有重复启动</td></tr>
+        <tr><td>访问日志页没有新数据</td><td>采集任务没有读到日志</td><td>worker 是否运行；<code>docker compose exec worker ls -l /var/log/uamp/</code> 能否看到 <code>uamp-access.json</code>；<code>docker compose logs worker | grep ship_access_log</code></td></tr>
+        <tr><td>后台登录提示账号已锁定</td><td>连续 5 次密码错误</td><td>默认锁定 10 分钟，等待即可。确需立即解锁：用 <code>redis-cli</code> 连接平台的 DB（<code>redis-cli -h 主机 -a '密码' -n DB号</code>），<code>--scan --pattern 'uamp:throttle:*'</code> 找到对应的键并删除</td></tr>
+        <tr><td>管理员忘记密码</td><td>—</td><td><code>docker compose run --rm web python manage.py changepassword 用户名</code></td></tr>
+        <tr><td>升级后页面仍是旧版本</td><td>浏览器缓存或产物未更新</td><td><code>index.html</code> 不缓存，强制刷新即可；仍是旧版本时检查 <code>deploy/www/</code> 是否已更新</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3>发布失败的错误码</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>提示（错误码）</th><th>含义</th><th>处理</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>安全校验未通过（30006）</td><td>生成的内容没有通过指令白名单、目标网段或域名后缀校验</td><td>按提示中的具体原因修改规则。需要放宽网段或域名后缀时按<a href="#allowlist">"调整 Agent 硬边界"</a>操作</td></tr>
+        <tr><td>配置语法校验未通过（30007）</td><td>Agent 暂存校验时 <code>nginx -t</code> 失败</td><td>提示中带有文件与行号。规则本身都经过校验，出现这种情况通常是平台配置文件被手改，恢复后重试</td></tr>
+        <tr><td>发布进行中（30008）</td><td>另一个发布或回滚正在执行</td><td>稍等几秒后重试；持续出现时检查是否有残留的发布锁</td></tr>
+        <tr><td>规则已变更（30009）</td><td>预览之后有人修改了规则</td><td>重新预览、确认变更清单后再发布</td></tr>
+        <tr><td>Agent 不可用（30010）</td><td>连接不上 Agent</td><td>见上表"后台显示 Agent 不可达"</td></tr>
+        <tr><td>发布失败，已恢复上一版本（30011）</td><td>重载后验证失败，Agent 已自动回滚</td><td>线上配置没有变化。查看 Nginx 错误日志中带文件与行号的 emerg 行定位原因</td></tr>
+        <tr><td>回滚失败（30012）</td><td>自动回滚也没有成功</td><td><strong>紧急</strong>。按<a href="#emergency-publish">应急手册</a>处理</td></tr>
+      </tbody>
+  </table>
+  </div>
+
+  <h2>应急手册</h2>
+  <h3 id="emergency-entry">平台入口整体不可用</h3>
+  <ol>
+    <li>确认范围：<code>curl -k https://127.0.0.1/healthz</code>。返回 <code>ok</code> 说明入口正常，问题在后端或数据层，执行第 4 步；否则继续。</li>
+    <li><code>docker compose ps -a</code> 与 <code>docker compose logs --tail 50 nginx</code>，对照"常见故障处理"的第一、二行定位。多数情况是配置文件被改动或证书文件缺失：<code>docker compose run --rm --entrypoint nginx nginx -t</code> 会给出确切的文件与行号。</li>
+    <li>恢复配置后 <code>docker compose up -d</code>。<strong>不要</strong>用 <code>docker compose down -v</code>，它会删除配置片段等所有数据卷。</li>
+    <li>入口正常但接口不可用：<code>curl -k -o /dev/null -w '%{http_code}\n' https://127.0.0.1/readyz</code>。不是 200 时多半是外部实例连不上，按"常见故障处理"中 <code>/readyz</code> 一行排查；数据库损坏时按<a href="deploy.html">部署文档</a>的恢复步骤，用最近一次备份重建平台的库。</li>
+  </ol>
+  <h3 id="emergency-publish">发布失败且回滚失败</h3>
+  <p>此时 Nginx 仍在用最后一次成功加载的配置运行，应用访问通常不受影响，但平台已经无法通过正常途径修改配置。目标：让磁盘上的片段与运行中的配置重新一致。</p>
+  <ol>
+    <li>查看原因：<code>docker compose exec nginx-manager tail -n 30 /var/lib/uamp-nginx-manager/audit.log</code> 与 <code>tail -n 50 logs/nginx/error.log</code>。</li>
+    <li>在后台 → 运行监控 → 配置历史版本中选择上一个成功版本执行回滚。回滚与发布走同一套安全流程，多数情况下可以直接恢复。</li>
+    <li>后台无法完成时人工恢复。从 Agent 的本机历史中找到上一个成功发布的片段，原子替换后重载：</li>
+  </ol>
+<pre><code># 列出本机历史（published 为发布成功时保存的内容，replaced 为被替换下来的旧内容）
+docker compose exec nginx-manager ls -lt /var/lib/uamp-nginx-manager/history | head
+
+# 把选定的版本复制出来、原子替换线上片段（文件名以实际为准）
+docker compose cp nginx-manager:/var/lib/uamp-nginx-manager/history/20261125T133005Z-published-9f2c1d84b6a0.conf /tmp/uamp-restore.conf
+docker compose exec -T nginx-manager sh -c 'cat &gt; /etc/nginx/uamp/.uamp.conf.tmp &amp;&amp; mv -f /etc/nginx/uamp/.uamp.conf.tmp /etc/nginx/uamp/uamp.conf' &lt; /tmp/uamp-restore.conf
+
+# 校验后重载，并确认错误日志没有新的 emerg
+docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload
+sleep 2; tail -n 5 logs/nginx/error.log</code></pre>
+  <ol start="4">
+    <li>恢复后在后台重新发布一次当前规则，使数据库记录、磁盘文件与运行配置三者一致，"配置漂移"提醒随之消失。</li>
+    <li>事后：把 <code>audit.log</code> 与 <code>error.log</code> 的相关片段留存，排查 Agent 的失败原因。</li>
+  </ol>
+  <h3 id="emergency-agent">Agent 不可用</h3>
+  <p>Agent 是旁路组件，不可用期间用户访问、应用代理、鉴权全部照常，只是不能发布、回滚和查看 Nginx 状态。没有紧迫性，按"常见故障处理"排查即可，不要为了恢复 Agent 而重启 nginx——重启 nginx 会中断所有在线连接。</p>
+  <h3 id="emergency-db">数据库故障</h3>
+  <p>数据库是外部实例，主机、进程与存储由实例的管理员维护。平台侧要做的是判断影响范围、保住自己的库、缩短恢复时间。</p>
+  <ol>
+    <li>实例整体不可用：联系实例的管理员。期间 Nginx、门户静态页与健康探针照常，平台接口返回 502；已登录用户的应用访问在会话缓存命中时不受影响，缓存未命中的请求因回查不了数据库而返回 500（不放行）。实例恢复后无需人工干预。</li>
+    <li>只有平台的库出问题（误删表、数据损坏、迁移失败）：<code>docker compose stop web worker beat</code> 停止写入，按<a href="deploy.html">部署文档</a>的恢复步骤用最近一次备份重建平台的库，不影响实例上其他的库。</li>
+    <li>误删数据的追溯与恢复：后台 → 系统管理 → 操作日志可以定位到操作人与时间；用对应时间点之前的备份恢复到一台临时实例，导出受影响的表。</li>
+    <li>报 <code>Too many connections</code>：实例的连接数是所有项目共用的。平台占用的数量约等于 Gunicorn 与 Celery 的进程数，先确认没有私自调大并发，再请实例的管理员查看连接被谁占用。</li>
+  </ol>
+  <h3 id="emergency-leak">密钥或凭据泄露</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>泄露的内容</th><th>处置</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>AGENT_TOKEN</code></td><td>立即更换。攻击者拿到它只能以平台的名义发布配置，且仍受 Agent 的网段与指令白名单约束。更换后检查发布记录与 Agent 的 <code>audit.log</code>，确认没有陌生来源的发布</td></tr>
+        <tr><td><code>SECRET_KEY</code></td><td>立即更换。所有后台会话失效，管理员需要重新登录</td></tr>
+        <tr><td>数据库密码</td><td>请实例的管理员修改平台账号的密码，同步更新 <code>.env</code>，然后 <code>docker compose up -d web worker beat</code></td></tr>
+        <tr><td>管理员密码</td><td><code>changepassword</code> 重置，并在操作日志中核对该账号近期的操作</td></tr>
+        <tr><td>某个授权码</td><td>后台禁用或提前失效该授权码并强制下线，然后重新签发</td></tr>
+        <tr><td><code>AUTH_CODE_PEPPER</code></td><td>没有安全的轮换路径：换值之后所有已签发的授权码都无法再通过验证。处置办法是把新值写入 <code>.env</code>、重启后端，然后为所有使用方重新签发授权码（用户需要重新验证），并追溯泄露渠道。因此这个值只存放在 <code>.env</code> 与密钥管理系统中，不进入代码库、聊天记录与工单</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3 id="emergency-abuse">遭受暴力破解或异常访问</h3>
+  <ol>
+    <li>封禁来源：系统管理 → 系统参数 → <code>security.ip_blocklist</code>，加入来源 IP 或网段，保存后立即生效。</li>
+    <li>收紧后台入口：<code>security.admin_ip_allowlist</code> 填入办公网网段，后台只允许从这些地址访问。</li>
+    <li>追溯：授权使用记录按 IP 筛选查看验证失败情况；操作日志查看该来源是否成功登录过。</li>
+    <li>主机层面同时封禁：<code>iptables -I DOCKER-USER -s 来源IP -j DROP</code>（容器端口映射的流量经过这条链）。</li>
+  </ol>
+  <h3 id="emergency-disk">磁盘写满</h3>
+  <ol>
+    <li>定位：<code>df -h</code>、<code>docker system df</code>、<code>du -sh /opt/uamp/* /var/lib/docker/volumes/uamp_* 2&gt;/dev/null</code>。</li>
+    <li>可以立即释放的：过期备份、<code>deploy/logs/nginx/</code> 中 3 天前的轮转文件、<code>docker builder prune</code> 清理构建缓存。</li>
+    <li>数据库占用大：确认 <code>log.access_retention_days</code> 是否被调大；需要立即释放时调小该参数并手动触发一次清理（见<a href="#partition">"数据清理与分区维护"</a>）。</li>
+    <li>不要删除 <code>uamp_nginx-conf</code>、<code>uamp_app-media</code>、<code>uamp_agent-state</code> 这几个卷的内容。数据库在外部实例上，数据文件不在本机。</li>
+  </ol>
+
+  <h2>例行维护操作</h2>
+  <h3 id="logrotate">日志轮转</h3>
+  <p>Nginx 的三个日志文件在宿主机的 <code>deploy/logs/nginx/</code>，由宿主机的 logrotate 按天轮转，保留 3 天。轮转方式是"先改名、再让 Nginx 重开文件"，全程不丢记录：改名后上一份内容完整地留在 <code>.1</code> 文件里，采集任务会把它读完再切换到新文件。</p>
+<pre><code># file: /etc/logrotate.d/uamp
+/opt/uamp/deploy/logs/nginx/*.log
+/opt/uamp/deploy/logs/nginx/uamp-access.json {
+    daily
+    rotate 3
+    missingok
+    notifempty
+    compress
+    delaycompress                  # 最近一份保持未压缩，采集任务要读完它的末尾
+    create 0644 root root
+    sharedscripts
+    postrotate
+        # 让 nginx 重新打开日志文件（新文件已由 logrotate 创建）
+        docker compose -f /opt/uamp/deploy/docker-compose.yml kill -s USR1 nginx &gt; /dev/null 2&gt;&amp;1 || true
+    endscript
+}</code></pre>
+  <ul>
+    <li>安装后先演练：<code>sudo logrotate -d /etc/logrotate.d/uamp</code> 只打印将要做的事，确认路径无误后用 <code>-f</code> 真正执行一次。</li>
+    <li>验证：轮转后 <code>uamp-access.json</code> 是新文件，随后的访问会写进新文件；<code>uamp-access.json.1</code> 保留旧内容；nginx 持续运行。</li>
+    <li>应用日志（容器标准输出）由 Docker 的日志驱动按大小轮转，不需要 logrotate。Agent 的 <code>audit.log</code> 由 Agent 自己轮转。</li>
+  </ul>
+  <h3 id="cert">证书续期</h3>
+  <ol>
+    <li>把新的证书链与私钥覆盖到 <code>nginx/certs/fullchain.pem</code>、<code>privkey.pem</code>。证书链必须包含中间证书。</li>
+    <li><code>docker compose exec nginx nginx -t &amp;&amp; docker compose exec nginx nginx -s reload</code>。重载不中断现有连接。</li>
+    <li>验证：<code>echo | openssl s_client -connect 127.0.0.1:443 -servername 平台域名 2&gt;/dev/null | openssl x509 -noout -enddate</code>。</li>
+    <li>自动续期的证书（如 ACME）把第 1、2 步写成部署钩子；续期后同步更新配置备份。</li>
+  </ol>
+  <h3 id="backup">备份与恢复演练</h3>
+  <p>备份命令与恢复步骤见<a href="deploy.html">部署文档</a>。每季度做一次恢复演练：在一台测试机上按恢复步骤完整恢复，并核对应用数、授权码数、最近一条操作日志的时间与生产一致。没有演练过的备份不能视为可用。</p>
+  <h3 id="partition">数据清理与分区维护</h3>
+  <p>清理任务每日 03:00 自动运行，按系统参数中的保留期删除过期数据；访问日志表按月分区，每月 1 日 03:30 自动预建未来 3 个月的分区并删除过期分区。需要手工干预时：</p>
+<pre><code># 查看访问日志表的分区与估算行数（用 web 容器里的 mysql 客户端连接外部实例，密码取自容器环境变量）
+docker compose exec -T web sh -c 'mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e \
+  "SELECT PARTITION_NAME, TABLE_ROWS FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\"access_log\" ORDER BY PARTITION_ORDINAL_POSITION;"'
+
+# 手工预建分区（应用升级或恢复备份之后执行一次）
+docker compose run --rm web python manage.py partition_maintain
+
+# 手工触发一次清理（调整保留期之后不想等到 03:00 时）
+docker compose exec worker celery -A config call system.cleanup_data</code></pre>
+  <h3 id="allowlist">调整 Agent 硬边界（允许网段与域名后缀）</h3>
+  <p>允许网段与域名后缀是 Agent 的环境变量，后台的系统参数只能在它的范围内收紧。需要放宽时：</p>
+  <ol>
+    <li>修改 <code>.env</code> 中的 <code>NGINX_UPSTREAM_ALLOWLIST</code> 或 <code>NGINX_UPSTREAM_DOMAIN_ALLOWLIST</code>。</li>
+    <li><code>docker compose up -d nginx-manager</code> 重建 Agent 容器。只影响发布能力，不影响用户访问。</li>
+    <li>如需让后台也能使用放宽后的范围，再到系统管理 → 系统参数同步调整对应的参数。</li>
+  </ol>
+  <h3 id="rotate">轮换密钥</h3>
+  <p><code>SECRET_KEY</code> 与 <code>AGENT_TOKEN</code> 建议每年轮换一次，步骤相同：在 <code>.env</code> 中写入新值，然后 <code>docker compose up -d web worker beat nginx-manager</code>（四个服务必须同时更新，它们共用这些值）。<code>AUTH_CODE_PEPPER</code> 不做轮换，原因见应急手册。</p>
+  <h3 id="app-lifecycle">上线与下线接入应用</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>动作</th><th>步骤</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>上线一个应用</td><td>应用按统一访问路径构建并部署 → 后台创建分组与应用 → 新建代理规则（保存时自动做冲突检测与网段校验）→ 预览、校验、发布 → 为授权码分配该应用 → 用一个真实授权码走一遍门户进入应用</td></tr>
+        <tr><td>下线一个应用</td><td><strong>先</strong>停用或删除它的代理规则并发布，<strong>再</strong>停掉应用服务。顺序颠倒时该路径会返回 502，直到规则停用；不影响平台与其他应用。最后停用应用（或删除），结束相关会话</td></tr>
+        <tr><td>应用临时维护</td><td>停用规则并发布后，该路径会落入门户的页面回退；如果需要给用户一个明确的维护提示，为目标临时指向一个返回 503 与说明页面的地址</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <h3 id="admin">管理员与角色维护</h3>
+  <ul>
+    <li>新增管理员：后台 → 系统管理 → 管理员管理。按岗位分配角色，日常操作使用普通管理员账号，超级管理员只用于系统级操作。</li>
+    <li>离职或转岗：及时停用账号。不能停用自己，也不能停用最后一名启用的超级管理员。</li>
+    <li>定期（每季度）核对角色权限与账号清单：后台 → 系统管理 → 角色权限。</li>
+  </ul>
+
+  <h2>安全加固</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>层面</th><th>措施</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>主机</td><td>防火墙只开放平台的入口端口（默认 80、443）与运维通道（SSH 限源地址）。Docker socket 不挂载给任何平台容器。操作系统与 Docker 引擎纳入例行补丁</td></tr>
+        <tr><td>密钥</td><td><code>.env</code> 权限 600、属主 root；不进入版本库；<code>AUTH_CODE_PEPPER</code> 与 <code>AGENT_TOKEN</code> 另存于密钥管理系统，便于 disaster recovery 时取回</td></tr>
+        <tr><td>后台入口</td><td>配置 <code>security.admin_ip_allowlist</code> 把后台限制在办公网；需要更强的隔离时把后台放到独立子域名，平台的路由与 Cookie 策略已按这种方式设计</td></tr>
+        <tr><td>账号</td><td>密码至少 10 位且同时包含字母与数字；连续 5 次失败锁定 10 分钟（内置）；超级管理员账号控制在最少人数</td></tr>
+        <tr><td>数据层</td><td>MySQL 与 Redis 是外部实例，端口由实例的管理员决定，平台的 Nginx 不代理它们。应用只使用平台自己的账号与 DB 号：这个账号对平台之外的库没有任何权限，Redis 的键统一带 <code>uamp:</code> 前缀</td></tr>
+        <tr><td>Agent</td><td>不接入网络、根文件系统只读、只保留两项能力；socket 仅允许 gid 1000 的进程连接。不要为了方便给 Agent 增加网络或能力</td></tr>
+        <tr><td>Nginx</td><td>片段由平台生成，不接受手工修改；平台配置文件变更走与代码相同的评审流程，变更后 <code>nginx -t</code> 再重载</td></tr>
+        <tr><td>审计</td><td>每月抽查操作日志与授权使用记录；关注非工作时间的发布、授权码批量生成、管理员账号变更</td></tr>
+        <tr><td>依赖</td><td>后端与前端依赖锁版本，定期执行依赖漏洞扫描；基础镜像（Nginx、Python）随例行维护更新，更新 Nginx 镜像时 Agent 镜像要用同一个基础镜像重新构建</td></tr>
+      </tbody>
+  </table>
+  </div>
+  <div class="callout warn">
+    <strong>两条不能做的事</strong>不要在 Nginx 配置里为个别应用 location 添加 <code>auth_request off</code> 来"临时放行"——应用路径必须逐请求鉴权，需要开放访问的场景应通过授权策略解决。不要绕过后台直接修改片段文件——漂移检测会告警，而且下次发布会直接覆盖。
+  </div>
+
+</main>
+<script src="doc-helper.js"></script>
+</body>
+</html>
