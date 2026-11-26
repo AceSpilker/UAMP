@@ -6,15 +6,15 @@
 <title>页面结构与原型 · UAMP 统一应用管理平台 文档</title>
 <link rel="stylesheet" href="doc.css?v=4">
 <link rel="stylesheet" href="vendor/element-plus/index.css">
-<link rel="stylesheet" href="proto.css?v=5">
+<link rel="stylesheet" href="proto.css?v=6">
 </head>
 <body>
 <main class="doc">
 
   <h1>页面结构与原型</h1>
-  <p class="lead">前端是一个工程里的两个模块：门户（授权用户使用）与管理后台（平台管理员使用），一起构建、部署在同一个域名下，界面支持中文与英文切换。本页给出页面结构、关键页面的高保真原型与交互约定；图中带圈序号对应图下的说明。</p>
+  <p class="lead">前端是一个工程里的两个模块：门户（授权用户使用）与管理后台（平台管理员使用），一起构建、部署在同一个域名下，界面支持中文与英文切换，同一套页面适配桌面、平板与手机。本页给出页面结构、关键页面的高保真原型与交互约定；图中带圈序号对应图下的说明。</p>
   <div class="callout note">
-    <strong>关于原型</strong>下面的原型图用真实的 Element Plus 组件渲染，可以直接操作：筛选、分页、页签、勾选、下拉都有效，"新增应用""生成授权码""发布"等按钮会打开对应的抽屉与弹窗。每张图右上角的"新标签页打开"可以按浏览器窗口的真实大小查看同一张原型。
+    <strong>关于原型</strong>下面的原型图用真实的 Element Plus 组件渲染，可以直接操作：筛选、分页、页签、勾选、下拉都有效，"新增应用""生成授权码""发布"等按钮会打开对应的抽屉与弹窗。每张图右上角的"新标签页打开"可以按浏览器窗口的真实大小查看同一张原型；窗口变窄时页面会自动切换成平板或手机布局。
   </div>
 
   <h2>页面结构总览</h2>
@@ -35,7 +35,7 @@
   </div>
 
   <h3>UAMP Admin（管理后台）</h3>
-  <p>与门户在同一个工程里（见上文）。采用左侧导航、顶部操作栏、右侧内容区的三段式布局，一级菜单与需求书一致。</p>
+  <p>与门户在同一个工程里（见上文）。桌面与平板采用左侧导航、顶部操作栏、右侧内容区的三段式布局，一级菜单与需求书一致；手机上左侧导航收进抽屉（见下文"移动端原型"一节）。</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -87,7 +87,7 @@
     <li><strong>3 提交</strong>：提交期间按钮置灰并显示加载（可点击体验），防止重复提交；成功后跳转 <code>redirect</code>（仅接受以 <code>/</code> 开头的站内地址）或门户首页。</li>
     <li><strong>4 结果提示</strong>：失败时在表单下方就地显示对应文案（不存在 / 已禁用 / 已过期 / 尚未生效 / 达到上限 / 频率过快），不弹模态框。</li>
     <li><strong>5 语言切换</strong>：右上角切换中文与英文，当前语言高亮；切换不刷新页面，选择记在浏览器里。</li>
-    <li><strong>6 备案号</strong>：页面底部的页脚显示 ICP 备案号，点击在新窗口打开工信部备案系统。编号与链接来自系统参数，参数为空时不显示。</li>
+    <li><strong>6 备案号</strong>：页面底部的页脚从左到右是版权、ICP 备案号、公安备案号，两个备案号分别在新窗口打开工信部备案系统与公安备案系统；公安备案号前带公安备案图标。编号、链接与图标地址来自系统参数，参数为空时不显示对应的那一项。</li>
   </ul>
 
   <figure class="proto-fig" id="fig-portal-home">
@@ -106,7 +106,7 @@
     <li><strong>2 分组标题</strong>：只出现有可访问应用的分组，顺序取自应用菜单管理中的排序。</li>
     <li><strong>3 应用卡片</strong>：图标、名称、一句话描述；整卡可点击，在当前页跳转到应用的统一访问路径。应用状态与排序完全由服务端返回的菜单决定，前端不做权限判断。</li>
     <li><strong>4 语言切换</strong>：与验证页相同，切换后门户立即以另一种语言显示。</li>
-    <li><strong>5 备案号</strong>：页面底部显示 ICP 备案号，点击在新窗口打开工信部备案系统。</li>
+    <li><strong>5 备案号</strong>：页面底部显示 ICP 备案号与带图标的公安备案号，点击分别在新窗口打开对应的备案系统。</li>
   </ul>
   <div class="table-wrap">
     <table>
@@ -122,7 +122,9 @@
     </table>
   </div>
 
-  <h2>管理后台布局、登录与工作台</h2>
+  <h2>管理后台原型</h2>
+  <p>下面五组是桌面宽度（960 及以上）下的后台页面。窗口宽度在 768–959 之间时，左侧导航自动收起成一列图标，统计卡由一行五个改成一行三个，多栏内容改成两栏或上下排列；手机布局见下文"移动端原型"一节。</p>
+  <h3>布局与列表页骨架</h3>
   <figure class="proto-fig" id="fig-app-shell">
     <div class="proto-bar">
       <span class="proto-dots"><i></i><i></i><i></i></span>
@@ -137,9 +139,11 @@
   <ul>
     <li><strong>1 左侧导航</strong>：可折叠；菜单项按当前管理员的权限点过滤显示，没有权限点的一级菜单整体不出现。每个一级菜单一种图标色，当前项用品牌渐变底突出。</li>
     <li><strong>2 顶部栏</strong>：面包屑；右侧依次为语言切换、待发布变更入口、通知与当前管理员菜单（修改密码、退出）。Nginx 有未发布的变更时，顶部显示全局提醒入口。</li>
-    <li><strong>3–6 列表页骨架</strong>：全站所有列表页（应用、授权码、规则、日志等）统一采用"搜索区 → 工具栏 → 表格 → 分页"结构。窗口变窄时左侧导航自动收起为图标。</li>
+    <li><strong>3–6 列表页骨架</strong>：全站所有列表页（应用、授权码、规则、日志等）统一采用"搜索区 → 工具栏 → 表格 → 分页"结构。窗口变窄时左侧导航自动收起为图标；手机上表格换成卡片列表。</li>
+    <li>页面骨架：最外层是"左导航 + 右主体"两列的 Grid，右主体里再分"顶栏 + 内容区"两行，内容区占满剩余高度。布局方式全站统一用 CSS Grid，约定见<a href="frontend-design.html">前端工程结构</a>。</li>
   </ul>
 
+  <h3>登录页</h3>
   <figure class="proto-fig" id="fig-admin-login">
     <div class="proto-bar">
       <span class="proto-dots"><i></i><i></i><i></i></span>
@@ -151,9 +155,9 @@
     </div>
     <figcaption class="proto-note">图 4　管理后台登录页</figcaption>
   </figure>
-  <p>密码错误提示"用户名或密码错误"，不区分是哪一项错误，并显示剩余尝试次数（图中默认展示锁定状态，点击"登录"可看到剩余次数的写法）；触发锁定后显示锁定剩余时间。来源 IP 不在后台白名单时直接提示"当前 IP 无权访问管理后台"。页面右上角可以切换中文与英文，底部显示 ICP 备案号。</p>
+  <p>密码错误提示"用户名或密码错误"，不区分是哪一项错误，并显示剩余尝试次数（图中默认展示锁定状态，点击"登录"可看到剩余次数的写法）；触发锁定后显示锁定剩余时间。来源 IP 不在后台白名单时直接提示"当前 IP 无权访问管理后台"。页面右上角可以切换中文与英文，底部显示 ICP 备案号与公安备案号。窗口变窄时左右分栏改成上下排列，三个卖点横排一行。</p>
 
-  <h3>工作台原型</h3>
+  <h3>工作台</h3>
   <figure class="proto-fig" id="fig-dashboard">
     <div class="proto-bar">
       <span class="proto-dots"><i></i><i></i><i></i></span>
@@ -171,7 +175,7 @@
     <li>应用运行状态表只展示启用中的应用，异常应用排在最前；"响应耗时"用进度条长短表示快慢。</li>
   </ul>
 
-  <h2>应用与授权页面原型</h2>
+  <h3>应用与授权页面</h3>
   <figure class="proto-fig" id="fig-app-drawer">
     <div class="proto-bar">
       <span class="proto-dots"><i></i><i></i><i></i></span>
@@ -228,7 +232,7 @@
     <li>同一页面支持切换为"按应用"视角：左侧选应用，右侧勾选授权码，便于新应用接入后批量授权。</li>
   </ul>
 
-  <h2>代理与 Nginx 页面原型</h2>
+  <h3>代理与 Nginx 页面</h3>
   <figure class="proto-fig" id="fig-nginx">
     <div class="proto-bar">
       <span class="proto-dots"><i></i><i></i><i></i></span>
@@ -246,6 +250,113 @@
     <li><strong>3 变更清单</strong>：对比"当前线上生效版本"与"将要发布的版本"，逐条列出新增、修改、移除的规则，是管理员发布前的主要依据。</li>
     <li>发布过程中按钮显示进度（校验中 → 发布中 → 验证中），完成后以通知形式报告结果；失败时给出错误文件、行号与原因，并说明是否已自动回滚。</li>
     <li>"发布记录"与"历史版本"是同一份数据的两个视图：前者列出所有发布尝试（含失败），后者只列可回滚的成功版本。</li>
+  </ul>
+
+  <h2>移动端原型</h2>
+  <p>门户、登录页与后台在各端用的是同一套页面组件，按浏览器窗口宽度分成三档：<strong>小于 768</strong> 是手机，<strong>768–959</strong> 是平板或小窗口，<strong>960 及以上</strong> 是桌面。列数、间距、显隐这类排布变化由 CSS Grid 配合断点完成；需要换结构的地方（表格换成卡片、导航换成抽屉、弹窗全屏）由前端按同一组断点得到的 <code>isMobile</code> 在模板里切换。手机上看到的是重新组织过的页面，不是缩小了的桌面布局。</p>
+  <div class="callout note">
+    <strong>关于手机图</strong>下面的手机图屏幕宽 390px，页面画布按宽度自动落到"手机"一档。图下方的"新标签页打开"会去掉手机外壳、直接用浏览器窗口当屏幕，用手机浏览器打开这个地址，看到的就是真实的手机布局。
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>页面</th><th>桌面</th><th>手机</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>授权验证页 / 登录页</td><td>左右分栏：品牌区 + 表单</td><td>上下排列：标题 + 表单，卖点不显示；输入框与按钮 44px 高，一屏内完成输入</td></tr>
+        <tr><td>门户首页</td><td>顶栏放语言、剩余时间、用户、会话信息、退出；应用卡片一行三个</td><td>顶栏只留品牌、剩余时间与头像；头像打开底部面板（语言切换、会话信息、退出）；应用卡片一行两个</td></tr>
+        <tr><td>后台外壳</td><td>左侧导航 + 顶栏（面包屑、语言、待发布、通知、管理员菜单）</td><td>顶栏吸顶：菜单按钮、页面标题、通知、头像；导航收进左侧抽屉，语言切换、待发布提醒、Nginx 状态、管理员菜单都在抽屉里</td></tr>
+        <tr><td>列表页</td><td>搜索区一行 → 工具栏 → 表格 → 分页</td><td>搜索区两列（关键字与按钮各占整行）→ 工具栏（主按钮整行）→ 卡片列表（每条记录一张，操作在卡片底部）→ 简化分页</td></tr>
+        <tr><td>工作台</td><td>统计卡一行五个，下面三栏</td><td>统计卡一行两个（2 + 2 + 1），下面的卡片上下排列，应用运行状态换成列表</td></tr>
+        <tr><td>表单（抽屉 / 对话框）</td><td>右侧抽屉、居中对话框</td><td>全屏，标签放在输入框上方，底部按钮固定并避开 Home 条</td></tr>
+        <tr><td>授权权限分配</td><td>左右两栏</td><td>上下两段，上面的列表限高滚动</td></tr>
+        <tr><td>Nginx 配置管理</td><td>操作按钮一行，配置预览与变更清单左右两栏</td><td>按钮一行三个，预览与清单上下排列；发布记录、历史版本这类只读表格在卡片内横向滚动</td></tr>
+        <tr><td>备案页脚</td><td>版权、ICP 备案号、公安备案号一行</td><td>上下三行，留出屏幕底部的安全区</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>用户门户（手机）</h3>
+  <div class="proto-phones">
+    <figure class="proto-fig phone" id="fig-m-verify" data-url="https://uamp.example.com/?redirect=%2Fdata%2Flist">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="portal-verify"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 10　授权验证页<button type="button" class="proto-open" data-full="m-verify">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-portal" data-url="https://uamp.example.com/portal">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="portal-home"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 11　应用门户首页<button type="button" class="proto-open" data-full="m-portal">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-session" data-url="https://uamp.example.com/portal">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="portal-home" data-props='{"sheetOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 12　会话信息面板（从底部弹出）<button type="button" class="proto-open" data-full="m-session">新标签页打开</button></figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li><strong>图 10 ① 标题区</strong>：只保留标题与一句说明，三个卖点不显示，把首屏留给表单。<strong>② 表单</strong>：输入框与按钮高 44px；输入框字号不小于 16px（iOS 上小于 16px 时聚焦会自动放大页面），键盘首字母自动大写、关闭自动纠错。<strong>③ 备案页脚</strong>：版权、ICP 备案号、带图标的公安备案号上下排列。</li>
+    <li><strong>图 11 ① 顶栏</strong>：吸顶显示，只留品牌、会话剩余时间与头像；点头像打开会话信息面板。<strong>② 应用卡片</strong>：一行两个，描述最多显示两行，整卡可点。<strong>③ 备案页脚</strong>：与验证页相同。</li>
+    <li><strong>图 12 会话信息面板</strong>：桌面上的右侧抽屉在手机上改成从底部弹出的面板，内容不变；语言切换与"退出登录"从顶栏挪到面板里，退出按钮整行，面板底部留出安全区。</li>
+  </ul>
+
+  <h3>登录与导航（手机）</h3>
+  <div class="proto-phones">
+    <figure class="proto-fig phone" id="fig-m-login" data-url="https://uamp.example.com/admin/login">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="admin-login"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 13　管理后台登录页<button type="button" class="proto-open" data-full="m-login">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-nav" data-url="https://uamp.example.com/admin/app/list">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="app-list" data-props='{"marks": "m", "navOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 14　后台导航抽屉<button type="button" class="proto-open" data-full="m-nav">新标签页打开</button></figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li><strong>图 13 ① 标题区、② 登录表单、③ 备案页脚</strong>：与门户验证页相同的排法。来源 IP 不在白名单、账号锁定等提示显示在表单下方。</li>
+    <li><strong>图 14 ① 品牌与关闭</strong>：点左上角的菜单按钮或右上角的头像打开抽屉，点遮罩或关闭按钮收起。<strong>② 语言切换与待发布提醒</strong>：桌面顶栏上的两项挪到这里。<strong>③ 管理员菜单</strong>：Nginx 运行状态、当前管理员，以及个人信息、修改密码、退出登录三个并排的按钮。菜单本身与桌面一致，同样按权限点过滤。</li>
+    <li>后台在手机上的每个页面顶栏都是同一个样子：左边菜单按钮，中间页面标题，右边通知与头像；页面标题随页面变化，不再显示面包屑。</li>
+  </ul>
+
+  <h3>后台页面（手机）</h3>
+  <div class="proto-phones">
+    <figure class="proto-fig phone" id="fig-m-dashboard" data-url="https://uamp.example.com/admin/dashboard">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="dashboard"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 15　工作台<button type="button" class="proto-open" data-full="m-dashboard">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-apps" data-url="https://uamp.example.com/admin/app/list">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="app-list" data-props='{"marks": "m"}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 16　应用列表<button type="button" class="proto-open" data-full="m-apps">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-codes" data-url="https://uamp.example.com/admin/auth/code">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="auth-code"><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 17　授权码列表<button type="button" class="proto-open" data-full="m-codes">新标签页打开</button></figcaption>
+    </figure>
+    <figure class="proto-fig phone" id="fig-m-gen" data-url="https://uamp.example.com/admin/auth/code">
+      <div class="proto-scroll">
+        <div class="proto" data-proto="auth-code" data-props='{"genOpen": true}'><p class="proto-loading">原型需要加载 vendor/ 目录下的 Vue 与 Element Plus 文件。</p></div>
+      </div>
+      <figcaption class="proto-note">图 18　生成授权码（全屏对话框）<button type="button" class="proto-open" data-full="m-gen">新标签页打开</button></figcaption>
+    </figure>
+  </div>
+  <ul>
+    <li><strong>图 15 ① 菜单按钮</strong>：所有后台页面相同。<strong>② 统计卡</strong>：一行两个，五张卡排成 2 + 2 + 1，最后一张占满一行。<strong>③ 应用运行状态</strong>：表格换成列表，每行是图标、应用名、耗时与最近检查时间、健康状态。</li>
+    <li><strong>图 16 ② 筛选区</strong>：关键字输入框占整行，两个下拉并排，搜索与重置两个按钮等宽占整行。<strong>③ 应用卡片</strong>：每条记录一张，上半部分是图标、名称、编码与启用开关，中间两列是路径、分组、健康状态、配置状态。<strong>④ 行内操作</strong>：编辑、代理配置、检查、更多并排在卡片底部，等宽铺满。</li>
+    <li><strong>图 17 授权码列表</strong>：排法与应用列表相同。卡片上半部分多一个"自定义"标签，中间是有效期、会话时长、使用 / 上限、在线 / 并发；底部是编辑、权限、延期、更多。</li>
+    <li><strong>图 18 ① 生成方式、② 会话时长</strong>：对话框在手机上全屏，标签放在输入框上方，字段与桌面一致；"取消"与"生成"并排在底部固定不动，内容超出时中间滚动。生成结果弹窗同样全屏，明文单独占一行，两个按钮并排。</li>
+    <li><strong>手机上的通用规则</strong>：可点击的控件高度不小于 40px，主要操作 44px；对话框与抽屉全屏；列表统一换成卡片；删除、发布、强制下线等危险操作的二次确认一个不少，确认框宽度不超过屏幕减去两侧各 16px。</li>
   </ul>
 
   <h2>其余页面与通用约定</h2>
@@ -290,10 +401,11 @@
   <ul>
     <li><strong>危险操作必须二次确认</strong>：删除应用 / 分组 / 授权码 / 规则、禁用应用或授权码、提前失效、重新签发、强制下线、发布配置、回滚配置。确认文案写明影响范围（例如"将使 3 个在线会话立即失效"）。</li>
     <li><strong>破坏性操作不可逆的入口放在"更多"菜单</strong>，行内直接操作只保留最高频的两到三项。</li>
-    <li><strong>表单形态</strong>：5 个字段以内用对话框，6–10 个字段用抽屉，字段更多或需要分步时用独立页面。</li>
+    <li><strong>表单形态</strong>：5 个字段以内用对话框，6–10 个字段用抽屉，字段更多或需要分步时用独立页面；手机上对话框与抽屉一律全屏。</li>
     <li><strong>四种必备状态</strong>：每个列表与卡片都要处理加载中（骨架或加载遮罩）、空数据（插画 + 引导按钮）、请求失败（重试按钮）、无权限（不显示入口）。</li>
     <li><strong>时间格式</strong>：统一 <code>YYYY-MM-DD HH:mm:ss</code>；"永久有效""从未"等特殊值用文字而不是占位日期。</li>
     <li><strong>长文本</strong>：单行省略并以悬浮提示显示全文；访问路径、授权码掩码等等宽字段用等宽字体。</li>
+    <li><strong>各端一致</strong>：同一页面在桌面、平板、手机上的字段、操作与确认流程相同，只有排布不同；手机上不提供的能力只有拖拽排序（改成"上移 / 下移"按钮）。</li>
   </ul>
 
 </main>
@@ -304,7 +416,7 @@
      动态文字一律用 v-text 或组件的 prop。
      ============================================================ -->
 
-<!-- 后台外壳：左侧导航 + 顶栏 + 内容区。active = 当前菜单项，marks = 是否显示带圈序号 -->
+<!-- 语言开关（中文 / EN）：门户顶栏、验证页、登录页、后台顶栏、手机上的导航抽屉与会话面板各放一个 -->
 <script type="text/x-template" id="tpl-lang-switch">
 <div class="lang-switch" role="group" aria-label="Language / 语言">
   <button type="button" :class="{ on: $lang.now === 'zh' }" @click="$setLang('zh')">中文</button>
@@ -312,83 +424,92 @@
 </div>
 </script>
 
+<!-- 后台导航菜单：桌面的左侧导航栏与手机的导航抽屉共用。active = 当前菜单项，collapsed = 收成一列图标 -->
+<script type="text/x-template" id="tpl-af-menu">
+<el-menu class="af-menu" :default-active="active" :default-openeds="openeds" unique-opened :collapse="collapsed" :collapse-transition="false">
+  <el-menu-item index="dashboard">
+    <el-icon class="mi-ico t-indigo"><Odometer /></el-icon>
+    <template #title>工作台</template>
+  </el-menu-item>
+  <el-sub-menu index="app">
+    <template #title>
+      <el-icon class="mi-ico t-cyan"><Grid /></el-icon>
+      <span>应用管理</span>
+    </template>
+    <el-menu-item index="app-list">应用列表</el-menu-item>
+    <el-menu-item index="app-group">应用分组</el-menu-item>
+    <el-menu-item index="app-menu">应用菜单管理</el-menu-item>
+  </el-sub-menu>
+  <el-sub-menu index="auth">
+    <template #title>
+      <el-icon class="mi-ico t-violet"><Key /></el-icon>
+      <span>授权管理</span>
+    </template>
+    <el-menu-item index="auth-code">授权码管理</el-menu-item>
+    <el-menu-item index="auth-assign">授权权限分配</el-menu-item>
+    <el-menu-item index="auth-usage">授权使用记录</el-menu-item>
+  </el-sub-menu>
+  <el-sub-menu index="proxy">
+    <template #title>
+      <el-icon class="mi-ico t-amber"><Connection /></el-icon>
+      <span>代理管理</span>
+    </template>
+    <el-menu-item index="proxy-rule">代理规则管理</el-menu-item>
+    <el-menu-item index="proxy-nginx">Nginx 配置管理</el-menu-item>
+    <el-menu-item index="proxy-publish">配置发布记录</el-menu-item>
+    <el-menu-item index="proxy-history">配置历史版本</el-menu-item>
+  </el-sub-menu>
+  <el-sub-menu index="monitor">
+    <template #title>
+      <el-icon class="mi-ico t-green"><DataLine /></el-icon>
+      <span>运行监控</span>
+    </template>
+    <el-menu-item index="monitor-health">应用健康检查</el-menu-item>
+    <el-menu-item index="monitor-nginx">Nginx 服务状态</el-menu-item>
+    <el-menu-item index="monitor-access-log">访问日志</el-menu-item>
+  </el-sub-menu>
+  <el-sub-menu index="system">
+    <template #title>
+      <el-icon class="mi-ico t-pink"><Setting /></el-icon>
+      <span>系统管理</span>
+    </template>
+    <el-menu-item index="system-admin">管理员管理</el-menu-item>
+    <el-menu-item index="system-role">角色权限</el-menu-item>
+    <el-menu-item index="system-config">系统参数</el-menu-item>
+    <el-menu-item index="system-operation-log">操作日志</el-menu-item>
+  </el-sub-menu>
+</el-menu>
+</script>
+
+<!-- 后台外壳。桌面与平板：左侧导航 + 顶栏 + 内容区；手机：导航收进抽屉，顶栏只留菜单按钮、页面标题、通知与头像。
+     active = 当前菜单项，marks = 标哪一组带圈序号（shell = 布局与骨架，m = 手机图），navOpen = 默认打开导航抽屉 -->
 <script type="text/x-template" id="tpl-admin-frame">
 <div class="af" :class="{ 'is-compact': collapsed }">
-  <aside class="af-side" :class="{ 'pm pm-in': marks === 'shell' }" :data-n="marks === 'shell' ? 1 : null">
+  <aside v-if="!$view.mobile" class="af-side" :class="mc('side', 'pm-in')" :data-n="m('side')">
     <div class="af-brand">
       <span class="logo-grad">U</span>
       <span class="af-brand-text"><b>UAMP</b><i>管理后台</i></span>
     </div>
-    <el-menu class="af-menu" :default-active="active" :default-openeds="openeds" unique-opened :collapse="collapsed" :collapse-transition="false">
-      <el-menu-item index="dashboard">
-        <el-icon class="mi-ico t-indigo"><Odometer /></el-icon>
-        <template #title>工作台</template>
-      </el-menu-item>
-      <el-sub-menu index="app">
-        <template #title>
-          <el-icon class="mi-ico t-cyan"><Grid /></el-icon>
-          <span>应用管理</span>
-        </template>
-        <el-menu-item index="app-list">应用列表</el-menu-item>
-        <el-menu-item index="app-group">应用分组</el-menu-item>
-        <el-menu-item index="app-menu">应用菜单管理</el-menu-item>
-      </el-sub-menu>
-      <el-sub-menu index="auth">
-        <template #title>
-          <el-icon class="mi-ico t-violet"><Key /></el-icon>
-          <span>授权管理</span>
-        </template>
-        <el-menu-item index="auth-code">授权码管理</el-menu-item>
-        <el-menu-item index="auth-assign">授权权限分配</el-menu-item>
-        <el-menu-item index="auth-usage">授权使用记录</el-menu-item>
-      </el-sub-menu>
-      <el-sub-menu index="proxy">
-        <template #title>
-          <el-icon class="mi-ico t-amber"><Connection /></el-icon>
-          <span>代理管理</span>
-        </template>
-        <el-menu-item index="proxy-rule">代理规则管理</el-menu-item>
-        <el-menu-item index="proxy-nginx">Nginx 配置管理</el-menu-item>
-        <el-menu-item index="proxy-publish">配置发布记录</el-menu-item>
-        <el-menu-item index="proxy-history">配置历史版本</el-menu-item>
-      </el-sub-menu>
-      <el-sub-menu index="monitor">
-        <template #title>
-          <el-icon class="mi-ico t-green"><DataLine /></el-icon>
-          <span>运行监控</span>
-        </template>
-        <el-menu-item index="monitor-health">应用健康检查</el-menu-item>
-        <el-menu-item index="monitor-nginx">Nginx 服务状态</el-menu-item>
-        <el-menu-item index="monitor-access-log">访问日志</el-menu-item>
-      </el-sub-menu>
-      <el-sub-menu index="system">
-        <template #title>
-          <el-icon class="mi-ico t-pink"><Setting /></el-icon>
-          <span>系统管理</span>
-        </template>
-        <el-menu-item index="system-admin">管理员管理</el-menu-item>
-        <el-menu-item index="system-role">角色权限</el-menu-item>
-        <el-menu-item index="system-config">系统参数</el-menu-item>
-        <el-menu-item index="system-operation-log">操作日志</el-menu-item>
-      </el-sub-menu>
-    </el-menu>
+    <af-menu :active="active" :openeds="openeds" :collapsed="collapsed"></af-menu>
     <div class="af-side-foot">
       <div class="side-card">
-        <span class="side-card-dot"></span><b>Nginx 运行中</b>
+        <span class="dot-live"></span><b>Nginx 运行中</b>
         <i>当前生效 v23 · 2 条待发布</i>
       </div>
     </div>
   </aside>
   <section class="af-body">
-    <header class="af-head" :class="{ 'pm pm-lin': marks === 'shell' }" :data-n="marks === 'shell' ? 2 : null">
-      <el-breadcrumb separator="/" class="af-crumb"><slot name="crumb"></slot></el-breadcrumb>
+    <header class="af-head" :class="mc('head', 'pm-lin')" :data-n="m('head')">
+      <button v-if="$view.mobile" type="button" class="af-menu-btn" :class="mc('menu')" :data-n="m('menu')" aria-label="菜单" @click="nav = true"><el-icon><Menu /></el-icon></button>
+      <el-breadcrumb v-else separator="/" class="af-crumb"><slot name="crumb"></slot></el-breadcrumb>
+      <b v-if="$view.mobile" class="af-page-title" v-text="pageTitle"></b>
       <div class="af-actions">
-        <lang-switch class="af-lang"></lang-switch>
+        <lang-switch v-if="!$view.mobile" class="af-lang"></lang-switch>
         <span class="pill-pending"><el-icon><Promotion /></el-icon>2 条待发布</span>
         <el-badge :value="3" :offset="[0, 5]" class="af-badge">
           <el-button circle text class="af-iconbtn"><el-icon><Bell /></el-icon></el-button>
         </el-badge>
-        <el-dropdown trigger="click">
+        <el-dropdown v-if="!$view.mobile" trigger="click">
           <span class="af-user">
             <span class="avatar-grad">A</span>
             <span class="af-user-name">admin</span>
@@ -403,18 +524,51 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
+        <button v-else type="button" class="af-avatar-btn" aria-label="管理员菜单" @click="nav = true"><span class="avatar-grad">A</span></button>
       </div>
     </header>
     <main class="af-main"><slot></slot></main>
   </section>
+
+  <!-- 手机：导航抽屉。语言切换、待发布提醒、Nginx 状态、管理员菜单都从顶栏与左侧导航挪到这里 -->
+  <el-drawer v-if="$view.mobile" v-model="nav" direction="ltr" size="286px" :with-header="false" :lock-scroll="false" class="nav-drawer">
+    <div class="nav-inner">
+      <div class="nav-top" :class="mc('nav')" :data-n="m('nav')">
+        <span class="logo-grad">U</span>
+        <span class="af-brand-text"><b>UAMP</b><i>管理后台</i></span>
+        <el-button circle text class="af-iconbtn" aria-label="关闭" @click="nav = false"><el-icon><Close /></el-icon></el-button>
+      </div>
+      <div class="nav-tools">
+        <span class="muted">语言</span>
+        <lang-switch></lang-switch>
+        <span class="pill-pending" :class="mc('tools')" :data-n="m('tools')"><el-icon><Promotion /></el-icon>2 条待发布</span>
+      </div>
+      <af-menu :active="active" :openeds="openeds"></af-menu>
+      <div class="nav-foot" :class="mc('user')" :data-n="m('user')">
+        <div class="side-card">
+          <span class="dot-live"></span><b>Nginx 运行中</b>
+          <i>当前生效 v23 · 2 条待发布</i>
+        </div>
+        <div class="nav-user">
+          <span class="avatar-grad">A</span><b>admin</b>
+          <el-tag size="small" effect="light" round class="af-role">超级管理员</el-tag>
+        </div>
+        <div class="nav-user-actions">
+          <el-button plain icon="User">个人信息</el-button>
+          <el-button plain icon="Lock">修改密码</el-button>
+          <el-button plain type="danger" icon="SwitchButton">退出登录</el-button>
+        </div>
+      </div>
+    </div>
+  </el-drawer>
 </div>
 </script>
 
-<!-- 登录类页面的左右分栏：左侧品牌区，右侧表单（表单内容由使用处插入） -->
+<!-- 登录类页面的外壳：上面左右分栏（左侧品牌区，右侧表单，表单内容由使用处插入），下面是备案页脚 -->
 <script type="text/x-template" id="tpl-auth-shell">
 <div class="auth-wrap">
   <div class="auth">
-    <div class="auth-hero">
+    <div class="auth-hero" :class="mc('hero', 'pm-lin')" :data-n="m('hero')">
       <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
       <span class="ring r1"></span><span class="ring r2"></span>
       <div class="auth-hero-inner">
@@ -429,22 +583,24 @@
       </div>
     </div>
     <section class="auth-panel">
-      <lang-switch class="auth-lang" :class="marks === 'verify' ? 'pm pm-r' : null" :data-n="marks === 'verify' ? 5 : null"></lang-switch>
-      <div class="auth-card"><slot></slot></div>
+      <lang-switch class="auth-lang" :class="mc('lang', 'pm-r')" :data-n="m('lang')"></lang-switch>
+      <div class="auth-card" :class="mc('form')" :data-n="m('form')"><slot></slot></div>
     </section>
   </div>
   <footer class="site-footer">
     <span v-text="notice ? '© 2026 UAMP 统一应用管理平台 · ' + notice : '© 2026 UAMP 统一应用管理平台'"></span>
-    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" :class="marks === 'verify' ? 'pm pm-r' : null" :data-n="marks === 'verify' ? 6 : null">辽ICP备2026003691号-2</a>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a class="beian-ps" :class="mc('beian', 'pm-r')" :data-n="m('beian')" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
   </footer>
 </div>
 </script>
 
-<!-- 应用列表页（图 3、图 6 共用） -->
+<!-- 应用列表页（桌面图与手机图共用）。marks：shell = 标注布局与骨架，drawer = 标注"新增应用"抽屉，m = 手机图；
+     drawerOpen = 默认打开"新增应用"抽屉。手机上表格换成卡片列表 -->
 <script type="text/x-template" id="tpl-app-list-page">
 <div class="page" :class="{ 'has-drawer': drawer }">
-  <el-form :inline="true" class="card search" :class="{ 'pm pm-in': m('search') }" :data-n="m('search')" @submit.prevent>
-    <el-form-item>
+  <el-form :inline="true" class="card search" :class="mc('search', 'pm-in')" :data-n="m('search')" @submit.prevent>
+    <el-form-item class="span2">
       <el-input v-model="q" placeholder="名称 / 编码 / 访问路径" clearable style="width: 210px">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
@@ -460,14 +616,14 @@
         <el-option label="已停用" value="off" />
       </el-select>
     </el-form-item>
-    <el-form-item>
+    <el-form-item class="span2">
       <el-button type="primary" class="grad">搜索</el-button>
       <el-button @click="reset">重置</el-button>
     </el-form-item>
   </el-form>
 
   <div class="card">
-    <div class="toolbar" :class="{ 'pm pm-in': m('toolbar') }" :data-n="m('toolbar')">
+    <div class="toolbar" :class="mc('toolbar', 'pm-in')" :data-n="m('toolbar')">
       <div class="toolbar-title">
         <b>应用列表</b>
         <span class="muted">共 <b class="num-inline" v-text="filtered.length"></b> 个</span>
@@ -478,7 +634,7 @@
         <el-button type="primary" class="grad" icon="Plus" @click="drawer = true">新增应用</el-button>
       </div>
     </div>
-    <el-table :data="paged" stripe class="tbl" :class="{ 'pm pm-in': m('table') }" :data-n="m('table')">
+    <el-table v-if="!$view.mobile" :data="paged" stripe class="tbl" :class="mc('table', 'pm-in')" :data-n="m('table')">
       <el-table-column label="应用" min-width="230">
         <template #default="{ row }">
           <span class="app-cell">
@@ -506,7 +662,7 @@
           <el-tag class="st" :class="'st-' + row.cfg" effect="plain" size="small" v-text="cfgText[row.cfg]"></el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" min-width="188" fixed="right">
+      <el-table-column label="操作" :min-width="$lang.now === 'en' ? 240 : 188" fixed="right">
         <template #default="{ row }">
           <span class="ops">
             <el-button link type="primary" size="small">编辑</el-button>
@@ -526,14 +682,36 @@
         </template>
       </el-table-column>
     </el-table>
-    <div class="pager" :class="{ 'pm pm-in': m('pager') }" :data-n="m('pager')">
-      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
+    <div v-else class="m-list" :class="mc('list')" :data-n="m('list')">
+      <div class="m-card" v-for="row in paged" :key="row.id">
+        <div class="m-card-top">
+          <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
+          <span class="m-card-text"><b v-text="row.name"></b><i class="mono" v-text="row.code"></i></span>
+          <el-switch v-model="row.enabled" />
+        </div>
+        <div class="m-card-rows">
+          <span><i>访问路径</i><b><code class="mono" v-text="row.path"></code></b></span>
+          <span><i>分组</i><b v-text="row.group"></b></span>
+          <span><i>健康状态</i><b><el-tag class="st" :class="'st-' + row.health" effect="plain" size="small" v-text="healthText[row.health]"></el-tag></b></span>
+          <span><i>配置状态</i><b><el-tag class="st" :class="'st-' + row.cfg" effect="plain" size="small" v-text="cfgText[row.cfg]"></el-tag></b></span>
+        </div>
+        <div class="m-card-actions" :class="row === paged[0] ? mc('actions') : null" :data-n="row === paged[0] ? m('actions') : null">
+          <el-button plain size="small">编辑</el-button>
+          <el-button plain size="small">代理配置</el-button>
+          <el-button plain size="small" v-if="row.enabled">检查</el-button>
+          <el-button plain size="small">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        </div>
+      </div>
+    </div>
+    <div class="pager" :class="mc('pager', 'pm-in')" :data-n="m('pager')">
+      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" :layout="$view.mobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" :size="$view.mobile ? 'small' : 'default'" background />
     </div>
   </div>
 
-  <el-drawer v-model="drawer" size="480px" :lock-scroll="false" :close-on-click-modal="false" class="drawer-proto">
+  <!-- 新增应用抽屉：手机上占满整屏，表单标签放在输入框上方 -->
+  <el-drawer v-model="drawer" :size="$view.mobile ? '100%' : '480px'" :lock-scroll="false" :close-on-click-modal="false" class="drawer-proto">
     <template #header><span class="pm pm-lo" data-n="1"><b class="drawer-title">新增应用</b></span></template>
-    <el-form label-width="92px" class="drawer-form" @submit.prevent>
+    <el-form :label-position="$view.mobile ? 'top' : 'right'" label-width="92px" class="drawer-form" @submit.prevent>
       <div class="form-sec">基本信息</div>
       <el-form-item label="应用名称"><el-input v-model="nameModel" placeholder="例如：数据管理系统" /></el-form-item>
       <el-form-item label="应用编码"><el-input v-model="form.code" placeholder="唯一，创建后不可修改" /></el-form-item>
@@ -549,7 +727,7 @@
         </div>
       </el-form-item>
 
-      <div class="form-sec" :class="{ 'pm pm-in': m('cfg') }" :data-n="m('cfg')">接入配置（主代理规则）</div>
+      <div class="form-sec" :class="mc('cfg', 'pm-in')" :data-n="m('cfg')">接入配置（主代理规则）</div>
       <el-form-item label="访问路径">
         <el-input v-model="form.path" class="mono-input" />
         <div class="form-tip ok"><el-icon><CircleCheckFilled /></el-icon>格式正确，与现有规则无冲突</div>
@@ -570,7 +748,7 @@
         <span class="form-tip-inline">应用使用 WebSocket 时开启</span>
       </el-form-item>
 
-      <el-alert class="precheck" :class="{ 'pm pm-in': m('precheck') }" :data-n="m('precheck')" type="warning" show-icon :closable="false"
+      <el-alert class="precheck" :class="mc('precheck', 'pm-in')" :data-n="m('precheck')" type="warning" show-icon :closable="false"
         title="预检未通过：目标服务连接被拒绝" description="应用可能尚未启动。可以保存，建议确认后再发布配置。" />
     </el-form>
     <template #footer>
@@ -581,7 +759,7 @@
 </div>
 </script>
 
-<!-- 工作台 -->
+<!-- 工作台（桌面图与手机图共用）。手机上统计卡排成两列，三栏卡片上下堆叠，应用运行状态表换成列表 -->
 <script type="text/x-template" id="tpl-dashboard-page">
 <div class="page">
   <div class="page-head">
@@ -589,14 +767,14 @@
     <span class="chip-live"><i></i>实时</span>
   </div>
   <div class="stats">
-    <div class="stat" v-for="s in stats" :key="s.key" :class="['t-' + s.tone, { 'pm pm-r': s.key === 'apps' }]" :data-n="s.key === 'apps' ? 1 : null">
+    <div class="stat" v-for="s in stats" :key="s.key" :class="['t-' + s.tone, s.key === 'apps' ? mc('stat', 'pm-r') : null]" :data-n="s.key === 'apps' ? m('stat') : null">
       <span class="tile md" :class="'t-' + s.tone"><el-icon><component :is="s.icon" /></el-icon></span>
       <span class="stat-body"><i v-text="s.label"></i><b v-text="s.value"></b></span>
       <span class="stat-note" v-text="s.note"></span>
     </div>
   </div>
   <div class="row-3">
-    <div class="card pad pm pm-in" data-n="2">
+    <div class="card pad" :class="mc('nginx', 'pm-in')" :data-n="m('nginx')">
       <div class="card-head"><b><span class="dot-live"></span>Nginx 运行状态</b><el-tag class="st st-ok" effect="plain" size="small">运行中</el-tag></div>
       <div class="kv">
         <div class="kv-item"><i>版本</i><b class="mono">1.27.3</b></div>
@@ -629,11 +807,11 @@
     </div>
   </div>
   <div class="card">
-    <div class="toolbar">
+    <div class="toolbar" :class="mc('health')" :data-n="m('health')">
       <div class="toolbar-title"><b>应用运行状态</b><span class="muted">只显示启用中的应用，异常排在最前</span></div>
       <el-button link type="primary" size="small">查看全部</el-button>
     </div>
-    <el-table :data="healthRows" stripe class="tbl">
+    <el-table v-if="!$view.mobile" :data="healthRows" stripe class="tbl">
       <el-table-column label="应用" min-width="200">
         <template #default="{ row }">
           <span class="app-cell">
@@ -658,20 +836,31 @@
       </el-table-column>
       <el-table-column label="最近检查" min-width="110" prop="checked" />
     </el-table>
+    <div v-else class="m-rows">
+      <div class="m-row" v-for="row in healthRows" :key="row.id">
+        <span class="tile sm" :class="'t-' + row.tone"><el-icon><component :is="row.icon" /></el-icon></span>
+        <span class="m-card-text">
+          <b v-text="row.name"></b>
+          <i class="m-row-meta"><span v-text="row.latency || '—'"></span><span v-text="row.checked"></span></i>
+        </span>
+        <el-tag class="st" :class="'st-' + row.health" effect="plain" size="small" v-text="healthText[row.health]"></el-tag>
+      </div>
+    </div>
   </div>
 </div>
 </script>
 
-<!-- 授权码管理 -->
+<!-- 授权码管理（桌面图与手机图共用）。dialogOpen = 默认打开生成结果弹窗，genOpen = 默认打开生成对话框。
+     手机上列表换成卡片，对话框全屏 -->
 <script type="text/x-template" id="tpl-auth-code-page">
 <div class="page">
-  <el-form :inline="true" class="card search" @submit.prevent>
-    <el-form-item>
+  <el-form :inline="true" class="card search" :class="mc('search', 'pm-in')" :data-n="m('search')" @submit.prevent>
+    <el-form-item class="span2">
       <el-input v-model="q" placeholder="名称 / 授权码前缀" clearable style="width: 200px">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
     </el-form-item>
-    <el-form-item>
+    <el-form-item class="span2">
       <el-select v-model="status" placeholder="全部状态" clearable style="width: 140px">
         <el-option label="正常" value="ok" />
         <el-option label="7 天内过期" value="soon" />
@@ -679,7 +868,7 @@
         <el-option label="待启用" value="mute" />
       </el-select>
     </el-form-item>
-    <el-form-item>
+    <el-form-item class="span2">
       <el-button type="primary" class="grad">搜索</el-button>
       <el-button @click="reset">重置</el-button>
     </el-form-item>
@@ -694,10 +883,10 @@
         <el-tag class="st st-warn" effect="plain" size="small">7 天内过期 2</el-tag>
       </div>
       <div class="toolbar-actions">
-        <el-button type="primary" class="grad pm pm-r" data-n="1" icon="Ticket" @click="openGen">生成授权码</el-button>
+        <el-button type="primary" class="grad" :class="mc('gen', 'pm-r')" :data-n="m('gen')" icon="Ticket" @click="openGen">生成授权码</el-button>
       </div>
     </div>
-    <el-table :data="paged" stripe class="tbl">
+    <el-table v-if="!$view.mobile" :data="paged" stripe class="tbl">
       <el-table-column label="名称" min-width="150">
         <template #default="{ row }">
           <span class="app-cell xs">
@@ -736,7 +925,7 @@
       <el-table-column label="在线/并发" min-width="104">
         <template #default="{ row }"><el-button link type="primary" size="small" v-text="row.online + ' / ' + (row.concurrent || '不限')"></el-button></template>
       </el-table-column>
-      <el-table-column label="操作" min-width="172" fixed="right">
+      <el-table-column label="操作" :min-width="$lang.now === 'en' ? 224 : 172" fixed="right">
         <template #default="{ row }">
           <span class="ops">
             <el-button link type="primary" size="small">编辑</el-button>
@@ -758,24 +947,48 @@
         </template>
       </el-table-column>
     </el-table>
+    <div v-else class="m-list" :class="mc('list')" :data-n="m('list')">
+      <div class="m-card" v-for="row in paged" :key="row.id">
+        <div class="m-card-top">
+          <span class="tile sm t-violet"><el-icon><Key /></el-icon></span>
+          <span class="m-card-text">
+            <b v-text="row.name"></b>
+            <span class="m-card-sub"><i class="mono" v-text="row.mask"></i><el-tag v-if="row.custom" class="tag-custom" size="small" effect="light" round>自定义</el-tag></span>
+          </span>
+          <el-tag class="st" :class="'st-' + row.status" effect="plain" size="small" v-text="statusText[row.status]"></el-tag>
+        </div>
+        <div class="m-card-rows">
+          <span><i>有效期至</i><b v-text="row.valid"></b></span>
+          <span><i>会话时长</i><b v-text="row.duration"></b></span>
+          <span><i>使用/上限</i><b class="mono" v-text="row.used + ' / ' + (row.limit || '不限')"></b></span>
+          <span><i>在线/并发</i><el-button link type="primary" size="small" v-text="row.online + ' / ' + (row.concurrent || '不限')"></el-button></span>
+        </div>
+        <div class="m-card-actions" :class="row === paged[0] ? mc('actions') : null" :data-n="row === paged[0] ? m('actions') : null">
+          <el-button plain size="small">编辑</el-button>
+          <el-button plain size="small">权限</el-button>
+          <el-button plain size="small" v-if="row.status !== 'mute'">延期</el-button>
+          <el-button plain size="small">更多<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        </div>
+      </div>
+    </div>
     <div class="pager">
-      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" layout="total, sizes, prev, pager, next, jumper" background />
+      <el-pagination v-model:current-page="page" v-model:page-size="size" :total="filtered.length" :page-sizes="[5, 10, 20]" :layout="$view.mobile ? 'prev, pager, next' : 'total, sizes, prev, pager, next, jumper'" :size="$view.mobile ? 'small' : 'default'" background />
     </div>
   </div>
 
-  <!-- 生成对话框：系统生成 / 自定义二选一 -->
-  <el-dialog v-model="gen" width="580px" align-center :lock-scroll="false" class="dlg-proto">
+  <!-- 生成对话框：系统生成 / 自定义二选一。手机上全屏，底部按钮固定在安全区上方 -->
+  <el-dialog v-model="gen" :width="$view.mobile ? null : '580px'" :fullscreen="$view.mobile" :align-center="!$view.mobile" :lock-scroll="false" class="dlg-proto">
     <template #header>
       <div class="dlg-head">
         <span class="tile md t-violet"><el-icon><Key /></el-icon></span>
         <div class="dlg-head-text"><b>生成授权码</b><i>生成后在结果窗口复制并妥善保存，明文只展示这一次</i></div>
       </div>
     </template>
-    <el-form label-width="88px" label-position="left" class="gen-form" @submit.prevent>
+    <el-form :label-position="$view.mobile ? 'top' : 'left'" label-width="88px" class="gen-form" @submit.prevent>
       <el-form-item label="名称">
         <el-input v-model="nameModel" placeholder="便于识别发放对象" maxlength="128"></el-input>
       </el-form-item>
-      <el-form-item label="生成方式">
+      <el-form-item label="生成方式" :class="mc('kind')" :data-n="m('kind')">
         <el-radio-group v-model="form.kind">
           <el-radio-button value="generated">系统生成</el-radio-button>
           <el-radio-button value="custom">自定义</el-radio-button>
@@ -797,7 +1010,7 @@
           <el-icon><component :is="customError ? 'WarningFilled' : 'CircleCheckFilled'" /></el-icon><span v-text="customHint"></span>
         </span>
       </el-form-item>
-      <el-form-item label="会话时长" class="pm pm-in" data-n="3">
+      <el-form-item label="会话时长" :class="mc('dur', 'pm-in')" :data-n="m('dur')">
         <el-select v-model="form.duration" style="width: 150px">
           <el-option v-for="o in durations" :key="o.value" :label="o.label" :value="o.value"></el-option>
           <el-option label="自定义…" :value="0"></el-option>
@@ -814,13 +1027,15 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="gen = false">取消</el-button>
-      <el-button type="primary" class="grad" :disabled="form.kind === 'custom' &amp;&amp; customError !== ''" @click="generate">生成</el-button>
+      <div class="dlg-foot">
+        <el-button @click="gen = false">取消</el-button>
+        <el-button type="primary" class="grad" :disabled="form.kind === 'custom' &amp;&amp; customError !== ''" @click="generate">生成</el-button>
+      </div>
     </template>
   </el-dialog>
 
-  <!-- 结果弹窗：明文只展示一次 -->
-  <el-dialog v-model="dialog" width="580px" align-center :lock-scroll="false" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" class="dlg-proto">
+  <!-- 结果弹窗：明文只展示一次，关闭需要点击"我已妥善保存" -->
+  <el-dialog v-model="dialog" :width="$view.mobile ? null : '580px'" :fullscreen="$view.mobile" :align-center="!$view.mobile" :lock-scroll="false" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false" class="dlg-proto">
     <template #header>
       <div class="dlg-head">
         <span class="tile md t-green"><el-icon><CircleCheckFilled /></el-icon></span>
@@ -828,7 +1043,7 @@
       </div>
     </template>
     <div class="result-body">
-      <p class="result-tip pm pm-r" data-n="2">明文<strong>仅展示这一次</strong>，关闭后无法再次查看；如遗失，请在列表中使用"重新签发"。</p>
+      <p class="result-tip" :class="mc('tip', 'pm-r')" :data-n="m('tip')">明文<strong>仅展示这一次</strong>，关闭后无法再次查看；如遗失，请在列表中使用"重新签发"。</p>
       <div class="code-list-head" v-if="codes.length > 1">
         <span v-text="codes.length + ' 个授权码，共用同一套设置'"></span>
         <el-button link type="primary" size="small" icon="CopyDocument" @click="copy(-1)">复制全部</el-button>
@@ -843,7 +1058,7 @@
         <span>名称　<span v-text="form.name"></span></span>
         <span>有效期　至 2026-12-25</span>
         <span>并发上限　<span v-text="form.concurrent || '不限'"></span></span>
-        <span class="pm pm-r" data-n="3">会话时长　<span v-text="durationLabel"></span></span>
+        <span :class="mc('meta', 'pm-r')" :data-n="m('meta')">会话时长　<span v-text="durationLabel"></span></span>
       </div>
     </div>
     <template #footer>
@@ -1058,7 +1273,7 @@
 
 <!-- ===== 每张原型图的根模板 ===== -->
 
-<!-- 图 1　授权验证页 -->
+<!-- 授权验证页（桌面图与手机图共用） -->
 <script type="text/x-template" id="scr-portal-verify">
 <auth-shell marks="verify" notice="仅限授权用户访问" title="一个授权码，进入全部已授权应用" sub="验证通过后打开应用门户。会话持续使用会自动续期，期间对每个应用的访问都会被记录。" :feats="feats">
   <div class="auth-brand pm pm-in" data-n="1">
@@ -1068,7 +1283,7 @@
   <b class="auth-form-title">授权验证</b>
   <span class="auth-form-sub">请输入管理员发给你的授权码</span>
   <div class="pm pm-r" data-n="2">
-    <el-input v-model="code" size="large" class="code-input" placeholder="UAMP-XXXXX-XXXXX-XXXXX" clearable>
+    <el-input v-model="code" size="large" class="code-input" placeholder="UAMP-XXXXX-XXXXX-XXXXX" clearable autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
       <template #prefix><el-icon><Ticket /></el-icon></template>
     </el-input>
   </div>
@@ -1082,18 +1297,22 @@
 </auth-shell>
 </script>
 
-<!-- 图 2　应用门户首页 -->
+<!-- 应用门户首页（桌面图与手机图共用）。sheetOpen = 手机图：默认打开会话信息面板。
+     手机上顶栏只留品牌、会话剩余时间与头像，语言切换与退出登录收进会话信息面板 -->
 <script type="text/x-template" id="scr-portal-home">
 <div class="pf">
-  <header class="pf-top">
+  <header class="pf-top" :class="$view.mobile ? mc('top', 'pm-bl') : null" :data-n="$view.mobile ? m('top') : null">
     <span class="pf-brand"><span class="logo-grad">U</span><b>UAMP</b><i>应用门户</i></span>
-    <span class="pf-actions pm pm-r" data-n="1">
-      <lang-switch class="pf-lang pm" data-n="4"></lang-switch>
+    <span class="pf-actions" :class="$view.mobile ? null : mc('top', 'pm-r')" :data-n="$view.mobile ? null : m('top')">
+      <lang-switch v-if="!$view.mobile" class="pf-lang" :class="mc('lang', 'pm')" :data-n="m('lang')"></lang-switch>
       <span class="session-chip"><el-icon><Timer /></el-icon>剩余 <b>6 天 22 小时</b></span>
-      <span class="avatar-grad">合</span>
-      <b class="pf-user" v-text="$d.portalUser"></b>
-      <el-button round icon="Postcard" @click="drawer = true">会话信息</el-button>
-      <el-button round type="danger" plain icon="SwitchButton" @click="logout">退出登录</el-button>
+      <template v-if="!$view.mobile">
+        <span class="avatar-grad">合</span>
+        <b class="pf-user" v-text="$d.portalUser"></b>
+        <el-button round icon="Postcard" @click="drawer = true">会话信息</el-button>
+        <el-button round type="danger" plain icon="SwitchButton" @click="logout">退出登录</el-button>
+      </template>
+      <button v-else type="button" class="pf-avatar" aria-label="打开会话信息" @click="drawer = true"><span class="avatar-grad">合</span></button>
     </span>
   </header>
   <main class="pf-main">
@@ -1104,13 +1323,13 @@
       <span class="pf-hero-chip"><el-icon><Lock /></el-icon>只显示已授权的应用</span>
     </section>
     <section class="pf-group" v-for="g in groups" :key="g.name">
-      <div class="pf-group-head" :class="{ 'pm pm-r': g === groups[0] }" :data-n="g === groups[0] ? 2 : null">
+      <div class="pf-group-head" :class="g === groups[0] ? mc('group', 'pm-r') : null" :data-n="g === groups[0] ? m('group') : null">
         <span class="tile xs" :class="'t-' + g.tone"><el-icon><FolderOpened /></el-icon></span>
         <b v-text="g.name"></b>
         <el-tag class="st st-mute" effect="plain" size="small" v-text="g.apps.length + ' 个应用'"></el-tag>
       </div>
       <div class="pf-row">
-        <article class="app-card" :class="['t-' + app.tone, { 'pm pm-r': app.name === $d.portalMark }]" :data-n="app.name === $d.portalMark ? 3 : null" v-for="app in g.apps" :key="app.id">
+        <article class="app-card" :class="['t-' + app.tone, app.name === $d.portalMark ? mc('cards', 'pm-r') : null]" :data-n="app.name === $d.portalMark ? m('cards') : null" v-for="app in g.apps" :key="app.id">
           <span class="tile lg" :class="'t-' + app.tone"><el-icon><component :is="app.icon" /></el-icon></span>
           <b class="app-name" v-text="app.name"></b>
           <p class="app-desc" v-text="app.desc"></p>
@@ -1121,10 +1340,14 @@
   </main>
   <footer class="site-footer">
     <span>© 2026 UAMP 统一应用管理平台</span>
-    <a class="pm pm-r" data-n="5" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">辽ICP备2026003691号-2</a>
+    <a class="beian-ps" :class="mc('beian', 'pm-r')" :data-n="m('beian')" href="https://beian.mps.gov.cn/#/query/webSearch?code=21021102002074" target="_blank" rel="noreferrer"><img src="img/beian.png" alt="" width="14" height="16">辽公网安备21021102002074号</a>
   </footer>
-  <el-drawer v-model="drawer" title="会话信息" size="380px" :lock-scroll="false" class="drawer-proto">
+
+  <!-- 会话信息：桌面是从右侧滑出的抽屉，手机是从底部弹出的面板（语言切换放在面板里，退出按钮整行） -->
+  <el-drawer v-model="drawer" title="会话信息" :direction="$view.mobile ? 'btt' : 'rtl'" :size="$view.mobile ? 'auto' : '380px'" :lock-scroll="false" class="sess-drawer">
     <div class="sess">
+      <div class="sess-lang-row" v-if="$view.mobile"><span>语言</span><lang-switch></lang-switch></div>
       <div class="sess-head">
         <span class="tile lg t-pink">合</span>
         <div class="sess-head-text"><b v-text="$d.portalUser"></b><i class="mono">ABCD-****</i></div>
@@ -1147,14 +1370,15 @@
 </div>
 </script>
 
-<!-- 图 3 / 图 6　应用列表（marks：shell = 标注布局与骨架；drawerOpen = 默认打开"新增应用"抽屉） -->
+<!-- 应用列表。marks：shell = 布局与列表骨架（桌面），m = 手机图；drawerOpen = 默认打开"新增应用"抽屉；
+     navOpen = 默认打开导航抽屉（这张图只标抽屉里的序号，页面本身不标） -->
 <script type="text/x-template" id="scr-app-list">
-<admin-frame active="app-list" :marks="marks">
+<admin-frame active="app-list" :marks="marks" :nav-open="navOpen">
   <template #crumb>
     <el-breadcrumb-item>应用管理</el-breadcrumb-item>
     <el-breadcrumb-item>应用列表</el-breadcrumb-item>
   </template>
-  <app-list-page :marks="marks" :drawer-open="drawerOpen"></app-list-page>
+  <app-list-page :marks="marks" :drawer-open="drawerOpen" :no-marks="navOpen"></app-list-page>
 </admin-frame>
 </script>
 
@@ -1199,14 +1423,14 @@
 </admin-frame>
 </script>
 
-<!-- 图 7　授权码管理（dialogOpen = 默认打开生成结果弹窗） -->
+<!-- 授权码管理。dialogOpen = 默认打开生成结果弹窗（桌面），genOpen = 默认打开生成对话框（手机） -->
 <script type="text/x-template" id="scr-auth-code">
 <admin-frame active="auth-code">
   <template #crumb>
     <el-breadcrumb-item>授权管理</el-breadcrumb-item>
     <el-breadcrumb-item>授权码管理</el-breadcrumb-item>
   </template>
-  <auth-code-page :dialog-open="dialogOpen"></auth-code-page>
+  <auth-code-page :dialog-open="dialogOpen" :gen-open="genOpen"></auth-code-page>
 </admin-frame>
 </script>
 
@@ -1236,6 +1460,6 @@
 <script src="vendor/vue.global.prod.js"></script>
 <script src="vendor/element-plus/index.full.min.js"></script>
 <script src="vendor/element-plus/icons.iife.min.js"></script>
-<script src="proto.js?v=4"></script>
+<script src="proto.js?v=5"></script>
 </body>
 </html>

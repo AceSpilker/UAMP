@@ -25,6 +25,7 @@
         <tr><td><code>doc.css</code></td><td>所有文档共用的样式：正文元素、表格、代码块、提示框、结构图组件</td><td>修改后必须升版本号（见<a href="#css-version">下文</a>）</td></tr>
         <tr><td><code>proto.css</code>、<code>proto.js</code></td><td>页面原型专用：原型的主题样式，以及示例数据与挂载逻辑</td><td>只有<a href="ui-prototype.html">页面结构与原型</a>使用，改法见<a href="#prototype">页面原型怎么改</a></td></tr>
         <tr><td><code>vendor/</code></td><td>页面原型用到的 Vue 与 Element Plus 发行文件（约 1.7 MB），本地内置</td><td>不需要构建或联网；升级时用新版 npm 包的同名文件覆盖</td></tr>
+        <tr><td><code>img/</code></td><td>文档里用到的图片，目前只有页脚的公安备案徽标 <code>beian.png</code></td><td>换图时保持文件名不变</td></tr>
         <tr><td><code>doc-helper.js</code></td><td>文档内的脚本：识别 <code>h2</code> / <code>h3</code> 生成二级目录、上报滚动位置、处理跳转</td><td>不要修改，外壳与文档靠它通信</td></tr>
         <tr><td><code>_template.html</code></td><td>新文档的起点模板</td><td>不是一篇文档，不登记到清单</td></tr>
         <tr><td><code>serve_docs.py</code>（项目根目录）</td><td>可选的本地预览服务，带禁用缓存的响应头</td><td>不属于文档中心的组成部分</td></tr>
@@ -150,7 +151,7 @@
     <li>JSON、YAML、Shell 这类内容放在代码块里，不要放进表格单元格。</li>
   </ul>
   <h3 id="prototype">页面原型怎么改</h3>
-  <p>《页面结构与原型》里的 9 张图不是图片，是用真实的 Element Plus 组件渲染出的页面，可以直接点击。三个文件各管一件事：</p>
+  <p>《页面结构与原型》里的 18 张图（9 张桌面图、9 张手机图）不是图片，是用真实的 Element Plus 组件渲染出的页面，可以直接点击。三个文件各管一件事：</p>
   <div class="table-wrap">
     <table>
       <thead>
@@ -160,7 +161,8 @@
         <tr><td>页面上的文字、字段、按钮</td><td><code>ui-prototype.html</code> 末尾的模板：每张图对应一个 <code>&lt;script type="text/x-template"&gt;</code>，按 HTML 直接改</td></tr>
         <tr><td>示例数据（应用、授权码、发布记录等）</td><td><code>proto.js</code> 里的 <code>D</code> 对象；原型里的筛选、勾选、开关直接读写它</td></tr>
         <tr><td>颜色与排版</td><td><code>proto.css</code>：十种色相在 <code>.t-*</code>，Element Plus 语义色在 <code>.proto</code> 的 <code>--el-color-*</code>，状态标签是 <code>.el-tag.st-*</code></td></tr>
-        <tr><td>布局与窄屏排布</td><td><code>proto.css</code>，全部是 flex、不使用 Grid：分栏的子项写 <code>flex: 1 1 0; min-width: 0</code>，等宽卡片行写 <code>flex: 0 0 calc(…)</code> 并换行；画布变窄时由文件末尾三段容器查询（960 / 840 / 660px）改 <code>flex-basis</code> 或排列方向</td></tr>
+        <tr><td>布局与窄屏排布</td><td><code>proto.css</code>，全部是 CSS Grid、不写 flex：单行横排用 <code>grid-auto-flow: column</code>，多列用 <code>grid-template-columns: repeat(n, minmax(0, 1fr))</code>，纵向堆叠写明一列 <code>minmax(0, 1fr)</code>。断点在文件末尾"十三"：按画布宽度分小于 768（手机）、768–959（平板 / 小窗口）两段容器查询；这一节必须留在文件最后，它靠"写在后面"覆盖前面的基础规则。排布之外的结构变化（表格换卡片、导航换抽屉）在 <code>proto.js</code> 里按同一组数值给出 <code>$view.mobile</code>，模板里用 <code>v-if</code> 切换</td></tr>
+        <tr><td>手机图</td><td>画布外面包一层手机机身（<code>.phone</code>，屏幕 390 × 844），机身里的页面固定为一屏、在内容区里滚动，所以抽屉、底部面板都贴着屏幕边缘。机身由 <code>proto.js</code> 统一生成，文档里只需要写 <code>&lt;figure class="proto-fig phone" data-url="地址栏文字"&gt;</code></td></tr>
         <tr><td>升级 Element Plus</td><td>用新版 npm 包里的同名 dist 文件覆盖 <code>vendor/</code> 下的四个文件；当前版本与来源记录在 <code>vendor/NOTICES.txt</code></td></tr>
         <tr><td>英文界面</td><td>模板只写中文，英文放在 <code>proto.js</code> 的 <code>EN</code> 词典里（键是中文原文）；带数字的句子（"共 13 个""7 天内过期 2"）写在 <code>EN_RULES</code>。新增或修改中文文案时要同步改词典，切到 EN 后页面上还剩中文就是漏了。备案号与 Nginx 配置正文不翻译</td></tr>
       </tbody>
@@ -169,10 +171,10 @@
   <ul>
     <li><strong>新增一张原型图</strong>：在正文里照抄一个 <code>&lt;figure class="proto-fig"&gt;</code>，给 <code>data-proto</code> 起个名字；在文档末尾写同名 <code>id</code> 的模板；在 <code>proto.js</code> 的 <code>SCREENS</code> 里登记。</li>
     <li><strong>模板里不要写双花括号插值</strong>：发布前检查会把连续的两个左花括号当成未替换的占位符。动态文字用 <code>v-text</code>，静态文字直接写在标签里。</li>
-    <li><strong>带圈序号</strong>：给目标元素加 <code>class="pm"</code> 与 <code>data-n="序号"</code>，序号与图下说明对应。默认画在左上角外侧，<code>pm-r</code> 在右上角外侧，<code>pm-in</code> 在右上角内侧，<code>pm-lin</code> 在左上角内侧，<code>pm-lo</code> 完全在目标的左侧（用于标题）；被标注的元素要给序号留出内边距，避免压住按钮和标签。</li>
+    <li><strong>带圈序号</strong>：给目标元素加 <code>class="pm"</code> 与 <code>data-n="序号"</code>，序号与图下说明对应。组件里用计算属性 <code>mk</code> 给出当前要标的序号表，模板里写 <code>:class="mc('键', '位置')" :data-n="m('键')"</code>；手机图的序号在 <code>$view.mobile</code> 为真时带 <code>mm</code> 类，只在手机画布上显示，桌面图的序号在手机画布上不显示。默认画在左上角外侧，<code>pm-r</code> 在右上角外侧，<code>pm-in</code> 在右上角内侧，<code>pm-lin</code> 在左上角内侧，<code>pm-lo</code> 完全在目标的左侧（用于标题）；被标注的元素要给序号留出内边距，避免压住按钮和标签。</li>
     <li><strong>抽屉与弹窗只盖住画布</strong>：画布（<code>.proto</code>）用了 <code>contain: paint</code>，相当于一个小浏览器窗口。放抽屉、弹窗的那条祖先链（<code>.page</code>、<code>.af-main</code>、<code>.af-body</code>、<code>.af</code>）上不要加 <code>transform</code>、<code>filter</code>、<code>backdrop-filter</code>，否则遮罩会被限制在那一层里。</li>
     <li><strong>改完升版本号</strong>：<code>proto.css</code> 与 <code>proto.js</code> 改动后，把 <code>ui-prototype.html</code> 里引用它们的 <code>?v=N</code> 加一。只改这一处，不影响其他文档。</li>
-    <li><strong>按真实窗口大小查看</strong>：每张图右上角的"新标签页打开"访问 <code>ui-prototype.html?full=图的 id</code>，只显示这一张原型并铺满窗口。</li>
+    <li><strong>按真实窗口大小查看</strong>：每张图右上角的"新标签页打开"访问 <code>ui-prototype.html?full=图的 id</code>，只显示这一张原型并铺满窗口。手机图的地址是 <code>?full=m-…</code>：去掉机身、直接用浏览器窗口当屏幕（宽度上限 430px），用手机打开看到的就是真实的手机布局。</li>
     <li><strong>改完切到 EN 看一遍</strong>：英文比中文长，列宽或固定宽度的输入框不够时放宽，不要让文字被截断；只在英文下需要的样式写在 <code>.proto[data-lang="en"]</code> 下面。语言开关统一用 <code>&lt;lang-switch&gt;</code>，选择记在浏览器的 <code>localStorage</code> 里。真实项目不用这套词典，做法（vue-i18n、JSON 语言包）见<a href="frontend-design.html">前端工程结构</a>。</li>
   </ul>
 
@@ -227,8 +229,9 @@
         <tr><td>代码块没有破坏页面的字符</td><td>检查代码块中未转义的 <code>&lt;</code>、<code>&gt;</code></td><td>全部以实体形式书写</td></tr>
         <tr><td>代码块内容正确</td><td>把带 <code>file:</code> 标记的代码块抽出来做语法校验（Python 编译、TypeScript 转译、JSON 解析；Nginx 配置与 Compose 文件用对应工具校验）</td><td>全部通过</td></tr>
         <tr><td>没有用字符画代替图</td><td>浏览代码块内容</td><td>结构图都用组件绘制</td></tr>
-        <tr><td>页面原型可用</td><td>通过本地服务打开《页面结构与原型》，逐张操作一遍</td><td>9 张原型都渲染出来（没有"原型需要加载 vendor/"的提示文字）；筛选、分页、抽屉、弹窗可用；控制台无报错</td></tr>
-        <tr><td>原型布局只用 flex</td><td><code>grep -niE 'display: *grid|grid-(template|column|row|area)' docs/proto.css docs/proto.js docs/ui-prototype.html</code></td><td>没有输出（图标名 <code>Grid</code> 不算）。布局全部用 flex，写法见<a href="frontend-design.html">前端工程结构</a></td></tr>
+        <tr><td>页面原型可用</td><td>通过本地服务打开《页面结构与原型》，逐张操作一遍</td><td>18 张原型（含 9 张手机图）都渲染出来（没有"原型需要加载 vendor/"的提示文字）；筛选、分页、抽屉、弹窗可用；控制台无报错</td></tr>
+        <tr><td>原型布局只用 Grid</td><td><code>grep -nE 'display: *(inline-)?flex|flex-direction|flex-wrap|flex-basis|flex-grow|flex-shrink|\bflex:' docs/proto.css docs/proto.js docs/ui-prototype.html</code></td><td>没有输出。布局全部用 CSS Grid（Element Plus 组件内部的实现不算），写法见<a href="frontend-design.html">前端工程结构</a></td></tr>
+        <tr><td>手机原型</td><td>逐张查看 9 张手机图；再用手机或宽度 390 的设备模拟打开每张手机图的"新标签页打开"</td><td>手机图里没有桌面布局：后台没有左侧导航、列表是卡片、对话框全屏；页面没有横向滚动条；贴着顶部与底部的内容不被裁切；导航抽屉、会话面板、弹窗能打开、滚动到底、关闭</td></tr>
         <tr><td>原型中英文切换</td><td>逐张点"中文 / EN"，并把抽屉、弹窗、下拉各打开一次</td><td>整页原型一起切换，当前语言高亮；英文下没有残留的中文（备案号、Nginx 配置正文除外），文字没有被截断；切回中文后与原来一致；控制台无报错</td></tr>
         <tr><td>首页目录完整</td><td>通过本地服务打开首页</td><td>左侧显示全部文档，未点开任何文档时就显示第一篇的二级目录</td></tr>
         <tr><td>锚点跳转</td><td>点击左侧的二级目录项</td><td>正文滚动到对应标题并闪烁，左侧高亮</td></tr>

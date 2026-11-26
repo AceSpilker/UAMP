@@ -131,7 +131,7 @@
         <tr><th>方法</th><th>路径</th><th>说明</th></tr>
       </thead>
       <tbody>
-        <tr><td>GET</td><td><code>/portal/platform/</code></td><td>匿名。平台公开信息：<code>{name, name_en, logo, default_locale, icp_number, icp_link}</code>，用于验证页与登录页、默认界面语言、页脚的备案号</td></tr>
+        <tr><td>GET</td><td><code>/portal/platform/</code></td><td>匿名。平台公开信息：<code>{name, name_en, logo, default_locale, icp_number, icp_link, police_record_number, police_record_url}</code>，用于验证页与登录页、默认界面语言、页脚的 ICP 备案号与公安备案号</td></tr>
         <tr><td>POST</td><td><code>/portal/verify/</code></td><td>匿名。验证授权码并创建会话。<code>{code}</code>；可带查询参数 <code>redirect</code></td></tr>
         <tr><td>GET</td><td><code>/portal/session/</code></td><td>当前会话：<code>{name, logged_in_at, expires_at, last_seen_at, duration_minutes, ip, device, app_count}</code>；无会话返回 20011。请求本身算一次活动</td></tr>
         <tr><td>POST</td><td><code>/portal/renew/</code></td><td>自动续期心跳，门户每 60 秒调用一次，返回新的 <code>expires_at</code> 与 <code>duration_minutes</code>；系统参数关闭自动续期时原值返回</td></tr>

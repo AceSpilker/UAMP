@@ -58,11 +58,12 @@
         <tr><th>层次</th><th>技术</th><th>版本</th><th>用途与选型说明</th></tr>
       </thead>
       <tbody>
-        <tr><td rowspan="6">前端</td><td>Vue</td><td>Vue 3</td><td>门户与管理后台的框架，组合式 API + <code>&lt;script setup&gt;</code></td></tr>
+        <tr><td rowspan="7">前端</td><td>Vue</td><td>Vue 3</td><td>门户与管理后台的框架，组合式 API + <code>&lt;script setup&gt;</code></td></tr>
         <tr><td>TypeScript</td><td>5.x</td><td>开发语言，接口类型与后端文档对齐</td></tr>
-        <tr><td>Vite</td><td>稳定版</td><td>构建工具，按基础路径（base）产出静态资源</td></tr>
+        <tr><td>Vite</td><td>稳定版</td><td>构建工具，静态资源输出到 <code>static/assets/</code> 下</td></tr>
         <tr><td>Element Plus</td><td>稳定版</td><td>门户与管理后台共用的 UI 组件库，外观按品牌主题定制；内置文案跟随界面语言</td></tr>
         <tr><td>vue-i18n</td><td>9.x</td><td>国际化：中英文语言包与运行时切换，配合 Element Plus 的语言包</td></tr>
+        <tr><td>SCSS / Stylelint</td><td>稳定版</td><td>样式预处理：断点与主题变量只在 <code>_breakpoints.scss</code> 定义一次；Stylelint 禁止 flex 声明，保证全站只用 CSS Grid</td></tr>
         <tr><td>Pinia / Vue Router / Axios</td><td>稳定版 / 4.x / 稳定版</td><td>状态管理、路由、HTTP 请求</td></tr>
 
         <tr><td rowspan="6">后端</td><td>Python</td><td>3.12+</td><td>后端语言</td></tr>
@@ -167,6 +168,7 @@
         <tr><td>架构风格</td><td>模块化单体</td><td>第一版业务量与团队规模不需要微服务；一个代码库、一次部署，调试与回滚都简单。模块边界靠 Django app 划分，后续确有需要再拆</td></tr>
         <tr><td>前端工程</td><td>一个 Vue 工程，门户与后台各有一套路由</td><td>两者调用同一个后端、部署在同一个域名下，类型与请求约定完全一样；一套依赖、一个开发服务、一次构建。按路由懒加载分包，门户用户不会下载后台的代码</td></tr>
         <tr><td>界面语言</td><td>vue-i18n，中文与英文</td><td>界面文案全部走语言包。业务数据与接口提示不翻译：数据由管理员录入，接口提示由前端按错误码取文案，后端 <code>message</code> 只作兜底</td></tr>
+        <tr><td>布局与屏幕适配</td><td>CSS Grid；一套页面按窗口宽度适配桌面、平板、手机</td><td>Grid 的命名区域与轨道尺寸让各档屏幕只改样式、不改结构；断点只有 768 与 960 两个数值，样式与 JS 共用。手机上把表格换成卡片、导航收进抽屉，用户不用放大页面就能操作，也不需要为手机单独维护一套页面</td></tr>
         <tr><td>授权会话</td><td>服务端会话 + HttpOnly Cookie</td><td>凭据不进前端代码、不受应用页面脚本影响；会话可由服务端随时吊销。Redis 存热数据，MySQL 存会话记录用于审计与并发计数</td></tr>
         <tr><td>应用访问鉴权</td><td>Nginx <code>auth_request</code>，在站点配置的 <code>server</code> 级统一开启</td><td>在代理层逐请求拦截，知道路径也进不来；应用 location 自动继承鉴权，生成的配置里没有鉴权指令，不存在"漏保护某个路径"的可能</td></tr>
         <tr><td>配置生成</td><td>单一配置片段 <code>uamp.conf</code></td><td>只生成应用代理部分，平台自身的站点配置保持手工维护、稳定不变；一个版本对应一份内容，校验、发布、回滚都简单</td></tr>

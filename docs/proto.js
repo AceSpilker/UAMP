@@ -373,6 +373,13 @@
     '审计-外部': 'Audit-External',
     '测试-联调': 'Test-Integration',
     '运维-值班': 'Ops On Call',
+    /* 手机布局 */
+    '菜单': 'Menu',
+    '管理员菜单': 'Admin menu',
+    '打开会话信息': 'Open session info',
+    '关闭': 'Close',
+    '语言': 'Language',
+    '辽公网安备21021102002074号': 'Public Security Record 辽公网安备21021102002074号',
   };
   /* 工作台日期里的星期 */
   var WEEKDAY = { '星期一': 'Monday', '星期二': 'Tuesday', '星期三': 'Wednesday', '星期四': 'Thursday', '星期五': 'Friday', '星期六': 'Saturday', '星期日': 'Sunday', '星期天': 'Sunday' };
@@ -648,28 +655,48 @@
     return minutes + ' 分钟';
   }
 
+  /* ---------- 带圈序号 ----------
+     组件用计算属性 mk 给出当前要标的序号表（键 → 序号）。模板里 m(key) 取序号（没有就返回 null，不输出 data-n），
+     mc(key, 位置) 取类名：位置是 pm-in / pm-r 这类修饰类，省略时序号画在左上角外侧。
+     手机图里的序号多带一个 mm 类：只在手机宽度的画布上显示；桌面图的序号在手机画布上不显示，两套互不干扰。 */
+  var MarkMixin = {
+    methods: {
+      m: function (key) { return (this.mk && this.mk[key]) || null; },
+      mc: function (key, pos) {
+        var n = this.m(key);
+        return n ? ['pm', pos, this.$view.mobile ? 'mm' : ''].join(' ').replace(/\s+/g, ' ').trim() : null;
+      }
+    }
+  };
+
   /* ---------- 可复用组件 ---------- */
   var PARTS = {
 
-    /* 后台外壳：左侧导航 + 顶栏 + 内容区 */
+    /* 后台外壳：桌面 = 左侧导航 + 顶栏 + 内容区；平板 / 小窗口 = 导航收成一列图标；
+       手机 = 不显示左侧导航，顶栏只留菜单按钮、页面标题、通知与头像，导航收进左侧抽屉（navOpen = 默认打开抽屉） */
     'admin-frame': {
       template: '#tpl-admin-frame',
-      props: { active: { type: String, required: true }, marks: { type: String, default: null } },
-      data: function () { return { collapsed: false }; },
+      props: { active: { type: String, required: true }, marks: { type: String, default: null }, navOpen: { type: Boolean, default: false } },
+      data: function () { return { nav: this.navOpen }; },
       computed: {
-        openeds: function () { return [this.active.split('-')[0]]; }
-      },
-      mounted: function () {
-        var self = this, root = this.$el;
-        this.collapsed = root.clientWidth < 840;               /* 画布变窄时导航收起为图标 */
-        this.ro = new ResizeObserver(function (entries) {
-          var w = entries[0].contentRect.width;
-          var next = w < 840;
-          if (next !== self.collapsed) self.collapsed = next;
-        });
-        this.ro.observe(root);
-      },
-      beforeUnmount: function () { if (this.ro) this.ro.disconnect(); }
+        openeds: function () { return [this.active.split('-')[0]]; },
+        collapsed: function () { return this.$view.compact && !this.$view.mobile; },
+        /* 手机顶栏显示当前页面名称 */
+        pageTitle: function () {
+          var titles = { dashboard: '工作台', 'app-list': '应用列表', 'auth-code': '授权码管理', 'auth-assign': '授权权限分配', 'proxy-nginx': 'Nginx 配置管理' };
+          return titles[this.active] || this.active;
+        },
+        mk: function () {
+          if (this.$view.mobile) return this.marks === 'm' && this.nav ? { nav: 1, tools: 2, user: 3 } : { menu: 1 };
+          return this.marks === 'shell' ? { side: 1, head: 2 } : {};
+        }
+      }
+    },
+
+    /* 后台导航菜单：左侧导航栏与手机上的导航抽屉共用 */
+    'af-menu': {
+      template: '#tpl-af-menu',
+      props: { active: { type: String, required: true }, openeds: { type: Array, default: function () { return []; } }, collapsed: { type: Boolean, default: false } }
     },
 
     /* 登录类页面的左右分栏：左侧品牌区（浅色极光），右侧表单 */
@@ -678,7 +705,11 @@
       props: {
         title: String, sub: String, feats: { type: Array, default: function () { return []; } },
         notice: { type: String, default: '' },                 /* 页脚里版权后面的说明 */
-        marks: { type: String, default: null }                 /* 'verify' = 图 1：给语言开关与备案号标序号 */
+        marks: { type: String, default: null }                 /* 'verify' = 授权验证页：给语言开关与备案号标序号 */
+      },
+      computed: {
+        /* 带圈序号：验证页 = 语言开关与备案号；手机图（验证页、登录页）= 标题区、表单、备案页脚 */
+        mk: function () { return this.$view.mobile ? { hero: 1, form: 2, beian: 3 } : (this.marks === 'verify' ? { lang: 5, beian: 6 } : {}); }
       }
     },
 
@@ -688,7 +719,7 @@
     /* 应用列表（图 3、图 6 共用） */
     'app-list-page': {
       template: '#tpl-app-list-page',
-      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false } },
+      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false }, noMarks: { type: Boolean, default: false } },
       data: function () {
         return {
           q: '', group: '', state: '', page: 1, size: 5,
@@ -716,6 +747,12 @@
         paged: function () {
           var start = (this.page - 1) * this.size;
           return this.filtered.slice(start, start + this.size);
+        },
+        /* 带圈序号：桌面图 shell = 布局与列表骨架，drawer = 新增应用抽屉；
+           手机图 m = 菜单按钮（在外壳上）、筛选区、应用卡片、行内操作 */
+        mk: function () {
+          if (this.$view.mobile) return this.noMarks ? {} : { search: 2, list: 3, actions: 4 };   /* noMarks：导航抽屉那张图只标抽屉 */
+          return { shell: { search: 3, toolbar: 4, table: 5, pager: 6 }, drawer: { cfg: 2, precheck: 3 } }[this.marks] || {};
         }
       },
       watch: {
@@ -725,12 +762,6 @@
         }
       },
       methods: {
-        /* 带圈序号：shell = 图 3（布局与列表骨架），drawer = 图 6（新增应用抽屉） */
-        m: function (key) {
-          var shell = { search: 3, toolbar: 4, table: 5, pager: 6 }, drawer = { cfg: 2, precheck: 3 };
-          var v = (this.marks === 'shell' ? shell : this.marks === 'drawer' ? drawer : {})[key];
-          return v || null;
-        },
         reset: function () { this.q = ''; this.group = ''; this.state = ''; this.page = 1; },
         save: function () {
           this.drawer = false;
@@ -755,6 +786,8 @@
         };
       },
       computed: {
+        /* 带圈序号：桌面图 = 统计卡、Nginx 状态卡；手机图 = 菜单按钮（在外壳上）、统计卡、应用运行状态列表 */
+        mk: function () { return this.$view.mobile ? { stat: 2, health: 3 } : { stat: 1, nginx: 2 }; },
         healthRows: function () {
           return this.$d.apps.filter(function (a) { return a.enabled; })
             .sort(function (a, b) { return (a.health === 'bad' ? 0 : 1) - (b.health === 'bad' ? 0 : 1); });
@@ -768,11 +801,11 @@
     /* 授权码管理 */
     'auth-code-page': {
       template: '#tpl-auth-code-page',
-      props: { dialogOpen: { type: Boolean, default: false } },
+      props: { dialogOpen: { type: Boolean, default: false }, genOpen: { type: Boolean, default: false } },
       data: function () {
         return {
           q: '', status: '', page: 1, size: 5,
-          dialog: this.dialogOpen, gen: false, statusText: STATUS_TEXT,
+          dialog: this.dialogOpen, gen: this.genOpen, statusText: STATUS_TEXT,
           form: { name: '合作伙伴-A', kind: 'generated', prefix: 'UAMP', count: 1, custom: '', duration: 10080, customHours: 72, concurrent: 5 },
           codes: ['UAMP-ABCDE-FGHIJ-KLMNP'], lastKind: 'generated',
           durations: [
@@ -801,7 +834,13 @@
           return this.customError || '符合规则，保存为 ' + normalizeCode(this.form.custom);
         },
         durationMinutes: function () { return this.form.duration || Math.round(this.form.customHours * 60); },
-        durationLabel: function () { return durationLabel(this.durationMinutes); }
+        durationLabel: function () { return durationLabel(this.durationMinutes); },
+        /* 带圈序号：桌面图 = 生成按钮、结果弹窗的提示与元信息、会话时长；
+           手机图 = 生成对话框里的生成方式与会话时长，或者列表页的菜单按钮（在外壳上）、筛选区、授权码卡片、行内操作 */
+        mk: function () {
+          if (this.$view.mobile) return this.gen ? { kind: 1, dur: 2 } : { search: 2, list: 3, actions: 4 };
+          return { gen: 1, tip: 2, dur: 3, meta: 3 };
+        }
       },
       watch: {
         filtered: function () {
@@ -939,8 +978,15 @@
 
     'portal-home': {
       template: '#scr-portal-home',
-      data: function () { return { drawer: false }; },
+      props: { sheetOpen: { type: Boolean, default: false } },      /* 手机图：默认打开会话信息面板 */
+      data: function () { return { drawer: this.sheetOpen }; },
       computed: {
+        /* 带圈序号：桌面图 = 顶栏、分组标题、应用卡片、语言开关、备案号；手机图 = 顶栏、应用卡片、备案号 */
+        /* 默认打开会话面板的那张手机图不标序号 */
+        mk: function () {
+          if (this.$view.mobile) return this.sheetOpen ? {} : { top: 1, cards: 2, beian: 3 };
+          return { top: 1, group: 2, cards: 3, lang: 4, beian: 5 };
+        },
         groups: function () {
           return this.$d.portalGroups.map(function (g) {
             return { name: g.name, tone: g.tone, apps: g.ids.map(function (id) {
@@ -961,7 +1007,7 @@
 
     'app-list': {
       template: '#scr-app-list',
-      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false } }
+      props: { marks: { type: String, default: null }, drawerOpen: { type: Boolean, default: false }, navOpen: { type: Boolean, default: false } }
     },
 
     'admin-login': {
@@ -988,7 +1034,7 @@
 
     'auth-code': {
       template: '#scr-auth-code',
-      props: { dialogOpen: { type: Boolean, default: false } }
+      props: { dialogOpen: { type: Boolean, default: false }, genOpen: { type: Boolean, default: false } }
     },
 
     assign: { template: '#scr-assign' },
@@ -1002,7 +1048,42 @@
     'tag-mute': { template: '<el-tag class="st st-mute" effect="plain">未检测</el-tag>' }
   };
 
+  /* ---------- 手机原型图 ----------
+     文档里写成 <figure class="proto-fig phone" data-url="地址栏文字">，里面照常放 .proto-scroll 与 .proto。
+     这里给画布包一层手机机身：状态栏、地址栏、Home 条。屏幕宽 390px，画布按宽度落在"手机"断点上，
+     页面自动变成手机布局，与桌面图共用同一套模板。 */
+  var PHONE_SYS =
+    '<svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/>' +
+    '<rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>' +
+    '<svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12 5.6 9.6a3.4 3.4 0 0 1 4.8 0Z"/>' +
+    '<path d="M3.5 7.5a6.4 6.4 0 0 1 9 0l-1.5 1.5a4.3 4.3 0 0 0-6 0Z"/><path d="M.8 4.8a10.2 10.2 0 0 1 14.4 0l-1.5 1.5a8.1 8.1 0 0 0-11.4 0Z"/></svg>' +
+    '<svg width="25" height="12" viewBox="0 0 25 12"><rect x=".5" y=".5" width="21" height="11" rx="3" fill="none" stroke="currentColor" stroke-opacity=".4"/>' +
+    '<rect x="2" y="2" width="15" height="8" rx="1.5"/><path d="M23 4v4a2.2 2.2 0 0 0 0-4Z" fill-opacity=".4"/></svg>';
+  var PHONE_LOCK =
+    '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 5V3.5a3 3 0 0 1 6 0V5h.5A1.5 1.5 0 0 1 11 6.5v4A1.5 1.5 0 0 1 9.5 12h-7A1.5 1.5 0 0 1 1 10.5v-4A1.5 1.5 0 0 1 2.5 5Zm1.5 0h3V3.5a1.5 1.5 0 0 0-3 0Z"/></svg>';
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+  document.querySelectorAll('.proto-fig.phone').forEach(function (fig) {
+    var scroll = fig.querySelector('.proto-scroll');
+    if (!scroll) return;
+    var phone = document.createElement('div');
+    phone.className = 'phone';
+    phone.innerHTML =
+      '<div class="phone-screen">' +
+        '<div class="phone-status"><span>9:41</span><span class="phone-island"></span><span class="phone-sys">' + PHONE_SYS + '</span></div>' +
+        '<div class="phone-addr">' + PHONE_LOCK + '<span>' + escapeHtml(fig.getAttribute('data-url') || '') + '</span></div>' +
+      '</div>';
+    var screen = phone.firstChild;
+    scroll.replaceWith(phone);          /* 先把机身放进图里，再把画布移到屏幕中 */
+    screen.appendChild(scroll);
+    var home = document.createElement('div');
+    home.className = 'phone-home';
+    screen.appendChild(home);
+  });
+
   /* ---------- 挂载 ---------- */
+  var BP_MOBILE = 768, BP_COMPACT = 960;   /* 与 proto.css "十三" 里的断点一致：< 768 手机，768–959 平板 / 小窗口，≥ 960 桌面 */
   document.querySelectorAll('[data-proto]').forEach(function (el) {
     var name = el.getAttribute('data-proto');
     var options = SCREENS[name];
@@ -1012,6 +1093,15 @@
     var raw = el.getAttribute('data-props');
     if (raw) {
       try { props = JSON.parse(raw); } catch (e) { console.error('[proto] data-props 不是合法 JSON：' + name); }
+    }
+
+    /* 视图状态：按画布宽度判断是不是手机 / 要不要收起导航。模板里用 $view.mobile 切换结构（表格换成卡片、导航换成抽屉），
+       纯排布的变化由 proto.css 里的容器查询完成，两边用同一组断点。 */
+    var view = reactive({ mobile: false, compact: false });
+    function fit() {
+      var w = el.clientWidth;
+      view.mobile = w < BP_MOBILE;
+      view.compact = w < BP_COMPACT;
     }
 
     /* 外面套一层 el-config-provider：Element Plus 的内置文案（分页、空数据等）跟随语言切换 */
@@ -1026,12 +1116,16 @@
     app.use(EP, { locale: zhCn });
     Object.keys(Icons).forEach(function (k) { app.component(k, Icons[k]); });
     Object.keys(PARTS).forEach(function (k) { app.component(k, PARTS[k]); });
+    app.mixin(MarkMixin);
     app.config.globalProperties.$d = D;
     app.config.globalProperties.$lang = LANG;
     app.config.globalProperties.$setLang = setLang;
     app.config.globalProperties.$tt = sampleText;
+    app.config.globalProperties.$view = view;
     app.config.errorHandler = function (err) { console.error('[proto] ' + name + ' 渲染出错', err); };
     app.mount(el);
+    fit();
+    new ResizeObserver(fit).observe(el);
     el.setAttribute('lang', LANG.now === 'en' ? 'en' : 'zh-CN');
     el.setAttribute('data-lang', LANG.now);
     if (LANG.now === 'en') walk(el);
@@ -1040,16 +1134,20 @@
     childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS
   });
 
-  /* ---------- 新标签页中按真实窗口大小查看：ui-prototype.html?full=<图的 id> ---------- */
+  /* ---------- 新标签页中按真实窗口大小查看：ui-prototype.html?full=<图的 id> ----------
+     桌面图：铺满窗口。手机图：去掉机身，直接用浏览器窗口当屏幕（宽度上限 430px），
+     用手机打开这个地址，看到的就是真实的手机布局。 */
   var full = new URLSearchParams(location.search).get('full');
   var fig = full && document.getElementById('fig-' + full);
-  var scroll = fig && fig.querySelector('.proto-scroll');
-  if (scroll) {
+  var phone = fig && fig.querySelector('.phone');
+  var target = phone || (fig && fig.querySelector('.proto-scroll'));
+  if (target) {
     var wrap = document.createElement('div');
     wrap.id = 'proto-full';
-    wrap.appendChild(scroll);
+    wrap.appendChild(target);
     document.body.appendChild(wrap);
     document.body.classList.add('proto-full');
+    if (phone) document.body.classList.add('proto-full-phone');
   }
 
   document.addEventListener('click', function (e) {

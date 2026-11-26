@@ -12,14 +12,14 @@ UAMP（Unified Application Management Platform，统一应用管理平台）V1.1
 
 | 分组 | 文档 |
 | --- | --- |
-| 总体设计 | 项目概览、系统功能架构、系统技术架构、业务流程设计、页面结构与原型（可点击，支持中英文切换） |
+| 总体设计 | 项目概览、系统功能架构、系统技术架构、业务流程设计、页面结构与原型（可点击，含桌面与手机原型，支持中英文切换） |
 | 核心设计 | 授权验证与权限控制、应用与授权管理设计、Nginx 代理与动态配置、Nginx Agent 设计、数据库设计与 ER 图、Django 后端工程结构、前端工程结构、RESTful API 接口文档、监控、日志与系统管理 |
 | 交付与运维 | 部署方案与部署文档、运维文档、核心业务测试用例、实施计划、文档中心指南 |
 
 ## 技术栈
 
 - 后端：Python · Django · Django REST Framework
-- 前端：Vue 3 · TypeScript · Element Plus（门户与管理后台在同一个单页应用里，vue-i18n 国际化）
+- 前端：Vue 3 · TypeScript · Element Plus（门户与管理后台在同一个单页应用里，CSS Grid 布局，适配桌面、平板与手机，vue-i18n 国际化）
 - Nginx Agent：Python，负责配置校验、备份、发布与回滚
 - 数据与任务：MySQL · Redis · Celery
 - 部署：Docker Compose

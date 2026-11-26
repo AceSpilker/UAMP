@@ -406,7 +406,7 @@ server {
 
     # ---------- 前端构建产物（门户与管理后台是同一个单页应用，关闭鉴权） ----------
     location = /admin { auth_request off; return 301 /admin/; }
-    location ^~ /static/ {                 # 构建产物（base = /static/），文件名带内容哈希，可长缓存
+    location ^~ /static/ {                 # 构建产物（assetsDir = static/assets），文件名带内容哈希，可长缓存
         auth_request off;
         root    /srv/uamp;
         try_files $uri =404;
