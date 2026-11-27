@@ -1,0 +1,211 @@
+// 全局样式：在 main.ts 里引入一次（先 theme.scss，后这里）。
+@use 'breakpoints' as *;
+
+:root {
+  --u-font: -apple-system, blinkmacsystemfont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Helvetica Neue', arial, sans-serif;
+  --u-font-mono: ui-monospace, 'SF Mono', menlo, consolas, 'Liberation Mono', monospace;
+
+  // 品牌渐变：需要突出的元素用主色到强调色的渐变——主按钮、当前选中的导航项、回到顶部按钮；其余一律用纯色
+  --u-gradient: linear-gradient(135deg, var(--u-primary), var(--u-accent));
+
+  // 页面底色：淡紫、粉、青、黄四团柔光 + 近白的底
+  --u-aurora:
+    radial-gradient(900px 460px at -8% -10%, rgb(124 135 255 / 30%), transparent 62%),
+    radial-gradient(760px 420px at 104% -8%, rgb(244 114 182 / 22%), transparent 62%),
+    radial-gradient(860px 460px at 58% 114%, rgb(45 212 191 / 20%), transparent 62%),
+    radial-gradient(620px 340px at 102% 78%, rgb(250 204 21 / 12%), transparent 60%),
+    linear-gradient(180deg, #f6f7ff 0%, #fbfaff 100%);
+}
+
+/* 色相：图标块、统计卡、应用卡片按分组取色。
+   --u-tone 主色 · --u-tone-2 渐变亮端 · --u-tone-soft 浅底 · --u-tone-text 浅底上的文字色 · --u-tone-glow 投影 */
+.tone--indigo {
+  --u-tone: #5b6cff;
+  --u-tone-2: #8c98ff;
+  --u-tone-soft: #eef0ff;
+  --u-tone-text: #4338ca;
+  --u-tone-glow: rgb(91 108 255 / 55%);
+}
+
+.tone--violet {
+  --u-tone: #8b5cf6;
+  --u-tone-2: #b69cff;
+  --u-tone-soft: #f3ecff;
+  --u-tone-text: #6d28d9;
+  --u-tone-glow: rgb(139 92 246 / 55%);
+}
+
+.tone--pink {
+  --u-tone: #ec4899;
+  --u-tone-2: #f989c3;
+  --u-tone-soft: #fdeaf4;
+  --u-tone-text: #be185d;
+  --u-tone-glow: rgb(236 72 153 / 50%);
+}
+
+.tone--cyan {
+  --u-tone: #0ea5e9;
+  --u-tone-2: #4fd3ff;
+  --u-tone-soft: #e3f6fd;
+  --u-tone-text: #0369a1;
+  --u-tone-glow: rgb(14 165 233 / 50%);
+}
+
+.tone--teal {
+  --u-tone: #14b8a6;
+  --u-tone-2: #5eead4;
+  --u-tone-soft: #e0f9f4;
+  --u-tone-text: #0f766e;
+  --u-tone-glow: rgb(20 184 166 / 50%);
+}
+
+.tone--green {
+  --u-tone: #22c55e;
+  --u-tone-2: #7be9a5;
+  --u-tone-soft: #e7fbed;
+  --u-tone-text: #15803d;
+  --u-tone-glow: rgb(34 197 94 / 50%);
+}
+
+.tone--amber {
+  --u-tone: #f59e0b;
+  --u-tone-2: #fcd34d;
+  --u-tone-soft: #fff4d6;
+  --u-tone-text: #b45309;
+  --u-tone-glow: rgb(245 158 11 / 55%);
+}
+
+.tone--orange {
+  --u-tone: #f97316;
+  --u-tone-2: #fdba74;
+  --u-tone-soft: #fed;
+  --u-tone-text: #c2410c;
+  --u-tone-glow: rgb(249 115 22 / 50%);
+}
+
+.tone--rose {
+  --u-tone: #f43f5e;
+  --u-tone-2: #fb8fa3;
+  --u-tone-soft: #ffe8ec;
+  --u-tone-text: #be123c;
+  --u-tone-glow: rgb(244 63 94 / 50%);
+}
+
+.tone--slate {
+  --u-tone: #64748b;
+  --u-tone-2: #a3b0c2;
+  --u-tone-soft: #f1f5f9;
+  --u-tone-text: #475569;
+  --u-tone-glow: rgb(100 116 139 / 45%);
+}
+
+/* ---------- 重置 ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+
+  // 横竖屏切换时系统不要自行调整字号
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  font-family: var(--u-font);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--u-text-1);
+  background-color: var(--u-bg-page);
+  background-image: var(--u-aurora);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent; // 去掉触屏上点击时的高亮
+  // 两套组件库的字体跟页面一致（Element Plus 默认是 Helvetica 系，与正文不同）
+  --el-font-family: var(--u-font);
+  --van-base-font: var(--u-font);
+  --van-font-family: var(--u-font);
+}
+
+#app {
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+a {
+  color: var(--u-primary);
+  text-decoration: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+/* 键盘聚焦时的焦点环：鼠标点击不出现（:focus-visible），Tab 键到达时出现 */
+:focus-visible {
+  outline: 2px solid var(--u-primary);
+  outline-offset: 2px;
+}
+
+/* ---------- 滚动条：细一点、淡一点（只影响自己写的滚动容器，组件库内部的表格表体同样生效） ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c3c9ef transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c3c9ef;
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 悬停类样式一律写在 @media (hover: hover) 里：触屏上没有悬停，写在外面的 :hover 在点一下之后会一直粘着 */
+@media (hover: hover) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: #a5b0e8;
+  }
+}
+
+/* ---------- 手机 ---------- */
+
+@include mobile {
+  // 输入框字号不小于 16px：iOS Safari 上小于 16px 的输入框在聚焦时会自动放大整个页面，而且不会自动还原
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* ---------- 小工具类 ---------- */
+
+/* 等宽字体：访问路径、授权码掩码、IP 这类字段 */
+.u-mono {
+  font-family: var(--u-font-mono);
+  font-size: 0.92em;
+}
+
+.u-muted {
+  font-size: 12.5px;
+  color: var(--u-text-3);
+}

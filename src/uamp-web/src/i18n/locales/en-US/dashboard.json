@@ -1,0 +1,60 @@
+{
+  "dashboard": {
+    "live": "Live",
+    "refreshNote": "Refreshes every {n} s",
+    "stat": {
+      "appsTotal": "Total Apps",
+      "appsTotalNote": "{n} enabled",
+      "appsActive": "Enabled",
+      "appsActiveNote": "{n} disabled",
+      "appsUnhealthy": "Unhealthy Apps",
+      "appsUnhealthyNote": "Needs attention",
+      "codesActive": "Active Codes",
+      "codesActiveNote": "{n} in total",
+      "codesExpiring": "Expiring in 7 days",
+      "codesExpiringNote": "All codes",
+      "pending": "Pending Changes",
+      "pendingNote": "To publish"
+    },
+    "nginx": {
+      "title": "Nginx Status",
+      "running": "Running",
+      "stopped": "Not running",
+      "unknown": "Unknown",
+      "version": "Version",
+      "currentVersion": "Live Version",
+      "lastPublish": "Last Publish",
+      "publishedBy": "Published By"
+    },
+    "agentUnreachable": "Agent unreachable",
+    "pendingChanges": "1 pending change | {n} pending changes",
+    "review": "Review",
+    "codes": {
+      "title": "Codes by Status",
+      "total": "{n} in total",
+      "all": "All codes",
+      "active": "Active",
+      "expiring": "Expiring in 7 days",
+      "expired": "Expired",
+      "pendingEnable": "Pending"
+    },
+    "quick": {
+      "title": "Quick Actions",
+      "newApp": "Add Application",
+      "genCode": "Generate Codes",
+      "publish": "Publish Config",
+      "viewLog": "View Logs"
+    },
+    "health": {
+      "title": "App Status",
+      "sub": "Enabled apps only, unhealthy first",
+      "viewAll": "View All",
+      "app": "App",
+      "path": "Access Path",
+      "status": "Health",
+      "latency": "Latency",
+      "checked": "Last Checked",
+      "connectionFailed": "Connection failed"
+    }
+  }
+}

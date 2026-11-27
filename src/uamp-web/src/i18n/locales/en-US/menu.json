@@ -1,0 +1,40 @@
+{
+  "menu": {
+    "group": {
+      "dashboard": "Dashboard",
+      "app": "Applications",
+      "auth": "Authorization",
+      "proxy": "Proxy",
+      "monitor": "Monitoring",
+      "system": "System"
+    },
+    "dashboard": "Overview",
+    "app": {
+      "list": "App List",
+      "group": "App Groups",
+      "menu": "Portal Menu"
+    },
+    "auth": {
+      "code": "Authorization Codes",
+      "assign": "Permissions",
+      "usage": "Verification Logs"
+    },
+    "proxy": {
+      "rule": "Proxy Rules",
+      "nginx": "Nginx Config",
+      "publish": "Publish History",
+      "history": "Config Versions"
+    },
+    "monitor": {
+      "health": "Health Checks",
+      "nginx": "Nginx Status",
+      "access-log": "Access Logs"
+    },
+    "system": {
+      "admin": "Administrators",
+      "role": "Roles",
+      "config": "Settings",
+      "operation-log": "Audit Logs"
+    }
+  }
+}

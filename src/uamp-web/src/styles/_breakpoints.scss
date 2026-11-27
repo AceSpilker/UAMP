@@ -1,0 +1,19 @@
+// 手机与 PC 的分界（768）由 JS 判断：useResponsive.ts 的 isMobile 决定渲染哪一份视图，
+// 所以手机专用的样式直接写在手机视图里，不需要媒体查询。
+// 这里留两个 mixin，给"两端共用、只按宽度微调"的组件用：页脚、应用图标，以及 PC 布局自己的紧凑档。
+$mobile-max: 767.98px; // 上限写成 767.98px：窗口宽度可能是小数，767.5 也算手机
+$tablet-max: 959.98px; // 与 useResponsive.ts 的 TABLET_MAX 保持一致
+
+@mixin tablet-down {
+  // 平板与小窗口（含手机）
+  @media (max-width: $tablet-max) {
+    @content;
+  }
+}
+
+@mixin mobile {
+  // 只有手机
+  @media (max-width: $mobile-max) {
+    @content;
+  }
+}

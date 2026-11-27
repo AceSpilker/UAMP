@@ -149,10 +149,10 @@
         <tr><td><code>username</code></td><td>varchar(64)，唯一</td><td>登录名，不区分大小写</td></tr>
         <tr><td><code>password</code></td><td>varchar(128)</td><td>PBKDF2 哈希（Django 默认算法），不可逆</td></tr>
         <tr><td><code>display_name</code></td><td>varchar(64)</td><td>显示名称</td></tr>
-        <tr><td><code>email</code> / <code>phone</code></td><td>varchar(128) / varchar(32)，可空</td><td>联系方式</td></tr>
+        <tr><td><code>email</code> / <code>phone</code></td><td>varchar(128) / varchar(32)，NOT NULL DEFAULT ''</td><td>联系方式；不填存空串，接口输出已兼容</td></tr>
         <tr><td><code>is_active</code></td><td>tinyint(1)</td><td>是否启用；禁用后会话立即失效</td></tr>
         <tr><td><code>is_superuser</code></td><td>tinyint(1)</td><td>超级管理员，跳过权限点校验</td></tr>
-        <tr><td><code>last_login_at</code> / <code>last_login_ip</code></td><td>datetime(6) / varchar(64)，可空</td><td>最近一次登录</td></tr>
+        <tr><td><code>last_login_at</code> / <code>last_login_ip</code></td><td>datetime(6)，可空 / varchar(64)，NOT NULL DEFAULT ''</td><td>最近一次登录；IP 不填存空串，接口输出已兼容</td></tr>
       </tbody>
   </table>
   </div>
@@ -413,7 +413,7 @@
         <tr><td><code>target_type</code> / <code>target_id</code></td><td>varchar(64)，可空</td><td>操作对象类型与 id</td></tr>
         <tr><td><code>description</code></td><td>varchar(512)</td><td>可读的操作描述</td></tr>
         <tr><td><code>method</code> / <code>path</code></td><td>varchar</td><td>请求方法与路径</td></tr>
-        <tr><td><code>params</code></td><td>text，可空</td><td>脱敏后的请求参数 JSON（授权码明文、密码等字段一律丢弃）</td></tr>
+        <tr><td><code>params</code></td><td>text，可空</td><td>脱敏后的请求参数 JSON（密码、授权码明文等敏感字段的值替换为 ***，结构与字段名保留）</td></tr>
         <tr><td><code>result</code></td><td>varchar(16)</td><td>success / failed</td></tr>
         <tr><td><code>status_code</code></td><td>int</td><td>响应状态码</td></tr>
         <tr><td><code>error_message</code></td><td>varchar(512)，可空</td><td>失败原因</td></tr>
@@ -610,7 +610,7 @@ LIMIT 5000;</code></pre>
         <tr><td>管理员密码</td><td>只存 PBKDF2 哈希；改密、重置密码需二次确认并记操作日志</td><td>长期</td></tr>
         <tr><td>授权码</td><td>只存 HMAC 摘要；明文仅生成时返回一次；使用记录与操作日志只出现掩码</td><td>逻辑删除后保留</td></tr>
         <tr><td>会话令牌</td><td>只存哈希；Redis 键随会话过期自动消失</td><td>会话记录可查 90 天，到期打删除标记</td></tr>
-        <tr><td>操作日志的请求参数</td><td>写入前脱敏：丢弃密码、授权码明文等字段</td><td>365 天</td></tr>
+        <tr><td>操作日志的请求参数</td><td>写入前脱敏：密码、授权码明文等敏感字段的值替换为 ***（结构与字段名保留）</td><td>365 天</td></tr>
         <tr><td>授权使用记录</td><td>只读</td><td>180 天</td></tr>
         <tr><td>访问日志</td><td>只追加；到期打删除标记，行不删除</td><td>90 天可查</td></tr>
         <tr><td>健康检查记录</td><td>只追加</td><td>正常 7 天，异常 180 天</td></tr>

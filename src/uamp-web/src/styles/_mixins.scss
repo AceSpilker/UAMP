@@ -1,0 +1,47 @@
+// 项目里常用的几段样式。页面骨架的写法见前端工程结构"Grid 写法"：
+// 单行横排、多列、纵向堆叠都用 Grid，等分一律写 minmax(0, 1fr)，不用 flex。
+
+// 卡片：半透明白底、细边框、淡投影。工作台统计卡、列表页卡片、弹层里的分块都用它
+@mixin card {
+  background: rgb(255 255 255 / 86%);
+  backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid #e7e9f6;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 16px 36px -28px rgb(76 81 191 / 45%);
+}
+
+// 页面：纵向堆叠的一列，整体在内容区里滚动（工作台这类不是列表的页面）
+@mixin page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+
+// 单行横排：工具栏、按钮组、图标 + 文字。每一项保持自身宽度，不被拉伸
+@mixin row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+}
+
+// 纵向堆叠：表单、卡片内容
+@mixin stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+// 卡片标题行：左边标题（可带说明或标签），右边是操作
+@mixin card-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}

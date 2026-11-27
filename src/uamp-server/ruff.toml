@@ -1,0 +1,19 @@
+# 代码检查规则。迁移文件是 Django 生成的，不检查。
+target-version = "py312"
+line-length = 120
+extend-exclude = ["*/migrations/*", ".venv", "logs"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "DJ", "RET", "PIE", "RUF", "T10", "YTT"]
+ignore = [
+    "RUF001",  # 中文注释里的全角标点
+    "RUF002",  # 中文文案里的全角标点
+    "RUF003",
+    "RUF012",  # 模型类的列表默认值由 Django 处理
+    "RUF013",  # 隐式可选参数在 Django 代码里很常见
+    "UP017",   # 时区统一用 zoneinfo 字符串，datetime.timezone.utc 用于日志时间换算
+    "DJ001",   # 可空字符串字段是有意的：接口契约要求空值输出 null 而不是 ""
+]
+
+[format]
+quote-style = "double"

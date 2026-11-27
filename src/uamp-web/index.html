@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport-fit=cover：页面铺到刘海与 Home 条，配合 env(safe-area-inset-*) 留出安全区；不禁止用户缩放 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <title>UAMP</title>
+    <style>
+      /* 脚本加载前先铺上底色，避免白屏闪烁；主题变量在 styles/theme.scss 里 */
+      html,
+      body {
+        margin: 0;
+        background: #f6f7fd;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

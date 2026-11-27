@@ -1,0 +1,8 @@
+{
+  "lang": {
+    "label": "语言",
+    "zh": "中文",
+    "en": "EN",
+    "switchTo": "切换到{name}"
+  }
+}

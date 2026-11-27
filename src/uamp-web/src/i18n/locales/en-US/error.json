@@ -1,0 +1,17 @@
+{
+  "error": {
+    "forbidden": {
+      "short": "No permission",
+      "title": "You cannot access this page",
+      "sub": "Your role does not include the permission this page needs. Ask the platform administrator to adjust your role."
+    },
+    "notFound": {
+      "short": "Not found",
+      "title": "Page not found or removed",
+      "subPc": "Check the address, or re-enter from the menu on the left.",
+      "subMobile": "Check the address, or re-enter from the menu."
+    },
+    "back": "Go back",
+    "backToDashboard": "Back to dashboard"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "brand": {
+    "name": "UAMP",
+    "admin": "管理后台",
+    "portal": "应用门户",
+    "adminEntry": "管理后台",
+    "adminName": "{name}管理后台"
+  }
+}

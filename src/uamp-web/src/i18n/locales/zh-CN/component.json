@@ -1,0 +1,52 @@
+{
+  "component": {
+    "reveal": {
+      "title": "授权码已生成",
+      "count": "本次生成 {n} 个",
+      "sharedNote": "1 个授权码，共用同一套设置 | {n} 个授权码，共用同一套设置",
+      "warning": "明文仅展示这一次，关闭后无法再次查看；如遗失，请在列表中使用“重新签发”。",
+      "codeAria": "授权码 {index}",
+      "saved": "我已妥善保存",
+      "regenerate": "重新生成",
+      "regenerateConfirm": "重新生成会作废刚生成的这 {n} 个授权码（它们还没有分发出去），并按相同的设置再生成一批。",
+      "regenerated": "已重新生成，刚才那一批已作废",
+      "name": "名称",
+      "validUntil": "有效期至",
+      "concurrent": "并发上限",
+      "duration": "会话时长"
+    },
+    "notice": {
+      "empty": "暂无通知",
+      "pending": "有 {n} 条规则变更待发布",
+      "drift": "线上配置与发布记录不一致（配置漂移）",
+      "unreachable": "Nginx Agent 不可达，运行状态未知",
+      "unhealthy": "{n} 个应用健康检查异常",
+      "expiring": "{n} 个授权码将在 7 天内过期"
+    },
+    "logViewer": {
+      "title": "日志尾部",
+      "lines": "行数",
+      "linesOption": "{n} 行",
+      "follow": "自动滚动到底部",
+      "empty": "暂无日志",
+      "refreshed": "已刷新"
+    },
+    "permission": {
+      "selectAll": "全选{name}",
+      "empty": "暂无权限点"
+    },
+    "appPicker": {
+      "searchPlaceholder": "搜索应用",
+      "empty": "暂无应用",
+      "disabled": "已停用，不可勾选"
+    },
+    "nginxCard": {
+      "title": "Nginx 运行中",
+      "stopped": "Nginx 未运行",
+      "unknown": "Nginx 状态未知",
+      "pending": "当前生效 {version} · {changes}",
+      "noVersion": "当前没有已发布的配置"
+    },
+    "pendingPill": "{n} 条待发布"
+  }
+}

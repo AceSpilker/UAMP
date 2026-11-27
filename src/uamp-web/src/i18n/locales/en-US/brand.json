@@ -1,0 +1,9 @@
+{
+  "brand": {
+    "name": "UAMP",
+    "admin": "Admin Console",
+    "portal": "App Portal",
+    "adminEntry": "Admin Console",
+    "adminName": "{name} Admin Console"
+  }
+}

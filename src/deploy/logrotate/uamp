@@ -1,0 +1,16 @@
+# file: /etc/logrotate.d/uamp
+/opt/uamp/deploy/logs/nginx/*.log
+/opt/uamp/deploy/logs/nginx/uamp-access.json {
+    daily
+    rotate 3
+    missingok
+    notifempty
+    compress
+    delaycompress                  # 最近一份保持未压缩，采集任务要读完它的末尾
+    create 0644 root root
+    sharedscripts
+    postrotate
+        # 让 nginx 重新打开日志文件（新文件已由 logrotate 创建）
+        docker compose -f /opt/uamp/deploy/docker-compose.yml kill -s USR1 nginx > /dev/null 2>&1 || true
+    endscript
+}

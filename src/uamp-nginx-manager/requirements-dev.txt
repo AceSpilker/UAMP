@@ -1,0 +1,3 @@
+# 单元测试依赖（不进入镜像）：pip install -r requirements-dev.txt && python -m pytest
+-r requirements.txt
+pytest==9.2.0

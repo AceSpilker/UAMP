@@ -5,16 +5,26 @@
 __pycache__/
 *.py[cod]
 .venv/
+.pytest_cache/
+.ruff_cache/
 
 # Node
 node_modules/
-uamp-web/dist/
+src/uamp-web/dist/
+src/uamp-web/coverage/
+src/uamp-web/.vite/
+*.tsbuildinfo
 
 # 本地环境与密钥：示例文件 .env.example 入库，真实的 .env 与证书不入库
 .env
 *.pem
 *.key
+# Agent 测试用的假证书是测试夹具，不是真实密钥，随代码入库
+!src/uamp-nginx-manager/tests/fixtures/nginx/certs/*.pem
 
 # 运行时产物
 *.log
 backup/
+src/deploy/logs/nginx/*
+!src/deploy/logs/nginx/.gitkeep
+src/deploy/www/

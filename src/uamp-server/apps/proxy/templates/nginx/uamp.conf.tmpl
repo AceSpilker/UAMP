@@ -1,0 +1,33 @@
+{% autoescape off %}# ======================================================================
+# UAMP 自动生成，请勿手工修改
+# 版本: {{ version_no }} | 生成时间: {{ generated_at }} | 规则数: {{ rules|length }}
+# 手工修改会在下次发布时被覆盖，并会在后台触发"配置漂移"告警
+# ======================================================================
+{% for r in rules %}
+# 规则 #{{ r.id }} {{ r.name }} | 应用: {{ r.app_code }} | 模式: {{ r.mode_label }}
+location ^~ {{ r.access_path }}/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "{{ r.target_host }}:{{ r.target_port }}";
+{% if r.path_mode == "strip" %}    rewrite ^{{ r.access_path }}/(.*)$ {{ r.target_path }}$1 break;
+{% endif %}    proxy_pass {{ r.target_scheme }}://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host {{ r.host_header }};
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+{% if r.enable_websocket %}    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $uamp_connection;
+{% else %}    proxy_set_header Connection "";
+{% endif %}{% if r.is_https %}    proxy_ssl_server_name on;
+    proxy_ssl_name {{ r.target_host }};
+{% endif %}{% for h in r.extra_headers %}    proxy_set_header {{ h.name }} "{{ h.value }}";
+{% endfor %}    proxy_connect_timeout {{ r.connect_timeout }}s;
+    proxy_read_timeout {{ r.read_timeout }}s;
+    proxy_send_timeout {{ r.send_timeout }}s;
+{% if r.rewrite_cookie_path %}    proxy_cookie_path / "{{ r.access_path }}/";
+{% endif %}    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+{% endfor %}{% endautoescape %}

@@ -1,0 +1,31 @@
+{
+  "login": {
+    "title": "管理员登录",
+    "subtitle": "使用管理员账号登录",
+    "usernamePlaceholder": "请输入用户名",
+    "passwordPlaceholder": "请输入密码",
+    "submit": "登录",
+    "submitting": "登录中…",
+    "heroTitle": "应用接入、授权签发、代理配置，一处管好",
+    "heroSub": "管理后台负责应用接入、授权码发放与 Nginx 配置发布；所有变更留痕，可随时回滚。",
+    "feat1": "应用接入",
+    "feat1Desc": "填目标地址即可上线，配置自动生成",
+    "feat2": "授权签发",
+    "feat2Desc": "授权码只存摘要，随时延期或作废",
+    "feat3": "安全发布",
+    "feat3Desc": "校验、备份、发布、回滚一步不落",
+    "password": {
+      "old": "原密码",
+      "new": "新密码",
+      "confirm": "确认新密码",
+      "oldPlaceholder": "请输入原密码",
+      "newPlaceholder": "至少 10 位，包含字母与数字",
+      "confirmPlaceholder": "请再次输入新密码",
+      "rule": "至少 10 位，包含字母与数字",
+      "ruleError": "密码至少 10 位，且同时包含字母与数字",
+      "oldRequired": "请输入原密码",
+      "mismatch": "两次输入的新密码不一致",
+      "success": "密码已修改"
+    }
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "common": {
+    "actions": "操作",
+    "save": "保存",
+    "cancel": "取消",
+    "confirm": "确定",
+    "close": "关闭",
+    "edit": "编辑",
+    "add": "新增",
+    "delete": "删除",
+    "remove": "移除",
+    "view": "查看",
+    "detail": "详情",
+    "search": "搜索",
+    "reset": "重置",
+    "refresh": "刷新",
+    "export": "导出",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyFailed": "复制失败，请手动选择复制",
+    "more": "更多",
+    "retry": "重试",
+    "back": "返回",
+    "enable": "启用",
+    "disable": "禁用",
+    "yes": "是",
+    "no": "否",
+    "all": "全部",
+    "none": "无",
+    "unlimited": "不限",
+    "loading": "加载中…",
+    "noData": "暂无数据",
+    "loadFailed": "加载失败",
+    "success": "操作成功",
+    "backToTop": "回到顶部",
+    "total": "共 {n} 条",
+    "count": {
+      "items": "1 条 | {n} 条",
+      "apps": "1 个应用 | {n} 个应用",
+      "selected": "已选 {n} 个"
+    },
+    "unsavedTitle": "有未保存的修改",
+    "unsavedConfirm": "关闭后已填写的内容不会保存，确定关闭吗？",
+    "discard": "放弃",
+    "confirmDeleteTitle": "删除确认",
+    "stale": "数据已过期",
+    "current": "当前生效",
+    "version": "v{version}",
+    "ms": "{n} ms",
+    "requestFailed": "请求失败，请稍后重试",
+    "networkError": "网络异常，请稍后重试",
+    "serverError": "服务异常，请稍后重试",
+    "serverErrorWithTrace": "服务异常（追踪号 {trace}）",
+    "csrfExpired": "页面已过期，请刷新后重试",
+    "menu": "菜单",
+    "adminMenu": "管理员菜单",
+    "nav": {
+      "open": "打开导航菜单",
+      "close": "关闭导航",
+      "collapse": "收起导航",
+      "expand": "展开导航"
+    },
+    "language": "语言",
+    "notification": "通知",
+    "profile": "个人信息",
+    "changePassword": "修改密码",
+    "logout": "退出登录",
+    "logoutConfirm": "退出后需要重新登录，确定退出吗？",
+    "username": "用户名",
+    "displayName": "显示名",
+    "password": "密码",
+    "roles": "角色",
+    "superAdmin": "超级管理员",
+    "permissionCount": "1 个权限点 | {n} 个权限点",
+    "time": {
+      "to": "至",
+      "range": "时间范围",
+      "start": "开始时间",
+      "end": "结束时间",
+      "never": "从未"
+    },
+    "status": {
+      "active": {
+        "enabled": "已启用",
+        "disabled": "已停用"
+      },
+      "config": {
+        "pending": "待发布",
+        "published": "已发布",
+        "conflict": "有冲突",
+        "disabled": "未启用"
+      },
+      "health": {
+        "unknown": "未检测",
+        "checking": "检查中",
+        "healthy": "正常",
+        "unhealthy": "异常"
+      },
+      "code": {
+        "pending": "待启用",
+        "active": "正常",
+        "disabled": "已禁用",
+        "expired": "已过期",
+        "exhausted": "已达上限",
+        "not_started": "未生效"
+      },
+      "session": {
+        "active": "在线",
+        "ended": "已结束",
+        "revoked": "已下线",
+        "expired": "已过期"
+      },
+      "endReason": {
+        "LOGOUT": "主动退出",
+        "EXPIRED": "超时未活动",
+        "CODE_DISABLED": "授权码被禁用",
+        "CODE_EXPIRED": "授权码过期",
+        "CODE_REISSUED": "授权码重新签发",
+        "CODE_DELETED": "授权码已删除",
+        "REVOKED_BY_ADMIN": "管理员强制下线"
+      },
+      "accessResult": {
+        "allow": "允许",
+        "unauthorized": "未登录",
+        "forbidden": "无权限",
+        "error": "服务错误"
+      },
+      "result": {
+        "success": "成功",
+        "failed": "失败"
+      },
+      "publish": {
+        "success": "成功",
+        "failed": "失败",
+        "rolled_back": "已回滚"
+      },
+      "trigger": {
+        "manual": "手动",
+        "rollback": "回滚"
+      },
+      "kind": {
+        "generated": "系统生成",
+        "custom": "自定义"
+      },
+      "iconSource": {
+        "auto": "自动探测",
+        "manual": "手动上传",
+        "none": "还没有图标"
+      },
+      "iconStatus": {
+        "ok": "已获取到图标",
+        "unchanged": "图标没有变化",
+        "not_found": "页面里没有找到图标",
+        "invalid": "图标内容不合法",
+        "unreachable": "连接失败或超时",
+        "none": "尚未探测"
+      },
+      "conflict": {
+        "duplicate": "路径重复",
+        "prefix": "前缀冲突",
+        "reserved": "平台保留路径",
+        "invalid": "格式非法"
+      },
+      "change": {
+        "added": "新增",
+        "modified": "修改",
+        "removed": "移除"
+      },
+      "pathMode": {
+        "keep": "保留前缀",
+        "strip": "剥离前缀"
+      },
+      "hostHeaderMode": {
+        "platform": "平台域名",
+        "upstream": "目标域名"
+      },
+      "level": {
+        "error": "严重",
+        "warning": "警告",
+        "info": "提示"
+      },
+      "valueType": {
+        "string": "字符串",
+        "int": "整数",
+        "bool": "布尔",
+        "json": "JSON"
+      }
+    },
+    "duration": {
+      "days": "1 天 | {n} 天",
+      "hours": "1 小时 | {n} 小时",
+      "minutes": "1 分钟 | {n} 分钟",
+      "daysHours": "{d} 天 {h} 小时",
+      "hoursMinutes": "{h} 小时 {m} 分钟",
+      "expired": "已到期"
+    },
+    "relative": {
+      "justNow": "刚刚",
+      "minutesAgo": "1 分钟前 | {n} 分钟前",
+      "hoursAgo": "1 小时前 | {n} 小时前",
+      "daysAgo": "1 天前 | {n} 天前"
+    },
+    "noMore": "没有更多了",
+    "copyAll": "复制全部"
+  }
+}

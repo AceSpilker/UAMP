@@ -97,15 +97,15 @@
         <tr><th>类型</th><th>判定</th><th>示例</th><th>处理</th></tr>
       </thead>
       <tbody>
-        <tr><td>完全重复</td><td>与某条已有规则的路径完全相同</td><td><code>/data</code> 对 <code>/data</code></td><td>阻止保存</td></tr>
-        <tr><td>前缀包含</td><td>互为前缀（以 <code>/</code> 为边界）</td><td><code>/data/sub</code> 对 <code>/data</code></td><td>阻止保存。Nginx 能按最长前缀路由，但"按路径找应用"会产生归属歧义，管理上也容易混淆</td></tr>
+        <tr><td>完全重复</td><td>与某条未删除规则的路径完全相同（无论启用 / 停用）</td><td><code>/data</code> 对 <code>/data</code></td><td>阻止保存</td></tr>
+        <tr><td>前缀包含</td><td>互为前缀（以 <code>/</code> 为边界），同样不看启用状态</td><td><code>/data/sub</code> 对 <code>/data</code></td><td>阻止保存。Nginx 能按最长前缀路由，但"按路径找应用"会产生归属歧义，管理上也容易混淆</td></tr>
         <tr><td>保留路径</td><td>命中平台保留集合（不区分大小写）</td><td><code>/admin</code> <code>/api</code> <code>/static</code></td><td>阻止保存</td></tr>
         <tr><td>格式非法</td><td>不满足单段小写规则</td><td><code>/Data</code> <code>/my_app</code> <code>/a/b</code></td><td>阻止保存</td></tr>
         <tr><td>目标重复</td><td>与已有规则指向同一主机与端口</td><td>两条规则都指向 <code>10.0.0.5:8081</code></td><td>仅提示，不阻止（同一后端开放多个路径属正常用法）</td></tr>
       </tbody>
   </table>
   </div>
-  <p>平台保留路径：<code>/admin</code>、<code>/portal</code>、<code>/static</code>、<code>/api</code>、<code>/_uamp</code>、<code>/healthz</code>、<code>/readyz</code>、<code>/favicon.ico</code>、<code>/robots.txt</code>。冲突检测在保存规则、预览配置、发布配置三个时机各执行一次；保存时只和<strong>启用的</strong>规则比较，因此可以预先录入多条暂不启用的规则。</p>
+  <p>平台保留路径：<code>/admin</code>、<code>/portal</code>、<code>/static</code>、<code>/api</code>、<code>/_uamp</code>、<code>/healthz</code>、<code>/readyz</code>、<code>/favicon.ico</code>、<code>/robots.txt</code>。冲突检测在保存规则、预览配置、发布配置三个时机各执行一次，比较对象是全部<strong>未删除的规则</strong>，不看启用状态：同一路径只要存在未删除的规则（无论启用 / 停用），新建或修改其他规则都不能再使用这条路径。模型对 <code>(access_path, deleted_id)</code> 有唯一索引，同一路径只有一条未删除的规则，因此停用的规则同样占住访问路径，重新启用也永远不会撞上别的规则。</p>
 
   <h3>目标地址校验</h3>
   <p>代理目标由管理员填写，等于允许平台向任意地址发起请求。如果不加限制，一个误配或恶意的规则就能把内网服务（数据库管理页、云厂商元数据接口等）暴露到统一域名下。因此对目标做三层校验：</p>
@@ -159,7 +159,7 @@ location ^~ &#123;&#123; r.access_path &#125;&#125;/ {
 {% endfor %}{% endautoescape %}</code></pre>
   <h3>生成规则</h3>
   <ul>
-    <li><strong>只渲染启用的规则</strong>，按访问路径字典序排序，保证相同规则集每次生成的内容完全一致，便于用内容哈希判断"是否有变更"。</li>
+    <li><strong>只渲染启用的规则</strong>（被标记为冲突的规则不参与生成），按访问路径字典序排序，保证相同规则集每次生成的内容完全一致，便于用内容哈希判断"是否有变更"。</li>
     <li><strong>Host 与 X-Forwarded-Host 用 <code>$http_host</code></strong>：浏览器请求里的主机名<strong>连同端口</strong>。平台映射到非标准端口时（如 18443），<code>$host</code> 会丢掉端口，应用据此拼出的绝对地址就落到 443 上。<code>host_header_mode</code> 为 platform（默认）时，<code>Host</code> 渲染为同一个值。</li>
     <li>每个字段在入库时已通过白名单校验（名称、路径、主机、端口、超时、请求头名称与值），渲染后再做一次整体自检。<code>set</code> 与 <code>rewrite</code> 只允许模板中的固定写法：</li>
   </ul>
@@ -211,35 +211,13 @@ def assert_safe(text: str, allowlist: list[str]) -&gt; None:
     for host, port, scheme in targets:
         assert_target_allowed(scheme, host, int(port), allowlist)   # 与保存规则时同一套校验</code></pre>
   <h3>生成结果示例</h3>
-  <p>三条示例规则（数据管理系统剥离前缀、数据分析系统保留前缀且开启 WebSocket、任务管理系统剥离前缀并映射到 <code>/app/</code>）生成的片段如下：</p>
+  <p>三条示例规则（数据管理系统剥离前缀、数据分析系统保留前缀且开启 WebSocket、任务管理系统剥离前缀并映射到 <code>/app/</code>）生成的片段如下。参与生成的规则先按访问路径字典序排序（在 Python 里排，不依赖数据库的排序规则），所以 <code>/analysis</code> 排在最前，与规则创建的先后无关：</p>
 <pre><code># file: docs-example/uamp.conf
 # ======================================================================
 # UAMP 自动生成，请勿手工修改
 # 版本: 24 | 生成时间: 2026-11-25 21:30:00 | 规则数: 3
 # 手工修改会在下次发布时被覆盖，并会在后台触发"配置漂移"告警
 # ======================================================================
-
-# 规则 #1 数据管理系统 | 应用: DATA_SYS | 模式: 剥离前缀
-location ^~ /data/ {
-    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
-    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
-    set $uamp_target "10.0.0.11:8081";
-    rewrite ^/data/(.*)$ /$1 break;
-    proxy_pass http://$uamp_target;
-    proxy_http_version 1.1;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_set_header X-Forwarded-Host $http_host;
-    proxy_set_header Cookie $uamp_upstream_cookie;
-    proxy_set_header Connection "";
-    proxy_connect_timeout 5s;
-    proxy_read_timeout 60s;
-    proxy_send_timeout 60s;
-    proxy_cookie_path / "/data/";
-    access_log /var/log/uamp/uamp-access.json uamp_json;
-}
 
 # 规则 #2 数据分析系统 | 应用: ANALYSIS_SYS | 模式: 保留前缀
 location ^~ /analysis/ {
@@ -260,6 +238,28 @@ location ^~ /analysis/ {
     proxy_read_timeout 3600s;
     proxy_send_timeout 60s;
     proxy_cookie_path / "/analysis/";
+    access_log /var/log/uamp/uamp-access.json uamp_json;
+}
+
+# 规则 #1 数据管理系统 | 应用: DATA_SYS | 模式: 剥离前缀
+location ^~ /data/ {
+    # 鉴权由站点配置（uamp-platform.conf）统一提供，本片段不含鉴权指令
+    # 目标地址放在变量里：Nginx 在请求时解析，启动与校验都不依赖目标是否在线
+    set $uamp_target "10.0.0.11:8081";
+    rewrite ^/data/(.*)$ /$1 break;
+    proxy_pass http://$uamp_target;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $http_host;
+    proxy_set_header Cookie $uamp_upstream_cookie;
+    proxy_set_header Connection "";
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_cookie_path / "/data/";
     access_log /var/log/uamp/uamp-access.json uamp_json;
 }
 

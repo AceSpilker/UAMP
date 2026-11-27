@@ -23,7 +23,8 @@
       <tbody>
         <tr><td>探测对象</td><td>每个 <code>is_active</code> 且 <code>health_enabled</code> 的应用，取其主规则的目标</td></tr>
         <tr><td>探测地址</td><td>目标协议 + 目标地址 + 端口，再接上"剥离模式取目标路径、保留模式取访问路径"，最后拼健康检查路径。例：<code>http://10.0.0.11:8081/</code>、<code>http://10.0.0.12:8082/analysis/</code></td></tr>
-        <tr><td>请求方式</td><td>HTTP GET，超时取 <code>health.timeout_seconds</code>（默认 5 秒），最多跟随 3 次跳转，不带任何凭据</td></tr>
+        <tr><td>请求方式</td><td>HTTP GET，超时取 <code>health.timeout_seconds</code>（默认 5 秒），不带任何凭据；3xx 仅在同协议、同主机、同端口时跟随跳转（最多 3 次），跨主机的 3xx 不跟随、按正常状态处理（防止探测被引向网段外）</td></tr>
+        <tr><td>证书校验</td><td>目标为 https 时不校验上游证书（<code>verify=False</code>）：与 Nginx 代理应用时的行为一致（Nginx 默认不校验上游证书），否则用自签证书的应用会永远显示异常。平台的全部 https 探测——健康检查、图标探测、连通性预检（表单实时检测、保存后补做、发布预览）与发布后的状态同步探测——均不校验证书，理由相同。握手失败仍会按"TLS 握手失败"归入异常并记录原因</td></tr>
         <tr><td>正常</td><td>响应状态码为 2xx 或 3xx</td></tr>
         <tr><td>异常</td><td>连接失败、超时、响应状态码为 4xx / 5xx；记录错误信息（连接被拒绝、超时、状态码）</td></tr>
         <tr><td>防抖</td><td>连续失败达到 <code>health.failure_threshold</code>（默认 2）次才把应用标为异常，恢复一次即标为正常，避免网络抖动导致状态反复跳变</td></tr>
@@ -53,7 +54,7 @@
     <li>保留期：正常记录 7 天，异常记录 180 天。超过保留期的记录由每日清理任务打删除标记（<code>is_deleted = 1</code>），行保留在表里，界面上不再出现。</li>
   </ul>
   <h3>调度</h3>
-  <p>beat 按 <code>health.check_interval_seconds</code>（默认 60 秒）触发派发任务，后者为每个待检应用各投递一个检查任务到 <code>io</code> 队列。单个应用探测失败不影响其他应用；worker 重启或任务超时不会造成重复汇总。应用数量在千级以内时，单次派发在一秒内完成。</p>
+  <p>beat 每 10 秒触发一次 <code>monitor.health_tick</code>（default 队列），按 <code>health.check_interval_seconds</code>（默认 60 秒）门控：距上一次派发已满检查间隔，才为每个待检应用各投递一个检查任务到 <code>io</code> 队列，调整间隔不需要重启 beat。单个应用探测失败不影响其他应用；worker 重启或任务超时不会造成重复汇总。应用数量在千级以内时，单次派发在一秒内完成。</p>
 
   <h2>Nginx 状态监控</h2>
   <p>Nginx 的运行信息来自三个数据源，在"运行监控 → Nginx 服务状态"页与工作台状态卡上汇总展示：</p>
@@ -74,6 +75,8 @@
   </table>
   </div>
   <p>Agent 状态结果缓存 10 秒，多个页面同时刷新不会压垮 Agent。Agent 不可达只影响发布与状态查看，不影响用户访问。</p>
+  <h3>工作台告警的分工</h3>
+  <p>工作台的告警列表由概览接口（<code>GET /api/v1/manage/dashboard/overview/</code>）合并两个来源，各管各的：<code>monitor.services.collect_alerts()</code> 只返回健康检查类的告警——应用健康检查异常（错误）、检查数据过期（警告，通常是 Celery worker 未运行）、应用没有主规则（警告），读的是健康汇总缓存，刷新再频繁也不会多查库；Nginx 与 Agent 相关的告警——Agent 不可达、Nginx 未运行、配置漂移、有待发布变更、最近一次发布失败——由概览接口根据 Nginx 状态与最近发布记录另行合并（<code>system/services/dashboard.py</code>）。合并后按"错误 → 警告 → 提示"稳定排序。</p>
 
   <h2>访问日志</h2>
   <h3>采集链路</h3>
@@ -104,22 +107,25 @@
       </thead>
       <tbody>
         <tr><td><code>time</code></td><td><code>request_time</code></td><td>请求时间。日志里是带时区偏移的 ISO 8601（如 <code>2026-11-26T09:41:12+08:00</code>），采集时按这个偏移换算成北京时间后入库，存成 <code>2026-11-26 09:41:12</code>；换算只看日志自带的偏移，与采集任务所在容器的时区无关</td></tr>
-        <tr><td><code>sid</code></td><td><code>session_id</code></td><td>会话标识，由鉴权接口的响应头写入；鉴权未通过时为空</td></tr>
+        <tr><td><code>sid</code></td><td><code>session_id</code></td><td>会话标识，由鉴权接口的响应头写入（<code>auth_request_set</code>）。能落到这个文件的请求都已通过鉴权；鉴权不通过的请求不写这个文件，见<a href="#auth-401-log">下方说明</a></td></tr>
         <tr><td><code>code</code></td><td><code>code_id</code></td><td>授权码标识，同上</td></tr>
         <tr><td><code>app</code></td><td><code>app_code</code> / <code>application_id</code></td><td>应用编码；采集时按路径重新匹配，保证应用信息始终准确</td></tr>
         <tr><td><code>method</code> / <code>uri</code></td><td><code>method</code> / <code>path</code></td><td>请求方法与完整路径（含查询串）</td></tr>
         <tr><td><code>status</code></td><td><code>status_code</code></td><td>返回给浏览器的状态码</td></tr>
         <tr><td><code>rt</code></td><td><code>request_ms</code></td><td>请求总耗时（秒 → 毫秒）</td></tr>
         <tr><td><code>ip</code> / <code>ua</code></td><td><code>ip</code> / <code>user_agent</code></td><td>来源 IP 与浏览器信息</td></tr>
-        <tr><td>（推导）</td><td><code>result</code></td><td>有会话标识且状态码小于 400 为 allow；401 为 unauthorized；403 且无会话标识为 forbidden；5xx 为 error</td></tr>
+        <tr><td>（推导）</td><td><code>result</code></td><td>只按状态码推导：401 为 unauthorized；403 为 forbidden；5xx 为 error；其余（含其他 4xx）为 allow</td></tr>
       </tbody>
   </table>
   </div>
   <p><code>urt</code>（上游响应耗时）、<code>bytes</code>、<code>upstream</code> 三个字段只留在文件中用于现场排查，不入库。</p>
+  <div class="callout warn" id="auth-401-log">
+    <strong>鉴权不通过产生的 401 / 403 不在访问日志里</strong>鉴权子请求返回 401 / 403 时，Nginx 按 <code>error_page</code> 把请求交给命名位置（<code>@uamp_unauthenticated</code> / <code>@uamp_forbidden</code>）处理，等于换成一个独立的内部请求去生成跳转或 JSON 响应。命名位置没有应用片段里的 <code>access_log</code> 指令，按入口的 main 格式写入 <code>access.log</code>：因此"未登录或未授权访问应用路径"这类记录不落 <code>uamp-access.json</code>，也就不会出现在访问日志页。这是已知限制：对"谁被拦在门外"的审计，以入口 <code>access.log</code>、授权使用记录（验证成败）与 Nginx 侧日志为准。应用自身返回的 401 / 403（鉴权已通过、代理透传，<code>error_page</code> 不拦截代理响应）不受影响，正常入库。
+  </div>
   <h3>轮转、查询与保留</h3>
   <ul>
     <li>日志文件由宿主机 logrotate 按天轮转，保留 3 天：文件被改名为 <code>uamp-access.json.1</code>，随后 Nginx 重新打开新文件。采集位点里记着当前文件的标识（设备号与 inode），Nginx 重新打开后标识变了：采集任务先把改名后的旧文件从位点读到末尾并入库，再从 0 开始读新文件，轮转瞬间不丢记录。位点指向的旧文件已经被轮转掉时（采集停了两天以上），从新文件开头读，并在应用日志里记一条告警。操作步骤见<a href="ops.html">运维文档</a>。</li>
-    <li>查询必须带时间范围（起止时间或"最近 N 小时"），页面默认最近 7 天；在此基础上可按应用、会话、IP、状态码、方法、路径前缀筛选；访问日志页支持导出 CSV。数据库是共享实例、缓冲池不大，不带时间范围的查询会被拒绝。</li>
+    <li>查询必须带时间范围（起止时间或"最近 N 小时"），页面默认最近 7 天；在此基础上可按应用、会话、IP、状态码、方法、路径前缀筛选；列表默认按 <code>id</code> 倒序——日志按文件顺序入库，<code>id</code> 随请求时间递增，按 <code>id</code> 排序与按请求时间倒序结果相同，却直接走主键，不必给时间范围内的几十万行排序；访问日志页支持导出 CSV。数据库是共享实例、缓冲池不大，不带时间范围的查询会被拒绝。</li>
     <li>数据保留 90 天可查。过期后只打删除标记，不删行也不删分区：清理任务每天 03:20 按月分区、每批 5000 行执行，采集任务照常写入。入库有约 30 秒延迟，页面会提示"数据延迟约 30 秒"。</li>
   </ul>
 
@@ -144,7 +150,7 @@
       </tbody>
   </table>
   </div>
-  <p><strong>脱敏</strong>：写入前丢弃名称包含 <code>password</code>、<code>secret</code>、<code>token</code> 的字段以及授权码明文字段；其余参数截断到 4KB。只读操作（GET）不记录，避免日志被查询行为淹没。</p>
+  <p><strong>脱敏</strong>：写入前把名称命中 <code>password</code>、<code>secret</code>、<code>token</code> 等（含 passwd、credential）的字段值替换为 <code>***</code>，保留参数的结构与字段名；授权码明文字段（如 <code>code</code>）同样置 <code>***</code>；其余参数截断到 4KB。只读操作（GET）不记录，避免日志被查询行为淹没。</p>
 
   <h2>管理员与角色权限</h2>
   <h3>账号规则</h3>

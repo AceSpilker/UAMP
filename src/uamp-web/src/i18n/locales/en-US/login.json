@@ -1,0 +1,31 @@
+{
+  "login": {
+    "title": "Admin Sign-in",
+    "subtitle": "Sign in with an administrator account",
+    "usernamePlaceholder": "Enter username",
+    "passwordPlaceholder": "Enter password",
+    "submit": "Sign In",
+    "submitting": "Signing in…",
+    "heroTitle": "App onboarding, authorization and proxy config, all in one place",
+    "heroSub": "The admin console handles app onboarding, authorization codes and Nginx config publishing. Every change is tracked and can be rolled back.",
+    "feat1": "App Onboarding",
+    "feat1Desc": "Enter a target address and go live; config is generated for you",
+    "feat2": "Authorization",
+    "feat2Desc": "Codes are stored as hashes only; extend or revoke anytime",
+    "feat3": "Safe Publishing",
+    "feat3Desc": "Validate, back up, publish and roll back, every step",
+    "password": {
+      "old": "Current password",
+      "new": "New password",
+      "confirm": "Confirm new password",
+      "oldPlaceholder": "Enter your current password",
+      "newPlaceholder": "At least 10 characters with letters and digits",
+      "confirmPlaceholder": "Enter the new password again",
+      "rule": "At least 10 characters with letters and digits",
+      "ruleError": "The password must be at least 10 characters and contain both letters and digits",
+      "oldRequired": "Enter your current password",
+      "mismatch": "The new passwords do not match",
+      "success": "Password changed"
+    }
+  }
+}

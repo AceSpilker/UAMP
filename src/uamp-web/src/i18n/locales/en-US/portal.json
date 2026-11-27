@@ -1,0 +1,60 @@
+{
+  "portal": {
+    "verify": {
+      "title": "Enter Authorization Code",
+      "subtitle": "Enter the authorization code you received from the administrator",
+      "codeLabel": "Authorization code",
+      "placeholder": "UAMP-XXXXX-XXXXX-XXXXX",
+      "submit": "Enter App Portal",
+      "submitting": "Verifying…",
+      "help": "No code? Ask the platform administrator",
+      "heroTitle": "One code, all your authorized apps",
+      "heroSub": "After verification you enter the app portal. Your session renews automatically while in use, and access to every app is logged.",
+      "feat1": "Verify once",
+      "feat1Desc": "No need to remember an account for each app",
+      "feat2": "Authorized as needed",
+      "feat2Desc": "Only see the apps you are authorized for",
+      "feat3": "Fully audited",
+      "feat3Desc": "Every access is on record"
+    },
+    "home": {
+      "hello": "Hello, {name}",
+      "helloSub": "This code can access {apps} · session {duration}, renews automatically while in use",
+      "onlyAuthorized": "Only authorized apps are shown",
+      "searchPlaceholder": "Search apps",
+      "openApp": "Open",
+      "openAppAria": "Open app {name}",
+      "openAdmin": "Open the admin console in a new tab",
+      "noMatch": "No matching apps",
+      "noApps": "This code has no accessible apps. Contact the administrator",
+      "logoutTitle": "Sign out",
+      "logoutConfirm": "You will need to enter the authorization code again to get in. Sign out now?",
+      "logoutButton": "Sign Out"
+    },
+    "session": {
+      "title": "Session",
+      "open": "Open session info",
+      "online": "Online",
+      "loggedInAt": "Logged in at",
+      "duration": "Session duration",
+      "durationValue": "{duration} (set by the administrator for this code)",
+      "remaining": "Time left",
+      "remainingShort": "{time} left",
+      "ip": "Source IP",
+      "device": "Device",
+      "apps": "Accessible apps",
+      "appsValue": "{count} ({groups})",
+      "groupCount": "{name} {count}",
+      "renewHint": "Renews automatically while in use, no action needed",
+      "back": "Back to portal",
+      "expiringTitle": "Your session is about to expire",
+      "expiringText": "Less than 5 minutes left. Your session renews automatically while you use it",
+      "expiresAt": "Expires at"
+    },
+    "forbidden": "You do not have access to that app. Contact the administrator",
+    "reason": {
+      "expired": "Your session has timed out. Verify again",
+      "failed": "Unable to confirm your session. Please verify again"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+// 颜色只定义一份。在 main.ts 里引入一次，两端共用。
+:root {
+  // 主色与状态色
+  --u-primary: #5b6cff;
+  --u-accent: #8b5cf6; // 强调色：与主色组成渐变
+  --u-success: #16a34a;
+  --u-warning: #d97706;
+  --u-danger: #dc2626;
+  --u-info: #64748b;
+
+  // 文字、边框与底色
+  --u-text-1: #1f2437; // 标题与正文
+  --u-text-2: #3f4756; // 常规说明文字
+  --u-text-3: #6b7280; // 次要文字：页脚、辅助说明
+  --u-border: #dfe3f0;
+  --u-bg-page: #f6f7fd; // 页面底色
+  --u-bg-container: #fff; // 卡片、面板、弹层的底色
+}
+
+// 两套组件库的语义色指向项目变量。写在 body 上而不是 :root 上，原因见下文。
+body {
+  // PC 与平板：Element Plus。浅色档是固定值，改主色时要一起改
+  --el-color-primary: var(--u-primary);
+  --el-color-primary-light-3: #8c98ff;
+  --el-color-primary-light-5: #adb6ff;
+  --el-color-primary-light-7: #ced3ff;
+  --el-color-primary-light-8: #dee2ff;
+  --el-color-primary-light-9: #eff0ff;
+  --el-color-primary-dark-2: #4956cc;
+  --el-color-success: var(--u-success);
+  --el-color-success-light-3: #5cbf80;
+  --el-color-success-light-5: #8ad1a4;
+  --el-color-success-light-7: #b9e3c9;
+  --el-color-success-light-8: #d0eddb;
+  --el-color-success-light-9: #e8f6ed;
+  --el-color-success-dark-2: #12823b;
+  --el-color-warning: var(--u-warning);
+  --el-color-warning-light-3: #e4a051;
+  --el-color-warning-light-5: #ecbb82;
+  --el-color-warning-light-7: #f4d6b4;
+  --el-color-warning-light-8: #f7e4cd;
+  --el-color-warning-light-9: #fbf1e6;
+  --el-color-warning-dark-2: #ae5f05;
+  --el-color-danger: var(--u-danger);
+  --el-color-danger-light-3: #e66767;
+  --el-color-danger-light-5: #ee9292;
+  --el-color-danger-light-7: #f4bebe;
+  --el-color-danger-light-8: #f8d4d4;
+  --el-color-danger-light-9: #fce9e9;
+  --el-color-danger-dark-2: #b01e1e;
+  --el-color-info: var(--u-info);
+  --el-color-info-light-3: #929eae;
+  --el-color-info-light-5: #b2bac5;
+  --el-color-info-light-7: #d0d5dc;
+  --el-color-info-light-8: #e0e3e8;
+  --el-color-info-light-9: #f0f1f3;
+  --el-color-info-dark-2: #505d6f;
+
+  // Element Plus 的文字、边框与底色
+  --el-text-color-primary: var(--u-text-1);
+  --el-text-color-regular: var(--u-text-2);
+  --el-text-color-secondary: var(--u-text-3);
+  --el-border-color: var(--u-border);
+  --el-bg-color-page: var(--u-bg-page);
+
+  // 手机：Vant。它的变量之间是运行时引用，改主色即可生效
+  --van-blue: var(--u-primary);
+  --van-primary-color: var(--u-primary);
+  --van-success-color: var(--u-success);
+  --van-warning-color: var(--u-warning);
+  --van-danger-color: var(--u-danger);
+  --van-text-color: var(--u-text-1);
+  --van-text-color-2: var(--u-text-2);
+  --van-text-color-3: var(--u-text-3);
+  --van-border-color: var(--u-border);
+  --van-background: var(--u-bg-container);
+  --van-background-2: var(--u-bg-page);
+}

@@ -1,0 +1,8 @@
+{
+  "footer": {
+    "copyright": "© {year} {name}",
+    "icp": "{number}",
+    "policeRecord": "{number}",
+    "authorizedOnly": "仅限授权用户访问"
+  }
+}

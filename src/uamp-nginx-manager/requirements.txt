@@ -1,0 +1,5 @@
+# UAMP Nginx Agent 运行依赖，锁版本。基础镜像自带的 Python（随 Alpine 走，3.12–3.14）均可运行。
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.4
+starlette==1.10.0

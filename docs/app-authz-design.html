@@ -68,7 +68,7 @@
   </div>
   <div class="callout warn">
     <strong>探测只能访问应用自己的服务器</strong>探测会从平台发起请求，必须把范围限定死，不能变成一个可以访问任意地址的接口：<ul>
-      <li>只抓 <code>http</code> / <code>https</code>；不带任何凭据、Cookie 与管理员会话。</li>
+      <li>只抓 <code>http</code> / <code>https</code>；不带任何凭据、Cookie 与管理员会话。https 探测不校验证书（<code>verify=False</code>），与健康检查、连通性预检及 Nginx 代理上游的做法一致：接入目标常用自签名证书，校验证书会让探测永远失败。</li>
       <li>图标地址的主机必须就是应用的目标服务（域名解析后的 IP 相同）。应用把图标放在别的主机（例如 CDN）上时不抓取，由管理员上传。</li>
       <li>最多跟随 3 次跳转，每一跳都按同样的规则校验主机。</li>
       <li>单次请求超时取系统参数 <code>app.icon_probe_timeout_seconds</code>（默认 5 秒）；响应体读到 256 KB 就中断。</li>
@@ -84,7 +84,7 @@
         <tr><th>字段</th><th>说明</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>name</code> 分组名称</td><td>必填，同一父级下唯一</td></tr>
+        <tr><td><code>name</code> 分组名称</td><td>必填且唯一（实现无分组层级，全局唯一）</td></tr>
         <tr><td><code>code</code> 分组编码</td><td>必填，唯一，创建后不可修改</td></tr>
         <tr><td><code>icon</code> 分组图标</td><td>可选，门户分组标题前的小图标</td></tr>
         <tr><td><code>sort</code> 排序</td><td>决定门户中分组的先后顺序；支持拖拽排序</td></tr>
@@ -228,7 +228,7 @@
   <ul>
     <li>授权码详情与"在线 / 并发"列可查看该授权码的会话列表：会话 id、状态、来源 IP、设备、创建时间、最近活动、过期时间、结束原因。</li>
     <li>管理员可强制下线单个会话或全部会话；操作写操作日志。</li>
-    <li>会话列表默认只显示 active，可切换查看最近 7 天已结束的会话。</li>
+    <li>会话列表默认只显示 active，可按 <code>status</code> 筛选切换查看 ended / revoked / expired / all（全部），不限时间窗。</li>
     <li>会话的生命周期与状态转换见<a href="business-flow.html">业务流程设计</a>。</li>
   </ul>
 

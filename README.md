@@ -2,7 +2,13 @@
 
 UAMP（Unified Application Management Platform，统一应用管理平台）V1.1：基于 Python Django 与 Nginx 构建，用一个域名、一套授权码、一份可视化配置，把多个独立部署的前端应用统一接入、统一授权、统一代理、统一管理。
 
-当前仓库内容是 **V1.1 的设计文档中心**。项目代码按文档中的规划逐步加入（后端 `uamp-server/`、前端 `uamp-web/`、Nginx Agent `uamp-nginx-manager/`、部署文件 `deploy/`）。
+当前仓库内容是 **V1.1 的设计文档中心 + 实现代码**。文档在 `docs/`，代码都在 `src/` 下：后端 `src/uamp-server/`、前端 `src/uamp-web/`、Nginx Agent `src/uamp-nginx-manager/`、部署文件 `src/deploy/`（compose 编排、nginx 配置、`.env.example`、logrotate）。
+
+## 本地运行
+
+- 后端：`cd src/uamp-server && python manage.py runserver`
+- 前端：`cd src/uamp-web && pnpm dev`（vite 配置默认 3006；如被占用可 `--port 3106`）
+- Nginx Agent：见 `src/uamp-nginx-manager/README.md`
 
 ## 文档
 

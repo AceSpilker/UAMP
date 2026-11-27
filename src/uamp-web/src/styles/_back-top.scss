@@ -1,0 +1,27 @@
+// 两端的按钮是同一种样子。PC 的 ListPage、手机的外壳与 CardList 各自 @use 之后，
+// 写成 :deep(.el-backtop) { @include back-top; } 或 :deep(.van-back-top) { @include back-top; }
+@mixin back-top {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, var(--u-primary), var(--u-accent));
+  box-shadow: 0 10px 22px -8px rgb(91 108 255 / 80%), inset 0 0 0 1px rgb(255 255 255 / 22%);
+  transition: transform .18s, box-shadow .18s, filter .18s;
+
+  // 悬停样式只在支持悬停的设备上生效：触屏上点一下 :hover 会一直粘着，按钮就停在"上浮"的样子
+  @media (hover: hover) {
+    &:hover {
+      box-shadow: 0 14px 26px -8px rgb(91 108 255 / 90%), inset 0 0 0 1px rgb(255 255 255 / 30%);
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+  }
+
+  &:active {
+    transform: scale(.94);
+    filter: brightness(.92);
+  }
+}

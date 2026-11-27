@@ -1,0 +1,40 @@
+{
+  "menu": {
+    "group": {
+      "dashboard": "工作台",
+      "app": "应用管理",
+      "auth": "授权管理",
+      "proxy": "代理管理",
+      "monitor": "运行监控",
+      "system": "系统管理"
+    },
+    "dashboard": "平台概览",
+    "app": {
+      "list": "应用列表",
+      "group": "应用分组",
+      "menu": "应用菜单管理"
+    },
+    "auth": {
+      "code": "授权码管理",
+      "assign": "授权权限分配",
+      "usage": "授权使用记录"
+    },
+    "proxy": {
+      "rule": "代理规则管理",
+      "nginx": "Nginx 配置管理",
+      "publish": "配置发布记录",
+      "history": "配置历史版本"
+    },
+    "monitor": {
+      "health": "应用健康检查",
+      "nginx": "Nginx 服务状态",
+      "access-log": "访问日志"
+    },
+    "system": {
+      "admin": "管理员管理",
+      "role": "角色权限",
+      "config": "系统参数",
+      "operation-log": "操作日志"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+# 镜像里只需要 requirements.txt 与 app/，其余都不送进构建上下文
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests
+README.md
+requirements-dev.txt

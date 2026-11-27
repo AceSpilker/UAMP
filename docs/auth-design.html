@@ -149,45 +149,55 @@ def hash_code(code: str) -&gt; str:
   </div>
 
   <h2>授权码验证</h2>
-  <p>判定顺序与提示见<a href="business-flow.html">业务流程</a>，这里说明实现要点：所有检查与写入在一个数据库事务内完成，对授权码行加锁，保证"使用次数"与"并发会话数"在高并发验证下不被突破。</p>
+  <p>判定顺序与提示见<a href="business-flow.html">业务流程</a>，顺序固定为：IP 与频率 → 格式与存在 → 禁用 → 待启用 → 未生效 → 过期 → 使用次数 → 并发会话 → 应用范围。这里说明实现要点：所有检查与写入在一个数据库事务内完成，对授权码行加锁，保证"使用次数"与"并发会话数"在高并发验证下不被突破。IP 验证频率的检查（限流）排在所有校验之前，被限流拒绝（20009）时不写使用记录。</p>
 <pre><code># apps/authorization/services/verify.py
-def verify(raw_code: str, ip: str, user_agent: str) -&gt; tuple[AuthSession, str]:
-    """返回 (会话, 会话令牌明文)。失败统一抛 BizError，并写使用记录。"""
-    code = normalize(raw_code)                                   # 系统生成与自定义走同一条验证路径
-    if not (GENERATED_RE.fullmatch(code) or CUSTOM_RE.fullmatch(code)):
-        raise usage_log_failure(None, ip, user_agent, reason=20001)
-    login_throttle.check(ip)                                   # IP 维度验证频率
+def verify(
+    raw_code: str,
+    ip: str,
+    user_agent: str,
+    *,
+    exclude_session_id: int | None = None,
+) -&gt; tuple[AuthSession, str]:
+    """返回 (会话, 会话令牌明文)。失败统一抛 BizError，并写使用记录。
+
+    exclude_session_id：调用方浏览器里已有的那个会话（同一浏览器重新验证时传入）。
+    统计并发会话数时把它排除，否则并发上限为 1 的授权码在同一个浏览器里无法重新验证。
+    """
+    raise_if_verify_locked(ip)                    # ① IP 验证频率（被限流拒绝，20009 不写使用记录）
+    code = normalize(raw_code)                    # 系统生成与自定义走同一条验证路径
+    if not is_wellformed(code):
+        raise usage_log_failure(None, ip, user_agent, reason=20001, raw=code)
     auth_code = AuthCode.objects.filter(code_hash=hash_code(code)).first()
     if auth_code is None:
-        login_throttle.fail(ip)
-        raise usage_log_failure(None, ip, user_agent, reason=20001)
+        _count_failure(ip)                                      # 记一次失败：达到阈值后按 IP 封禁
+        raise usage_log_failure(None, ip, user_agent, reason=20001, raw=code)
 
     try:
         with transaction.atomic():
             auth_code = AuthCode.objects.select_for_update().get(pk=auth_code.pk)
-            reason = effective_problem(auth_code)                   # 状态、有效期、使用次数
-            if reason:
-                raise BizError(reason)
-            if not authorized_app_ids(auth_code):                   # 至少一个启用中的应用
-                raise BizError(20008)
+            problem = code_problem(auth_code)                   # ② 状态、有效期、使用次数：
+                                                                #    禁用 → 待启用 → 未生效 → 过期 → 使用次数
+            if problem:
+                raise BizError(problem)
             if auth_code.max_concurrent_sessions:
-                online = AuthSession.objects.filter(
-                    code=auth_code, status="active", expires_at__gt=timezone.now()).count()
-                if online &gt;= auth_code.max_concurrent_sessions:
+                online = online_session_count(auth_code.pk, exclude_id=exclude_session_id)
+                if online &gt;= auth_code.max_concurrent_sessions: # ③ 并发会话数（排除本浏览器已有会话）
                     raise BizError(20007)
+            if not authorized_app_ids(auth_code):               # ④ 至少一个启用中的应用
+                raise BizError(20008)
             AuthCode.objects.filter(pk=auth_code.pk).update(usage_count=F("usage_count") + 1)
-            session, token = create_session(auth_code, ip, user_agent)
+            session, token = SessionStore.create(auth_code, ip, user_agent)
+            usage_log_success(auth_code, session)               # 与使用次数、会话在同一个事务里落库
     except BizError as exc:
         # 事务已回滚（使用次数、会话都没有写入），在这里补一条失败记录
-        raise usage_log_failure(auth_code, ip, user_agent, reason=exc.code)
+        raise usage_log_failure(auth_code, ip, user_agent, reason=exc.code) from exc
 
-    usage_log_success(auth_code, session)
-    login_throttle.reset(ip)
+    verify_throttle.reset(ip)                     # 成功后清零失败计数
     return session, token</code></pre>
   <ul>
     <li><strong>使用次数</strong>：验证成功一次加一，达到上限后拒绝新的验证；已建立的会话不受影响。</li>
-    <li><strong>并发会话数</strong>：统计"状态为 active 且未过期"的会话数，新会话超出上限即拒绝（默认策略），不挤掉已有会话。</li>
-    <li><strong>验证频率</strong>：按来源 IP 在 Redis 计数，默认 5 分钟内失败 10 次则拒绝该 IP 15 分钟（阈值取系统参数）。按 IP 而不是按授权码计数，是因为验证前不知道用户输入的是哪个授权码。</li>
+    <li><strong>并发会话数</strong>：统计"状态为 active 且未过期"的会话数，新会话超出上限即拒绝（默认策略），不挤掉已有会话。验证接口会把当前浏览器里已有的会话 id 作为 <code>exclude_session_id</code> 传入（仅关键字参数）：统计时排除自己，同一个浏览器重新验证不受并发上限拦阻；重新验证成功后，浏览器里的旧会话随即结束——同一浏览器只保留一个会话。</li>
+    <li><strong>验证频率</strong>：按来源 IP 在 Redis 计数，默认 5 分钟内失败 10 次则拒绝该 IP 15 分钟（阈值取系统参数）。按 IP 而不是按授权码计数，是因为验证前不知道用户输入的是哪个授权码；检查排在一切校验之前，被限流拒绝（20009）不写使用记录。</li>
     <li><strong>失败也留痕</strong>：每次验证无论成败都写一条使用记录，记录掩码、原因、IP、设备；不存在的授权码不记录原始输入。</li>
     <li><strong>来源校验</strong>：验证与退出接口要求 <code>Origin</code> 头与平台域名一致，防止第三方页面诱导用户的浏览器提交验证请求。</li>
   </ul>
@@ -207,7 +217,7 @@ def verify(raw_code: str, ip: str, user_agent: str) -&gt; tuple[AuthSession, str
       </tbody>
   </table>
   </div>
-  <p>浏览器侧只有一枚 Cookie：<code>uamp_session</code>，值为 32 字节随机令牌。服务端只保存令牌的哈希，Redis 未命中时回查 MySQL 并回填。每次验证成功都签发全新令牌并让旧令牌失效，不存在会话固定问题。</p>
+  <p>浏览器侧只有一枚 Cookie：<code>uamp_session</code>，值为 32 字节随机令牌。服务端只保存令牌的哈希，Redis 未命中时回查 MySQL 并回填。每次验证成功都签发全新令牌并让旧令牌失效，不存在会话固定问题；验证接口还把当前浏览器已有的会话传给验证服务（并发计数时排除它），重新验证成功后就结束那个旧会话——同一浏览器只保留一个会话。</p>
   <p>回查数据库这条路径同时承担了容错：平台的 Redis 是外部实例，键可能被淘汰，实例也可能重启或丢掉最近几分钟的写入。无论哪一种，在线会话都不会失效——下一个请求回查数据库并回填，用户无感。</p>
   <div class="table-wrap">
     <table>
@@ -217,7 +227,7 @@ def verify(raw_code: str, ip: str, user_agent: str) -&gt; tuple[AuthSession, str
       <tbody>
         <tr><td><code>uamp_session</code></td><td>是</td><td>是</td><td>Lax</td><td><code>/</code></td><td>授权会话。Lax 保证用户从外部链接点进应用页面时 Cookie 仍然随请求发送；页面脚本读不到它</td></tr>
         <tr><td><code>uamp_admin_session</code></td><td>是</td><td>是</td><td>Strict</td><td><code>/api/v1</code></td><td>后台会话。Path 限定在接口前缀下，不会随应用页面的请求发送出去</td></tr>
-        <tr><td><code>csrftoken</code></td><td>否</td><td>是</td><td>Strict</td><td><code>/api/v1</code></td><td>后台 CSRF 令牌，前端读出后放入 <code>X-CSRFToken</code> 请求头</td></tr>
+        <tr><td><code>csrftoken</code></td><td>否</td><td>是</td><td>Strict</td><td><code>/</code></td><td>后台 CSRF 令牌，前端读出后放入 <code>X-CSRFToken</code> 请求头。Path 必须为 <code>/</code>：它不是 HttpOnly，要由登录页等页面脚本读取；Path 限定在 <code>/api/v1</code> 下时页面路径读不到该 Cookie，CSRF 头就带不上</td></tr>
       </tbody>
   </table>
   </div>
@@ -349,7 +359,7 @@ def unauthenticated(request):
         <tr><td rowspan="3">运行监控</td><td>健康检查 <code>health</code></td><td>view / check</td><td><code>monitor:health:check</code></td></tr>
         <tr><td>Nginx 状态 <code>nginx</code></td><td>view</td><td><code>monitor:nginx:view</code></td></tr>
         <tr><td>访问日志 <code>access-log</code></td><td>list / export</td><td><code>monitor:access-log:list</code></td></tr>
-        <tr><td rowspan="4">系统管理</td><td>管理员 <code>admin</code></td><td>list / create / update / delete / enable / reset-password</td><td><code>system:admin:reset-password</code></td></tr>
+        <tr><td rowspan="4">系统管理</td><td>管理员 <code>admin</code></td><td>list / create / update / enable / reset-password（不提供 delete，管理员不可删除，只能禁用）</td><td><code>system:admin:reset-password</code></td></tr>
         <tr><td>角色 <code>role</code></td><td>list / create / update / delete</td><td><code>system:role:update</code></td></tr>
         <tr><td>系统参数 <code>config</code></td><td>view / update</td><td><code>system:config:update</code></td></tr>
         <tr><td>操作日志 <code>operation-log</code></td><td>list</td><td><code>audit:operation-log:list</code></td></tr>

@@ -1,0 +1,8 @@
+-r base.txt
+# 本地开发用纯 Python 的 PyMySQL 代替需要编译的 mysqlclient（settings 里由 MYSQL_CLIENT=pymysql 启用）
+PyMySQL==1.2.4
+cryptography==50.0.2
+pytest==9.2.0
+pytest-django==4.14.0
+factory_boy==3.3.3
+ruff==0.17.6

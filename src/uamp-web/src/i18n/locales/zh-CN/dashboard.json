@@ -1,0 +1,60 @@
+{
+  "dashboard": {
+    "live": "实时",
+    "refreshNote": "数据每 {n} 秒刷新",
+    "stat": {
+      "appsTotal": "应用总数",
+      "appsTotalNote": "启用 {n}",
+      "appsActive": "启用中",
+      "appsActiveNote": "停用 {n}",
+      "appsUnhealthy": "异常应用",
+      "appsUnhealthyNote": "需处理",
+      "codesActive": "正常授权码",
+      "codesActiveNote": "共 {n} 个",
+      "codesExpiring": "7 天内过期",
+      "codesExpiringNote": "全部授权码",
+      "pending": "待发布变更",
+      "pendingNote": "需要发布"
+    },
+    "nginx": {
+      "title": "Nginx 运行状态",
+      "running": "运行中",
+      "stopped": "未运行",
+      "unknown": "状态未知",
+      "version": "版本",
+      "currentVersion": "当前生效版本",
+      "lastPublish": "最近发布",
+      "publishedBy": "发布人"
+    },
+    "agentUnreachable": "Agent 不可达",
+    "pendingChanges": "1 条待发布变更 | {n} 条待发布变更",
+    "review": "去处理",
+    "codes": {
+      "title": "授权码构成",
+      "total": "共 {n} 个",
+      "all": "全部授权码",
+      "active": "正常",
+      "expiring": "7 天内过期",
+      "expired": "已过期",
+      "pendingEnable": "待启用"
+    },
+    "quick": {
+      "title": "快捷操作",
+      "newApp": "新增应用",
+      "genCode": "生成授权码",
+      "publish": "发布配置",
+      "viewLog": "查看日志"
+    },
+    "health": {
+      "title": "应用运行状态",
+      "sub": "只显示启用中的应用，异常排在最前",
+      "viewAll": "查看全部",
+      "app": "应用",
+      "path": "访问路径",
+      "status": "健康状态",
+      "latency": "响应耗时",
+      "checked": "最近检查",
+      "connectionFailed": "连接失败"
+    }
+  }
+}

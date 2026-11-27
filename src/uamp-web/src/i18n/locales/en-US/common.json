@@ -1,0 +1,206 @@
+{
+  "common": {
+    "actions": "Actions",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "OK",
+    "close": "Close",
+    "edit": "Edit",
+    "add": "Add",
+    "delete": "Delete",
+    "remove": "Remove",
+    "view": "View",
+    "detail": "Details",
+    "search": "Search",
+    "reset": "Reset",
+    "refresh": "Refresh",
+    "export": "Export",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Copy failed. Please select and copy manually",
+    "more": "More",
+    "retry": "Retry",
+    "back": "Back",
+    "enable": "Enable",
+    "disable": "Disable",
+    "yes": "Yes",
+    "no": "No",
+    "all": "All",
+    "none": "None",
+    "unlimited": "Unlimited",
+    "loading": "Loading…",
+    "noData": "No data",
+    "loadFailed": "Failed to load",
+    "success": "Done",
+    "backToTop": "Back to top",
+    "total": "Total {n}",
+    "count": {
+      "items": "1 item | {n} items",
+      "apps": "1 app | {n} apps",
+      "selected": "{n} selected"
+    },
+    "unsavedTitle": "Unsaved changes",
+    "unsavedConfirm": "What you entered will not be saved. Close anyway?",
+    "discard": "Discard",
+    "confirmDeleteTitle": "Confirm deletion",
+    "stale": "Data is stale",
+    "current": "Live",
+    "version": "v{version}",
+    "ms": "{n} ms",
+    "requestFailed": "Request failed. Please try again later",
+    "networkError": "Network error, please try again later",
+    "serverError": "Server error, please try again later",
+    "serverErrorWithTrace": "Server error (trace ID {trace})",
+    "csrfExpired": "The page has expired. Refresh and try again",
+    "menu": "Menu",
+    "adminMenu": "Admin menu",
+    "nav": {
+      "open": "Open navigation menu",
+      "close": "Close navigation",
+      "collapse": "Collapse navigation",
+      "expand": "Expand navigation"
+    },
+    "language": "Language",
+    "notification": "Notifications",
+    "profile": "Profile",
+    "changePassword": "Change Password",
+    "logout": "Sign Out",
+    "logoutConfirm": "You will need to sign in again. Sign out now?",
+    "username": "Username",
+    "displayName": "Display name",
+    "password": "Password",
+    "roles": "Roles",
+    "superAdmin": "Super Admin",
+    "permissionCount": "1 permission | {n} permissions",
+    "time": {
+      "to": "to",
+      "range": "Time range",
+      "start": "Start time",
+      "end": "End time",
+      "never": "Never"
+    },
+    "status": {
+      "active": {
+        "enabled": "Enabled",
+        "disabled": "Disabled"
+      },
+      "config": {
+        "pending": "Pending",
+        "published": "Published",
+        "conflict": "Conflict",
+        "disabled": "Not enabled"
+      },
+      "health": {
+        "unknown": "Not Checked",
+        "checking": "Checking",
+        "healthy": "Healthy",
+        "unhealthy": "Unhealthy"
+      },
+      "code": {
+        "pending": "Inactive",
+        "active": "Active",
+        "disabled": "Disabled",
+        "expired": "Expired",
+        "exhausted": "Exhausted",
+        "not_started": "Not started"
+      },
+      "session": {
+        "active": "Online",
+        "ended": "Ended",
+        "revoked": "Revoked",
+        "expired": "Expired"
+      },
+      "endReason": {
+        "LOGOUT": "Signed out",
+        "EXPIRED": "Idle timeout",
+        "CODE_DISABLED": "Code disabled",
+        "CODE_EXPIRED": "Code expired",
+        "CODE_REISSUED": "Code reissued",
+        "CODE_DELETED": "Code deleted",
+        "REVOKED_BY_ADMIN": "Revoked by administrator"
+      },
+      "accessResult": {
+        "allow": "Allowed",
+        "unauthorized": "Anonymous",
+        "forbidden": "No access",
+        "error": "Server error"
+      },
+      "result": {
+        "success": "Succeeded",
+        "failed": "Failed"
+      },
+      "publish": {
+        "success": "Succeeded",
+        "failed": "Failed",
+        "rolled_back": "Rolled Back"
+      },
+      "trigger": {
+        "manual": "Manual",
+        "rollback": "Rollback"
+      },
+      "kind": {
+        "generated": "System-generated",
+        "custom": "Custom"
+      },
+      "iconSource": {
+        "auto": "Auto-detected",
+        "manual": "Uploaded manually",
+        "none": "No icon yet"
+      },
+      "iconStatus": {
+        "ok": "Icon found",
+        "unchanged": "Icon unchanged",
+        "not_found": "No icon found on the page",
+        "invalid": "Icon content is invalid",
+        "unreachable": "Connection failed or timed out",
+        "none": "Not probed yet"
+      },
+      "conflict": {
+        "duplicate": "Duplicate path",
+        "prefix": "Prefix conflict",
+        "reserved": "Reserved by the platform",
+        "invalid": "Invalid format"
+      },
+      "change": {
+        "added": "Added",
+        "modified": "Modified",
+        "removed": "Removed"
+      },
+      "pathMode": {
+        "keep": "Keep Prefix",
+        "strip": "Strip Prefix"
+      },
+      "hostHeaderMode": {
+        "platform": "Platform domain",
+        "upstream": "Target domain"
+      },
+      "level": {
+        "error": "Critical",
+        "warning": "Warning",
+        "info": "Info"
+      },
+      "valueType": {
+        "string": "String",
+        "int": "Integer",
+        "bool": "Boolean",
+        "json": "JSON"
+      }
+    },
+    "duration": {
+      "days": "1 day | {n} days",
+      "hours": "1 hour | {n} hours",
+      "minutes": "1 minute | {n} minutes",
+      "daysHours": "{d} days {h} hours",
+      "hoursMinutes": "{h} hours {m} minutes",
+      "expired": "Expired"
+    },
+    "relative": {
+      "justNow": "Just now",
+      "minutesAgo": "1 minute ago | {n} minutes ago",
+      "hoursAgo": "1 hour ago | {n} hours ago",
+      "daysAgo": "1 day ago | {n} days ago"
+    },
+    "noMore": "No more",
+    "copyAll": "Copy all"
+  }
+}

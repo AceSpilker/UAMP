@@ -1,0 +1,52 @@
+{
+  "component": {
+    "reveal": {
+      "title": "Codes Generated",
+      "count": "{n} generated",
+      "sharedNote": "1 code, sharing one set of settings | {n} codes sharing the same settings",
+      "warning": "The plaintext is shown only this once and cannot be viewed again after closing. If lost, use \"Reissue\" in the list.",
+      "codeAria": "Authorization code {index}",
+      "saved": "I Have Saved It",
+      "regenerate": "Regenerate",
+      "regenerateConfirm": "Regenerating voids the {n} codes just generated (not distributed yet) and creates a new batch with the same settings.",
+      "regenerated": "Regenerated. The previous batch is now void",
+      "name": "Name",
+      "validUntil": "Valid until",
+      "concurrent": "Max online",
+      "duration": "Session duration"
+    },
+    "notice": {
+      "empty": "No notices",
+      "pending": "{n} rule changes are waiting to be published",
+      "drift": "Live config differs from the published version (config drift)",
+      "unreachable": "The Nginx Agent is unreachable; running status unknown",
+      "unhealthy": "{n} apps are unhealthy",
+      "expiring": "{n} codes expire within 7 days"
+    },
+    "logViewer": {
+      "title": "Log tail",
+      "lines": "Lines",
+      "linesOption": "{n} lines",
+      "follow": "Auto-scroll to bottom",
+      "empty": "No log lines",
+      "refreshed": "Refreshed"
+    },
+    "permission": {
+      "selectAll": "Select all {name}",
+      "empty": "No permissions"
+    },
+    "appPicker": {
+      "searchPlaceholder": "Search apps",
+      "empty": "No apps",
+      "disabled": "Disabled, cannot be selected"
+    },
+    "nginxCard": {
+      "title": "Nginx running",
+      "stopped": "Nginx not running",
+      "unknown": "Nginx status unknown",
+      "pending": "{version} live · {changes}",
+      "noVersion": "No published config yet"
+    },
+    "pendingPill": "{n} pending"
+  }
+}

@@ -13,6 +13,7 @@
   <p class="lead">模块化单体：一个 Django 工程、11 个业务 app、一个公共层。按"模型—序列化—视图—服务"分层，业务规则收敛在服务层，视图只做参数进出与权限声明；应用之间只通过服务层互相调用。</p>
 
   <h2>工程结构</h2>
+  <p>下面是后端工程的内部结构。仓库里代码集中在 <code>src/</code> 下：<code>src/uamp-server</code>（本工程）、<code>src/uamp-web</code>（前端）、<code>src/uamp-nginx-manager</code>（Nginx Agent）、<code>src/deploy</code>（部署文件）；本文路径都相对工程根。</p>
 <pre><code>uamp-server/
 ├── config/
 │   ├── __init__.py                 # 导入 Celery 应用
@@ -269,8 +270,8 @@ class RolePermission(BasePermission):
         if user.is_superuser:
             return True
         required = getattr(view, "required_permissions", {}).get(getattr(view, "action", None))
-        if required is None:                                # 未声明权限点的动作默认只读放行
-            return True
+        if required is None:                                # 未声明的动作只放行安全方法；写操作没有声明权限点一律拒绝
+            return request.method in ("GET", "HEAD", "OPTIONS")
         return any(matches(p, required) for p in user.permission_codes)   # 支持通配匹配</code></pre>
 <pre><code># file: uamp-server/common/permissions/internal.py
 class InternalOnly(BasePermission):
@@ -351,7 +352,8 @@ class InternalOnly(BasePermission):
         <tr><th>任务</th><th>队列</th><th>调度</th><th>说明</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>monitor.dispatch_health_checks</code></td><td>default</td><td>每 <code>health.check_interval_seconds</code>（默认 60 秒）</td><td>为每个启用的应用派发一个检查任务</td></tr>
+        <tr><td><code>monitor.health_tick</code></td><td>default</td><td>每 10 秒</td><td>按系统参数 <code>health.check_interval_seconds</code> 门控：距上一次派发已满检查间隔才投发 <code>dispatch_health_checks</code>，调整间隔不需要重启 beat</td></tr>
+        <tr><td><code>monitor.dispatch_health_checks</code></td><td>default</td><td>由 <code>health_tick</code> 按检查间隔派发（间隔默认 60 秒）</td><td>为每个启用的应用派发一个检查任务</td></tr>
         <tr><td><code>monitor.check_app_health</code></td><td>io</td><td>由上一任务或"立即检查"触发</td><td>探测单个应用并更新摘要、写记录</td></tr>
         <tr><td><code>audit.ship_access_log</code></td><td>io</td><td>每 30 秒</td><td>增量读取并解析 Nginx 访问日志</td></tr>
         <tr><td><code>authorization.expire_sessions</code></td><td>default</td><td>每分钟</td><td>把已过期的 active 会话落库为 expired</td></tr>

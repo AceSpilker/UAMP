@@ -1,0 +1,15 @@
+# pnpm 的项目设置（单包项目也放在这里：pnpm 11 起不再读取 package.json 的 pnpm 字段）
+allowBuilds:
+  # pnpm 10 起默认不执行依赖的安装脚本。下面两个需要装原生二进制，显式放行
+  esbuild: true
+  '@parcel/watcher': true
+
+# 以下由 pnpm 维护：minimumReleaseAge（供应链策略）的放行清单，升级依赖时 pnpm 会自己改写
+minimumReleaseAgeExclude:
+  - '@intlify/core-base@11.4.24'
+  - '@intlify/devtools-types@11.4.24'
+  - '@intlify/message-compiler@11.4.24'
+  - '@intlify/shared@11.4.24'
+  - '@types/node@26.6.11'
+  - vite@8.4.0
+  - vue-i18n@11.4.24

@@ -1,0 +1,207 @@
+# file: deploy/docker-compose.yml
+# UAMP 统一应用管理平台 · Docker Compose 编排
+# 在本目录（deploy/）下执行：docker compose up -d
+# MySQL 与 Redis 不在本编排内：使用平台专用的外部实例，连接信息在 .env 中填写
+name: uamp
+
+x-logging: &default-logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-web-env: &web-env
+  TZ: ${TZ}                                    # 北京时间。五个常驻容器必须一致，见下方"编排中几处写法的用意"
+  DJANGO_SETTINGS_MODULE: config.settings.prod
+  DEBUG: "false"
+  ALLOWED_HOSTS: ${PLATFORM_DOMAIN}
+  PLATFORM_DOMAIN: ${PLATFORM_DOMAIN}        # 平台域名：Origin 校验、发布后探测（经 Nginx 访问 /healthz）使用
+  PLATFORM_ORIGIN: ${PLATFORM_ORIGIN}        # 平台对外地址（协议 + 域名 + 端口），与 CSRF_TRUSTED_ORIGINS 是同一个值
+  CSRF_TRUSTED_ORIGINS: ${PLATFORM_ORIGIN}
+  SECRET_KEY: ${SECRET_KEY}
+  MYSQL_HOST: ${MYSQL_HOST}
+  MYSQL_PORT: ${MYSQL_PORT}
+  MYSQL_DATABASE: ${MYSQL_DATABASE}
+  MYSQL_USER: ${MYSQL_USER}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+  REDIS_URL: ${REDIS_URL}
+  AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER}
+  AGENT_SOCKET: /run/uamp-agent/agent.sock
+  AGENT_TOKEN: ${AGENT_TOKEN}
+  NGINX_INTERNAL_CIDRS: ${EDGE_SUBNET}      # 内部鉴权接口只接受 nginx 的来源网段（edge）
+  # Agent 的硬边界（与传给 nginx-manager 的值相同）：后台的系统参数只能在这个范围内收紧
+  NGINX_UPSTREAM_ALLOWLIST: ${NGINX_UPSTREAM_ALLOWLIST}
+  NGINX_UPSTREAM_DOMAIN_ALLOWLIST: ${NGINX_UPSTREAM_DOMAIN_ALLOWLIST}
+  # 入口端口：代理规则不得指向平台自己的入口地址
+  HTTP_PORT: ${HTTP_PORT:-80}
+  HTTPS_PORT: ${HTTPS_PORT:-443}
+
+services:
+  # ---------- 统一入口：平台独占的 Nginx 容器，与主机上其他服务的 Nginx 互不相干 ----------
+  nginx:
+    image: ${NGINX_IMAGE}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      TZ: ${TZ}                               # 访问日志与错误日志按北京时间记录
+    depends_on:
+      nginx-init:
+        condition: service_completed_successfully   # 片段文件必须先存在；不依赖 web（后端在运行时解析）
+    ports:
+      - "${HTTP_PORT:-80}:80"                       # 宿主机监听端口在 .env 中指定；容器内固定 80 / 443
+      - "${HTTPS_PORT:-443}:443"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 需要代理到宿主机上的进程时，目标可写 host.docker.internal
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./www:/srv/uamp:ro                 # 前端构建产物：uamp-web 的 dist/ 整体
+      - nginx-conf:/etc/nginx/uamp         # 配置片段（目录挂载，Agent 原子替换）
+      - ./logs/nginx:/var/log/uamp           # 绑定挂载：宿主机 logrotate 直接轮转这里的文件
+      - nginx-run:/run/uamp
+    networks: [edge, apps]
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------- 首次部署时写入占位配置片段；每次启动都会运行，片段已存在时不做任何事 ----------
+  nginx-init:
+    image: ${NGINX_IMAGE}
+    restart: "no"
+    network_mode: "none"                  # 不需要网络；不声明的话编排会额外创建一个自动分配网段的 default 网络
+    read_only: true
+    cap_drop: [ALL]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        f=/etc/nginx/uamp/uamp.conf
+        if [ ! -s "$$f" ]; then
+          printf '# UAMP 配置片段尚未发布。\n# 首次发布后由 Agent 原子替换本文件。\n' > "$$f.tmp" && mv -f "$$f.tmp" "$$f"
+          echo "已写入占位片段 $$f"
+        else
+          echo "配置片段已存在，跳过"
+        fi
+    volumes:
+      - nginx-conf:/etc/nginx/uamp
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+  # ---------- Nginx Agent：nginx 的边车，不接入网络 ----------
+  nginx-manager:
+    build:
+      context: ../uamp-nginx-manager
+      args: { NGINX_IMAGE: "${NGINX_IMAGE}" }
+    image: uamp-nginx-manager:${RELEASE_TAG}
+    restart: unless-stopped
+    pid: "service:nginx"                    # 共享 nginx 的进程命名空间
+    network_mode: "none"                    # 不接入任何网络，只通过 Unix socket 通信
+    depends_on: [nginx]
+    environment:
+      UAMP_AGENT_TOKEN: ${AGENT_TOKEN}
+      TZ: ${TZ}                               # 审计日志按北京时间记录
+      UAMP_AGENT_SOCKET: /run/uamp-agent/agent.sock
+      UAMP_AGENT_SOCKET_GID: "1000"         # 允许连接 socket 的用户组（web / worker 的属组）
+      UAMP_UPSTREAM_ALLOWLIST: ${NGINX_UPSTREAM_ALLOWLIST}
+      UAMP_UPSTREAM_DOMAIN_ALLOWLIST: ${NGINX_UPSTREAM_DOMAIN_ALLOWLIST}
+    volumes:
+      - nginx-conf:/etc/nginx/uamp                        # 读写：发布配置片段（必须按目录挂载）
+      - ./logs/nginx:/var/log/uamp:ro                    # 只读：重载后验证时扫描 error.log
+      - nginx-run:/run/uamp:ro                            # 只读：读取 nginx.pid
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro       # 只读：暂存校验时复制整棵配置树
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - agent-state:/var/lib/uamp-nginx-manager           # 读写：历史、暂存、审计日志
+      - agent-sock:/run/uamp-agent                        # 读写：socket 目录（与 web / worker 共享）
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]         # nginx -t 会创建临时目录并 chown 给 nginx 用户，这两处必须可写
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]          # 写共享卷中的文件、设置 socket 属组、创建临时目录
+    security_opt: ["no-new-privileges:true"]
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os, sys; sys.exit(0 if os.path.exists('/run/uamp-agent/agent.sock') else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # ---------- 平台后端（三个服务都经 apps 网络访问外部的 MySQL 与 Redis） ----------
+  web:
+    build:
+      context: ../uamp-server
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment: *web-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 连通性预检与 Nginx 使用同一个宿主机地址
+    volumes:
+      - agent-sock:/run/uamp-agent          # 调用 Agent
+    networks:
+      edge:
+        aliases: [uamp-web]             # 只在 edge 网络上可解析：Nginx 必须经 edge 访问后端，内部鉴权接口据此识别来源
+      apps:
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "worker", "-Q", "default,io", "-c", "4", "--max-tasks-per-child=200", "-l", "INFO"]
+    environment: *web-env
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # 健康检查与 Nginx 使用同一个宿主机地址
+    volumes:
+      - ./logs/nginx:/var/log/uamp:ro      # 采集 Nginx 访问日志
+      - agent-sock:/run/uamp-agent
+    networks: [apps]                       # 健康检查需要直达应用目标，同时访问 MySQL 与 Redis
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+  beat:
+    image: uamp-server:${RELEASE_TAG}
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "beat", "-l", "INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment: *web-env
+    networks: [apps]                       # 只访问 MySQL 与 Redis
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+  # ---------- 迁移专用：带发布账号的数据库凭据。平时不启动，只在部署与升级时用 run 调起 ----------
+  migrate:
+    image: uamp-server:${RELEASE_TAG}
+    profiles: ["ops"]                  # docker compose up -d 不会启动它，发布账号的凭据因此不进入任何常驻容器
+    environment:
+      <<: *web-env                     # 其余配置与 web 相同，只把数据库账号换成发布账号
+      MYSQL_USER: ${MYSQL_DDL_USER}
+      MYSQL_PASSWORD: ${MYSQL_DDL_PASSWORD}
+    command: ["python", "manage.py", "migrate"]
+    networks: [apps]                   # 只访问 MySQL
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  nginx-conf:
+  nginx-run:
+  agent-state:
+  agent-sock:
+
+networks:
+  edge:                                     # nginx ↔ web；固定网段，内部鉴权接口据此识别来源
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET}
+  apps:                                     # nginx / web / worker ↔ 接入应用，以及后端访问外部的 MySQL 与 Redis；固定网段，便于给应用容器分配固定 IP
+    ipam:
+      config:
+        - subnet: ${APPS_SUBNET}

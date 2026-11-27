@@ -1,0 +1,60 @@
+{
+  "portal": {
+    "verify": {
+      "title": "授权验证",
+      "subtitle": "请输入管理员发给你的授权码",
+      "codeLabel": "授权码",
+      "placeholder": "UAMP-XXXXX-XXXXX-XXXXX",
+      "submit": "进入应用门户",
+      "submitting": "验证中…",
+      "help": "没有授权码？请联系平台管理员获取",
+      "heroTitle": "一个授权码，进入全部已授权应用",
+      "heroSub": "验证通过后打开应用门户。会话持续使用会自动续期，期间对每个应用的访问都会被记录。",
+      "feat1": "一次验证",
+      "feat1Desc": "不用逐个记每个应用的账号",
+      "feat2": "按需授权",
+      "feat2Desc": "只看得到被授权的应用",
+      "feat3": "全程留痕",
+      "feat3Desc": "每次访问都有记录可查"
+    },
+    "home": {
+      "hello": "你好，{name}",
+      "helloSub": "当前授权码可访问 {apps} · 会话时长 {duration}，持续使用会自动续期",
+      "onlyAuthorized": "只显示已授权的应用",
+      "searchPlaceholder": "搜索应用",
+      "openApp": "进入应用",
+      "openAppAria": "打开应用 {name}",
+      "openAdmin": "在新标签页打开管理后台",
+      "noMatch": "没有匹配的应用",
+      "noApps": "当前授权码暂无可访问的应用，请联系管理员",
+      "logoutTitle": "退出登录",
+      "logoutConfirm": "退出后需要重新输入授权码才能进入，确定退出吗？",
+      "logoutButton": "退出"
+    },
+    "session": {
+      "title": "会话信息",
+      "open": "打开会话信息",
+      "online": "在线",
+      "loggedInAt": "登录时间",
+      "duration": "会话时长",
+      "durationValue": "{duration}（管理员为该授权码设置）",
+      "remaining": "剩余时间",
+      "remainingShort": "剩 {time}",
+      "ip": "来源 IP",
+      "device": "设备",
+      "apps": "可访问应用",
+      "appsValue": "{count}（{groups}）",
+      "groupCount": "{name} {count}",
+      "renewHint": "持续使用会自动续期，不需要手动操作",
+      "back": "返回门户",
+      "expiringTitle": "会话即将到期",
+      "expiringText": "剩余不足 5 分钟，继续使用会自动续期",
+      "expiresAt": "到期时间"
+    },
+    "forbidden": "你没有访问该应用的权限，请联系管理员",
+    "reason": {
+      "expired": "会话已超时，请重新验证",
+      "failed": "无法确认会话状态，请重新验证"
+    }
+  }
+}
