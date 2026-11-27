@@ -465,6 +465,9 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_pass_request_body off;
+        # Host 必须回填平台域名：上游是容器名，不带 Host 会被后端 ALLOWED_HOSTS 拒成 400，
+        # auth_request 对非 401/403 一律按 500 处理
+        proxy_set_header Host $http_host;
         proxy_set_header Content-Length "";
         proxy_set_header X-Original-URI $request_uri;
         proxy_set_header X-Original-Method $request_method;

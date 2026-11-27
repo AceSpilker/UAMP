@@ -30,6 +30,8 @@ x-web-env: &web-env
   # Agent 的硬边界（与传给 nginx-manager 的值相同）：后台的系统参数只能在这个范围内收紧
   NGINX_UPSTREAM_ALLOWLIST: ${NGINX_UPSTREAM_ALLOWLIST}
   NGINX_UPSTREAM_DOMAIN_ALLOWLIST: ${NGINX_UPSTREAM_DOMAIN_ALLOWLIST}
+  # 采集任务读取的访问日志文件：nginx 容器把 JSON 日志写进共享目录，worker 只读
+  NGINX_ACCESS_LOG_PATH: ${NGINX_ACCESS_LOG_PATH:-/var/log/uamp/uamp-access.json}
   # 入口端口：代理规则不得指向平台自己的入口地址
   HTTP_PORT: ${HTTP_PORT:-80}
   HTTPS_PORT: ${HTTPS_PORT:-443}
@@ -148,7 +150,8 @@ services:
     logging: *default-logging
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      # 探活请求必须带平台 Host：生产 ALLOWED_HOSTS 不含 127.0.0.1，裸打本地会被 DisallowedHost 拒成 400
+      test: ["CMD", "python", "-c", "import os, urllib.request as u; r = u.Request('http://127.0.0.1:8000/healthz', headers={'Host': os.environ['PLATFORM_DOMAIN']}); u.urlopen(r, timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 3
