@@ -62,19 +62,28 @@ export async function confirm(opt: ConfirmOptions): Promise<boolean> {
 /**
  * 把第一个可见的字段级错误滚动进视野并聚焦（提交校验失败后调用，帮助用户定位到出错字段）。
  * 覆盖三类红字：Element Plus 的 el-form-item__error、Vant 的 van-field__error-message、
- * 表单页手写的 .rule-form__err / .cfp__err。没有可见错误时什么也不做。
+ * 表单页手写的 .rule-form__err / .cfp__err。
+ * 组件库的红字节点在当前刷新之后的下一帧才插入 DOM，所以按帧重试一小会儿，找到就滚动并聚焦。
  */
 export function revealFirstError() {
-  const el = [
-    ...document.querySelectorAll<HTMLElement>(
-      '.el-form-item__error, .van-field__error-message, .rule-form__err, .cfp__err',
-    ),
-  ].find((node) => (node.textContent || '').trim() && node.offsetParent !== null)
-  if (!el) return
-  el.scrollIntoView({block: 'center', behavior: 'smooth'})
-  // 顺手把焦点挪到出错的输入框（只聚焦不弹键盘：移动端等用户点了再弹）
-  const field = el
-    .closest('.el-form-item, .van-field, .rule-form__field, .cfgv')
-    ?.querySelector('input, textarea')
-  ;(field as HTMLElement | null)?.focus({preventScroll: true})
+  const find = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        '.el-form-item__error, .van-field__error-message, .rule-form__err, .cfp__err',
+      ),
+    ].find((node) => (node.textContent || '').trim() && node.offsetParent !== null)
+  const step = (left: number) => {
+    const el = find()
+    if (el) {
+      el.scrollIntoView({block: 'center', behavior: 'smooth'})
+      // 顺手把焦点挪到出错的输入框（只聚焦不弹键盘：移动端等用户点了再弹）
+      const field = el
+        .closest('.el-form-item, .van-field, .rule-form__field, .cfgv')
+        ?.querySelector('input, textarea')
+      ;(field as HTMLElement | null)?.focus({preventScroll: true})
+      return
+    }
+    if (left > 0) requestAnimationFrame(() => step(left - 1))
+  }
+  requestAnimationFrame(() => step(30))
 }

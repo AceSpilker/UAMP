@@ -1,6 +1,6 @@
 // 配置历史版本的全部逻辑：成功版本的列表、版本内容查看、任意两版本对比（内容逐行 + 规则级变更）、回滚。
 // 回滚与发布共用同一套失败处理（publishErrors）。不引用任何组件库。
-import {computed, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import type {ComputedRef, Ref, WritableComputedRef} from 'vue'
 import {nginxApi} from '@/api/admin/nginx'
 import {useListPage} from '@/composables/useListPage'
@@ -236,6 +236,11 @@ export function useHistoryPage(): HistoryPageState {
       rollbackBusyId.value = null
     }
   }
+
+  // 挂载即加载列表：其余列表页都有这一步，唯独本页漏了，导致进入页面永远是空列表
+  onMounted(() => {
+    void list.load()
+  })
 
   return {
     query: list.query,

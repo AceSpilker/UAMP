@@ -65,12 +65,12 @@ function fieldSummary(change: Change): string {
       <el-table-column :label="t('proxy.history.col.size')" width="100">
         <template #default="{row}">{{ state.sizeText(row.content_size) }}</template>
       </el-table-column>
-      <el-table-column :label="t('proxy.history.col.time')" width="190" show-overflow-tooltip>
+      <el-table-column :label="t('proxy.history.col.time')" min-width="190" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ row.published_at || '—' }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('proxy.history.col.by')" width="120" show-overflow-tooltip>
+      <el-table-column :label="t('proxy.history.col.by')" min-width="120" show-overflow-tooltip>
         <template #default="{row}">{{ row.created_by_name || '—' }}</template>
       </el-table-column>
       <el-table-column :label="t('proxy.history.col.current')" width="100" align="center">
@@ -246,11 +246,10 @@ function fieldSummary(change: Change): string {
 }
 
 .his-pc__content {
-  min-height: 240px;
-  max-height: 640px;
+  // 随抽屉高度撑满：短内容留白由抽屉兜底，长内容由抽屉 body 唯一滚动容器滚动
+  min-height: 100%;
   margin: 0;
   padding: 12px 14px;
-  overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid #e6e9f7;
   border-radius: 12px;

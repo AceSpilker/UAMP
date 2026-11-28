@@ -104,7 +104,12 @@ body .el-dialog.is-align-center {
   padding: 16px 20px;
 }
 
-// DetailDrawer：详情内容的留白
+// DetailDrawer：详情内容的留白；包裹层拉伸占满 body 高度——
+// 短内容也撑满抽屉（"高度没有撑满"），长内容交给 body 唯一滚动容器
 .el-drawer.u-drawer .detail-drawer__content {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  min-height: 100%;
   padding: 16px 20px 20px;
 }
