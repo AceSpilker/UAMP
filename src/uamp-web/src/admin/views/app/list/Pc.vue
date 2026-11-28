@@ -22,6 +22,13 @@ const state = useViewProps(props)
 /** 协议取值（协议字面量，不是界面文案） */
 const schemes: TargetScheme[] = ['http', 'https']
 
+/** 路径列的悬浮全文：接入路径 → 目标地址（:// 必须放在脚本里拼，模板属性里的该序列会破坏 vue-tsc 的解析） */
+function targetText(row: Application): string {
+  const path = row.access_path ?? '—'
+  if (!row.target_host) return path
+  return `${path} → ${row.target_scheme}://${row.target_host}:${row.target_port}`
+}
+
 type RowActionKey = 'probe' | 'enable' | 'disable' | 'check' | 'delete'
 
 interface RowAction {
@@ -129,26 +136,35 @@ function runRow(key: RowActionKey, row: Application) {
 
       <el-table-column :label="t('app.list.col.app')" min-width="210">
         <template #default="{row}">
-          <span class="cell-app">
-            <AppIcon :icon="row.icon" :name="row.name" size="sm" />
-            <span class="cell-lines">
-              <b>{{ row.name }}</b>
-              <i class="u-mono">{{ row.code }}</i>
+          <el-tooltip :content="`${row.name}（${row.code}）`" placement="top" :show-after="200">
+            <span class="cell-app">
+              <AppIcon :icon="row.icon" :name="row.name" size="sm" />
+              <span class="cell-lines">
+                <b>{{ row.name }}</b>
+                <i class="u-mono">{{ row.code }}</i>
+              </span>
             </span>
-          </span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="t('app.list.col.path')" min-width="170">
         <template #default="{row}">
-          <span class="cell-lines">
-            <code class="u-mono">{{ row.access_path ?? '—' }}</code>
-            <i v-if="row.target_host" class="u-mono">
-              {{ row.target_scheme }}://{{ row.target_host }}:{{ row.target_port }}
-            </i>
-          </span>
+          <el-tooltip
+            :content="targetText(row as Application)"
+            :disabled="!row.target_host"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="cell-lines">
+              <code class="u-mono">{{ row.access_path ?? '—' }}</code>
+              <i v-if="row.target_host" class="u-mono">
+                {{ row.target_scheme }}://{{ row.target_host }}:{{ row.target_port }}
+              </i>
+            </span>
+          </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.list.col.group')" min-width="100">
+      <el-table-column :label="t('app.list.col.group')" min-width="100" show-overflow-tooltip>
         <template #default="{row}">{{ row.group_name || t('app.group.ungrouped') }}</template>
       </el-table-column>
       <el-table-column :label="t('app.list.col.config')" width="96">

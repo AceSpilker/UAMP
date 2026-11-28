@@ -116,23 +116,27 @@ const paramsText = computed(() => {
       <span />
     </template>
 
-    <el-table-column :label="t('system.operationLog.col.time')" width="165">
+    <el-table-column :label="t('system.operationLog.col.time')" width="190" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ formatDateTime(row.created_at, true) }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('system.operationLog.col.admin')" width="110">
+    <el-table-column :label="t('system.operationLog.col.admin')" width="110" show-overflow-tooltip>
       <template #default="{row}">{{ state.adminText(asLog(row)) }}</template>
     </el-table-column>
     <el-table-column :label="t('system.operationLog.col.module')" width="96">
       <template #default="{row}">{{ state.moduleLabel(asLog(row).module) }}</template>
     </el-table-column>
-    <el-table-column :label="t('system.operationLog.col.action')" min-width="150">
+    <el-table-column
+      :label="t('system.operationLog.col.action')"
+      min-width="150"
+      show-overflow-tooltip
+    >
       <template #default="{row}">
         <span class="u-mono">{{ row.action }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('system.operationLog.col.target')" width="130">
+    <el-table-column :label="t('system.operationLog.col.target')" width="130" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ state.targetText(asLog(row)) }}</span>
       </template>
@@ -149,7 +153,7 @@ const paramsText = computed(() => {
         <StatusTag v-bind="statusProps('result', row.result)" />
       </template>
     </el-table-column>
-    <el-table-column :label="t('system.operationLog.col.ip')" width="130">
+    <el-table-column :label="t('system.operationLog.col.ip')" width="130" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ row.ip || '—' }}</span>
       </template>

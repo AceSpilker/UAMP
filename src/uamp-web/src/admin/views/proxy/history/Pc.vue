@@ -65,7 +65,7 @@ function fieldSummary(change: Change): string {
       <el-table-column :label="t('proxy.history.col.size')" width="100">
         <template #default="{row}">{{ state.sizeText(row.content_size) }}</template>
       </el-table-column>
-      <el-table-column :label="t('proxy.history.col.time')" width="160">
+      <el-table-column :label="t('proxy.history.col.time')" width="190" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ row.published_at || '—' }}</span>
         </template>
@@ -169,10 +169,16 @@ function fieldSummary(change: Change): string {
               <li v-for="(c, i) in state.diffChanges" :key="i">
                 <StatusTag v-bind="statusProps('change', c.type)" />
                 <span class="u-mono">{{ c.access_path }}</span>
-                <span class="his-pc__change-desc">
-                  {{ c.app_code
-                  }}<template v-if="fieldSummary(c)"> · {{ fieldSummary(c) }}</template>
-                </span>
+                <el-tooltip
+                  :content="`${c.app_code}${fieldSummary(c) ? ` · ${fieldSummary(c)}` : ''}`"
+                  placement="top"
+                  :show-after="200"
+                >
+                  <span class="his-pc__change-desc">
+                    {{ c.app_code
+                    }}<template v-if="fieldSummary(c)"> · {{ fieldSummary(c) }}</template>
+                  </span>
+                </el-tooltip>
               </li>
             </ul>
           </div>

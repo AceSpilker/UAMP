@@ -155,15 +155,21 @@ function sessionRange(row: AuthUsage): string {
         </el-button>
       </template>
 
-      <el-table-column :label="t('auth.usage.col.time')" width="160">
+      <el-table-column :label="t('auth.usage.col.time')" width="165" show-overflow-tooltip>
         <template #default="{row}">{{ formatDateTime(row.created_at) }}</template>
       </el-table-column>
       <el-table-column :label="t('auth.usage.col.code')" min-width="160">
         <template #default="{row}">
-          <span class="cell-lines">
-            <b>{{ row.code_name || '—' }}</b>
-            <i class="u-mono">{{ row.code_hint }}</i>
-          </span>
+          <el-tooltip
+            :content="`${row.code_name || '—'}（${row.code_hint}）`"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="cell-lines">
+              <b>{{ row.code_name || '—' }}</b>
+              <i class="u-mono">{{ row.code_hint }}</i>
+            </span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="t('auth.usage.col.result')" width="90">
@@ -171,7 +177,7 @@ function sessionRange(row: AuthUsage): string {
           <StatusTag v-bind="resultProps(row as AuthUsage)" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('auth.usage.col.reason')" min-width="160">
+      <el-table-column :label="t('auth.usage.col.reason')" min-width="160" show-overflow-tooltip>
         <template #default="{row}">
           <span v-if="row.reason !== null" class="usage__reason">{{
             state.reasonText(row.reason)
@@ -179,7 +185,7 @@ function sessionRange(row: AuthUsage): string {
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('auth.usage.col.ip')" width="130">
+      <el-table-column :label="t('auth.usage.col.ip')" width="130" show-overflow-tooltip>
         <template #default="{row}">
           <code class="u-mono">{{ row.ip }}</code>
         </template>
@@ -199,10 +205,17 @@ function sessionRange(row: AuthUsage): string {
       </el-table-column>
       <el-table-column :label="t('auth.usage.col.session')" min-width="210">
         <template #default="{row}">
-          <span v-if="row.session_id" class="cell-lines">
-            <b class="u-mono">{{ row.session_id }}</b>
-            <i>{{ sessionRange(row as AuthUsage) }}</i>
-          </span>
+          <el-tooltip
+            v-if="row.session_id"
+            :content="`${row.session_id} · ${sessionRange(row as AuthUsage)}`"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="cell-lines">
+              <b class="u-mono">{{ row.session_id }}</b>
+              <i>{{ sessionRange(row as AuthUsage) }}</i>
+            </span>
+          </el-tooltip>
           <span v-else>—</span>
         </template>
       </el-table-column>

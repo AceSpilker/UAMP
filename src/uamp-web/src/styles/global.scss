@@ -1,5 +1,6 @@
 // 全局样式：在 main.ts 里引入一次（先 theme.scss，后这里）。
 @use 'breakpoints' as *;
+@use 'overlays';
 
 :root {
   --u-font: -apple-system, blinkmacsystemfont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
@@ -113,6 +114,10 @@ html {
 
   // 横竖屏切换时系统不要自行调整字号
   text-size-adjust: 100%;
+
+  // 滚动时闪烁的候选之一：滚动条出现/消失引起宽度跳动。固定预留滚动条的位置，
+  // 内容宽度不随可滚动性变化（macOS 叠层滚动条上无副作用，Windows 经典滚动条上消除跳动）
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -208,4 +213,29 @@ img {
 .u-muted {
   font-size: 12.5px;
   color: var(--u-text-3);
+}
+
+/* 单行截断（体验问题 9/10/11 的全局部分）：容器宽读出来就一行，放不下以省略号结尾。
+   悬浮提示的统一模式：截断的元素外面包一层 el-tooltip（content 绑同一个文本），
+   或者表格列直接用 show-overflow-tooltip（表格内全局已 nowrap，见下）。
+   只有这一行内容需要省略号时用它；整段文本要限行数时自己写 -webkit-line-clamp。 */
+.u-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- 表格：全局默认不换行（体验问题 9/10/11） ---------- */
+
+/* 列表里的长文本一律单行截断，不再把行高撑乱。悬浮看全文由列上的
+   show-overflow-tooltip 负责（页面加列时对文本列统一加上）；
+   确实需要换行的表格（如日志详情）给 el-table 挂 .u-table--wrap 退回默认。 */
+body .el-table .el-table__cell .cell {
+  white-space: nowrap;
+}
+
+body .el-table.u-table--wrap .el-table__cell .cell {
+  white-space: normal;
+  word-break: break-all;
 }

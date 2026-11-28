@@ -97,10 +97,16 @@ function groupAllProps(group: AssignTreeGroup) {
               <span class="assign__tile" aria-hidden="true"
                 ><el-icon><Key /></el-icon
               ></span>
-              <span class="assign__item-text">
-                <b>{{ row.name }}</b>
-                <i class="u-mono">{{ row.code_hint }}</i>
-              </span>
+              <el-tooltip
+                :content="`${row.name}（${row.code_hint}）`"
+                placement="top"
+                :show-after="200"
+              >
+                <span class="assign__item-text">
+                  <b>{{ row.name }}</b>
+                  <i class="u-mono">{{ row.code_hint }}</i>
+                </span>
+              </el-tooltip>
               <StatusTag v-bind="codeStatusProps(row)" />
             </li>
           </template>
@@ -113,10 +119,16 @@ function groupAllProps(group: AssignTreeGroup) {
               @click="state.selectApp(row.id)"
             >
               <AppIcon :icon="row.icon" :name="row.name" size="sm" />
-              <span class="assign__item-text">
-                <b>{{ row.name }}</b>
-                <i class="u-mono">{{ row.access_path ?? row.code }}</i>
-              </span>
+              <el-tooltip
+                :content="`${row.name}（${row.access_path ?? row.code}）`"
+                placement="top"
+                :show-after="200"
+              >
+                <span class="assign__item-text">
+                  <b>{{ row.name }}</b>
+                  <i class="u-mono">{{ row.access_path ?? row.code }}</i>
+                </span>
+              </el-tooltip>
               <StatusTag v-bind="appActiveProps(row)" />
             </li>
           </template>
@@ -178,10 +190,16 @@ function groupAllProps(group: AssignTreeGroup) {
               :model-value="state.isCodeChecked(row.id)"
               @change="state.toggleCode(row.id)"
             />
-            <span class="assign__item-text">
-              <b>{{ row.name }}</b>
-              <i class="u-mono">{{ row.code_hint }}</i>
-            </span>
+            <el-tooltip
+              :content="`${row.name}（${row.code_hint}）`"
+              placement="top"
+              :show-after="200"
+            >
+              <span class="assign__item-text">
+                <b>{{ row.name }}</b>
+                <i class="u-mono">{{ row.code_hint }}</i>
+              </span>
+            </el-tooltip>
             <StatusTag v-bind="codeStatusProps(row)" />
             <span class="assign__code-online">
               {{ t('auth.assign.onlineOf', {n: row.online_sessions}) }}

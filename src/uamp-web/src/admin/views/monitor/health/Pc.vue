@@ -104,14 +104,20 @@ const asApp = (row: unknown) => row as AppHealth
         >
           <el-table-column :label="t('monitor.health.col.app')" min-width="230">
             <template #default="{row}">
-              <span class="hp__app">
-                <AppIcon :icon="row.icon" :name="row.name" size="sm" />
-                <span class="hp__app-text">
-                  <b>{{ row.name }}</b>
-                  <i class="u-mono">{{ row.app_code }}</i>
-                  <i v-if="row.url" class="u-mono hp__app-url">{{ row.url }}</i>
+              <el-tooltip
+                :content="`${row.name}（${row.app_code}）${row.url ? ` ${row.url}` : ''}`"
+                placement="top"
+                :show-after="200"
+              >
+                <span class="hp__app">
+                  <AppIcon :icon="row.icon" :name="row.name" size="sm" />
+                  <span class="hp__app-text">
+                    <b class="u-ellipsis">{{ row.name }}</b>
+                    <i class="u-mono">{{ row.app_code }}</i>
+                    <i v-if="row.url" class="u-mono hp__app-url">{{ row.url }}</i>
+                  </span>
                 </span>
-              </span>
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column :label="t('monitor.health.col.status')" width="120">
@@ -134,13 +140,14 @@ const asApp = (row: unknown) => row as AppHealth
           </el-table-column>
           <el-table-column :label="t('monitor.health.col.latency')" min-width="170">
             <template #default="{row}">
-              <span
+              <el-tooltip
                 v-if="row.status === 'unhealthy' && row.last_error"
-                class="hp__lat-err"
-                :title="row.last_error"
+                :content="row.last_error"
+                placement="top"
+                :show-after="200"
               >
-                {{ row.last_error }}
-              </span>
+                <span class="hp__lat-err">{{ row.last_error }}</span>
+              </el-tooltip>
               <span v-else class="hp__lat">
                 <el-progress
                   :percentage="state.latencyPercent(row.last_latency_ms)"

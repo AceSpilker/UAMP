@@ -48,8 +48,13 @@ async function cancel() {
 </script>
 
 <template>
+  <!-- u-drawer：全局统一的抽屉骨架（styles/_overlays.scss）。
+       滚动只发生在 .el-drawer__body 一层（高度由 Grid 行锁定，滚轮直接滚动）；
+       按钮走 el-drawer 原生 #footer 槽，固定在抽屉底部。
+       注意：el-drawer 的根是 Teleport，自身模板的 scoped 样式够不到抽屉内部，
+       所有抽屉内部样式必须写在全局（:deep 在这里实际不生效）。 -->
   <el-drawer
-    class="form-drawer"
+    class="form-drawer u-drawer"
     :model-value="modelValue"
     :title="title"
     :size="width"
@@ -62,60 +67,13 @@ async function cancel() {
     <div class="form-drawer__body">
       <slot />
     </div>
-    <div class="form-drawer__footer">
+    <template #footer>
       <slot name="footer">
         <el-button :disabled="saving" @click="cancel">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" :loading="saving" @click="emit('submit')">{{
           t('common.save')
         }}</el-button>
       </slot>
-    </div>
+    </template>
   </el-drawer>
 </template>
-
-<style scoped lang="scss">
-.form-drawer {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto; // 字段区滚动 + 底部按钮固定；字段少时按钮也贴着底
-  height: 100%;
-
-  :deep(.el-drawer__header) {
-    margin-bottom: 0;
-    padding: 18px 20px 12px;
-    border-bottom: 1px solid #eef0f8;
-
-    .el-drawer__title {
-      font-size: 16px;
-      font-weight: 700;
-    }
-  }
-
-  :deep(.el-drawer__body) {
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
-  }
-}
-
-.form-drawer__body {
-  min-height: 0;
-  padding: 16px 20px;
-  overflow: auto;
-  overscroll-behavior: contain; // 滚到头时不带动后面的页面
-}
-
-.form-drawer__footer {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: max-content;
-  justify-content: end;
-  gap: 10px;
-  padding: 12px 20px;
-  border-top: 1px solid #eef0f8;
-  background: rgb(255 255 255 / 94%);
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-</style>

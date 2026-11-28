@@ -163,10 +163,16 @@ function endReasonProps(session: SessionInfo) {
 
       <el-table-column :label="t('auth.code.col.name')" min-width="150">
         <template #default="{row}">
-          <span class="cell-lines">
-            <b>{{ row.name }}</b>
-            <i v-if="row.remark">{{ row.remark }}</i>
-          </span>
+          <el-tooltip
+            :content="`${row.name}${row.remark ? `（${row.remark}）` : ''}`"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="cell-lines">
+              <b>{{ row.name }}</b>
+              <i v-if="row.remark">{{ row.remark }}</i>
+            </span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="t('auth.code.col.code')" min-width="150">
@@ -190,7 +196,7 @@ function endReasonProps(session: SessionInfo) {
           <StatusTag v-bind="statusProps('code', row.status)" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('auth.code.col.validUntil')" min-width="170">
+      <el-table-column :label="t('auth.code.col.validUntil')" min-width="170" show-overflow-tooltip>
         <template #default="{row}">{{ validUntil(row as AuthCode) }}</template>
       </el-table-column>
       <el-table-column :label="t('auth.code.col.duration')" width="100">
@@ -219,10 +225,16 @@ function endReasonProps(session: SessionInfo) {
       </el-table-column>
       <el-table-column :label="t('app.field.created')" width="150">
         <template #default="{row}">
-          <span class="cell-lines">
-            <b>{{ row.created_by }}</b>
-            <i>{{ formatDateTime(row.created_at) }}</i>
-          </span>
+          <el-tooltip
+            :content="`${row.created_by}（${formatDateTime(row.created_at)}）`"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="cell-lines">
+              <b>{{ row.created_by }}</b>
+              <i>{{ formatDateTime(row.created_at) }}</i>
+            </span>
+          </el-tooltip>
         </template>
       </el-table-column>
 
@@ -601,7 +613,7 @@ function endReasonProps(session: SessionInfo) {
           :empty-text="t('common.noData')"
           max-height="520"
         >
-          <el-table-column :label="t('auth.code.col.ip')" width="120">
+          <el-table-column :label="t('auth.code.col.ip')" width="120" show-overflow-tooltip>
             <template #default="{row}">
               <code class="u-mono">{{ row.ip }}</code>
             </template>
@@ -619,13 +631,13 @@ function endReasonProps(session: SessionInfo) {
               <span v-else>{{ row.device }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('auth.code.col.loginAt')" width="150">
+          <el-table-column :label="t('auth.code.col.loginAt')" width="165" show-overflow-tooltip>
             <template #default="{row}">{{ formatDateTime(row.created_at) }}</template>
           </el-table-column>
-          <el-table-column :label="t('auth.code.col.lastSeen')" width="150">
+          <el-table-column :label="t('auth.code.col.lastSeen')" width="165" show-overflow-tooltip>
             <template #default="{row}">{{ formatDateTime(row.last_seen_at) }}</template>
           </el-table-column>
-          <el-table-column :label="t('auth.code.col.expiresAt')" width="150">
+          <el-table-column :label="t('auth.code.col.expiresAt')" width="165" show-overflow-tooltip>
             <template #default="{row}">{{ formatDateTime(row.expires_at) }}</template>
           </el-table-column>
           <el-table-column :label="t('auth.code.col.endReason')" width="130">

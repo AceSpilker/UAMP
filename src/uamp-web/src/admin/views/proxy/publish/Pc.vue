@@ -130,12 +130,12 @@ function asRow(row: unknown): HistoryItem {
       <el-table-column :label="t('proxy.publish.col.operator')" width="110" show-overflow-tooltip>
         <template #default="{row}">{{ row.created_by_name || '—' }}</template>
       </el-table-column>
-      <el-table-column :label="t('proxy.publish.col.start')" width="160">
+      <el-table-column :label="t('proxy.publish.col.start')" width="190" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ row.created_at }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('proxy.publish.col.finish')" width="160">
+      <el-table-column :label="t('proxy.publish.col.finish')" width="190" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ row.published_at || t('proxy.publish.notFinished') }}</span>
         </template>

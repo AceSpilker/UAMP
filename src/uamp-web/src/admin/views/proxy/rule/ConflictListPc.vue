@@ -24,7 +24,9 @@ const s = useViewProps(props).state
         <li v-for="(c, i) in s.conflicts" :key="i" class="conflict-pc__item">
           <StatusTag v-bind="statusProps('conflict', c.type)" />
           <span class="u-mono">{{ c.access_path }}</span>
-          <span class="conflict-pc__msg">{{ c.message }}</span>
+          <el-tooltip :content="c.message" placement="top" :show-after="200">
+            <span class="conflict-pc__msg">{{ c.message }}</span>
+          </el-tooltip>
         </li>
       </ul>
     </template>

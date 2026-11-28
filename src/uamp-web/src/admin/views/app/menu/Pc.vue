@@ -71,7 +71,9 @@ function onPreviewChange(value: unknown) {
                 {{ t('app.group.moveDown') }}
               </el-button>
               <AppIcon :icon="g.icon" :name="g.name" size="sm" />
-              <b class="amenu__group-name">{{ g.name }}</b>
+              <el-tooltip :content="g.name" :disabled="!g.name" placement="top" :show-after="200">
+                <b class="amenu__group-name">{{ g.name }}</b>
+              </el-tooltip>
               <el-tag size="small" effect="plain" round>{{
                 t('common.count.apps', {n: g.apps.length})
               }}</el-tag>
@@ -89,10 +91,12 @@ function onPreviewChange(value: unknown) {
                 {{ t('app.group.moveDown') }}
               </el-button>
               <AppIcon :icon="a.icon" :name="a.name" size="sm" />
-              <span class="amenu__row-text">
-                <b>{{ a.name }}</b>
-                <i class="u-mono">{{ a.code }}</i>
-              </span>
+              <el-tooltip :content="`${a.name}（${a.code}）`" placement="top" :show-after="200">
+                <span class="amenu__row-text">
+                  <b>{{ a.name }}</b>
+                  <i class="u-mono">{{ a.code }}</i>
+                </span>
+              </el-tooltip>
               <el-select
                 size="small"
                 class="amenu__row-select"
@@ -155,7 +159,9 @@ function onPreviewChange(value: unknown) {
               <div class="amenu__pgrid">
                 <div v-for="a in g.apps" :key="a.id" class="amenu__pcard">
                   <AppIcon :icon="a.icon" :name="a.name" size="lg" round />
-                  <b>{{ a.name }}</b>
+                  <el-tooltip :content="`${a.name}（${a.code}）`" placement="top" :show-after="200">
+                    <b>{{ a.name }}</b>
+                  </el-tooltip>
                   <code class="u-mono">{{ a.code }}</code>
                 </div>
               </div>

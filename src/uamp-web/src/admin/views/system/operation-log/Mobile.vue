@@ -404,13 +404,17 @@ const paramsText = computed(() => {
       overflow: hidden;
       font-size: 14px;
       font-weight: 700;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
 
     i {
+      overflow: hidden;
       font-size: 11.5px;
       font-style: normal;
       color: var(--u-text-3);
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
   }
 
@@ -436,9 +440,11 @@ const paramsText = computed(() => {
 
     b {
       min-width: 0;
+      overflow: hidden;
       font-weight: 600;
       color: var(--u-text-2);
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
   }
 

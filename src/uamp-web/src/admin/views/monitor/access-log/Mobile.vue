@@ -305,10 +305,12 @@ function confirmCustom() {
 
   &__req {
     min-width: 0;
+    overflow: hidden;
     font-size: 13px;
     font-weight: 650;
     color: var(--u-text-1);
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   &__fields {
@@ -334,9 +336,11 @@ function confirmCustom() {
 
     b {
       min-width: 0;
+      overflow: hidden;
       font-weight: 600;
       color: var(--u-text-2);
-      overflow-wrap: anywhere;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
   }
 

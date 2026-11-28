@@ -28,7 +28,7 @@ const logFollow = ref(false)
     <el-skeleton v-if="state.statusLoading && !state.status" :rows="7" animated />
 
     <template v-else>
-      <!-- 状态卡：对齐原型的五张卡 -->
+      <!-- 状态卡：对齐原型的五张卡（值与备注超长时省略号截断，悬停看全文） -->
       <div class="ngx__cards">
         <div
           v-for="card in state.cards"
@@ -37,8 +37,22 @@ const logFollow = ref(false)
           :class="`ngx-card--${card.tone}`"
         >
           <i class="ngx-card__label">{{ card.label }}</i>
-          <b class="ngx-card__value">{{ card.value }}</b>
-          <span v-if="card.note" class="ngx-card__note">{{ card.note }}</span>
+          <el-tooltip
+            :content="card.value"
+            :disabled="!card.value"
+            placement="top"
+            :show-after="200"
+          >
+            <b class="ngx-card__value">{{ card.value }}</b>
+          </el-tooltip>
+          <el-tooltip
+            :content="card.note ?? ''"
+            :disabled="!card.note"
+            placement="top"
+            :show-after="200"
+          >
+            <span v-if="card.note" class="ngx-card__note">{{ card.note }}</span>
+          </el-tooltip>
         </div>
       </div>
 
@@ -157,9 +171,16 @@ const logFollow = ref(false)
           <div v-else class="ngx__panel-error">
             <p class="u-muted">{{ t('common.loading') }}</p>
           </div>
-          <p v-if="state.preview" class="ngx__hash u-mono">
-            {{ t('proxy.field.contentHash') }}: {{ state.preview.content_hash }}
-          </p>
+          <el-tooltip
+            v-if="state.preview"
+            :content="`${t('proxy.field.contentHash')}: ${state.preview.content_hash}`"
+            placement="top"
+            :show-after="200"
+          >
+            <p class="ngx__hash u-mono">
+              {{ t('proxy.field.contentHash') }}: {{ state.preview.content_hash }}
+            </p>
+          </el-tooltip>
         </section>
       </div>
     </template>
@@ -310,14 +331,18 @@ const logFollow = ref(false)
   line-height: 1.35;
   font-weight: 800;
   color: var(--tone);
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ngx-card__note {
+  overflow: hidden;
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--u-text-3);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ngx__split {
@@ -398,10 +423,13 @@ const logFollow = ref(false)
 }
 
 .ngx__hash {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: 12px;
   color: var(--u-text-3);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .ngx__pre {

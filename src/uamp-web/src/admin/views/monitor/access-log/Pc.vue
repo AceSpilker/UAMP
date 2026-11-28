@@ -148,12 +148,12 @@ const state = useViewProps(props)
       </el-button>
     </template>
 
-    <el-table-column :label="t('monitor.field.time')" width="165">
+    <el-table-column :label="t('monitor.field.time')" width="190" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ formatDateTime(row.request_time, true) }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('monitor.field.app')" width="120">
+    <el-table-column :label="t('monitor.field.app')" width="120" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ row.app_code ?? '—' }}</span>
       </template>
@@ -178,12 +178,12 @@ const state = useViewProps(props)
         <span class="u-mono">{{ t('common.ms', {n: row.request_ms}) }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('monitor.field.ip')" width="130">
+    <el-table-column :label="t('monitor.field.ip')" width="130" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ row.ip }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('monitor.field.session')" width="150">
+    <el-table-column :label="t('monitor.field.session')" width="150" show-overflow-tooltip>
       <template #default="{row}">
         <el-button
           v-if="row.session_id"

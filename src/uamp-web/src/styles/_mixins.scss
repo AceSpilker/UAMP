@@ -1,10 +1,13 @@
 // 项目里常用的几段样式。页面骨架的写法见前端工程结构"Grid 写法"：
 // 单行横排、多列、纵向堆叠都用 Grid，等分一律写 minmax(0, 1fr)，不用 flex。
 
-// 卡片：半透明白底、细边框、淡投影。工作台统计卡、列表页卡片、弹层里的分块都用它
+// 卡片：半透明白底、细边框、淡投影。工作台统计卡、列表页卡片、弹层里的分块都用它。
+// 注意两点（体验问题 13）：1) 不用 backdrop-filter——内容区滚动时每帧都要重新采样
+// 背景做模糊，是“滚动时画面闪一下”的主要来源；底色调浓一点保证文字对比度。
+// 2) backdrop-filter 还会把内部渲染的对话框/抽屉（position:fixed）困在卡片里，
+//    所以卡片这类会包内容的容器一律不用它。
 @mixin card {
-  background: rgb(255 255 255 / 86%);
-  backdrop-filter: blur(14px) saturate(140%);
+  background: rgb(255 255 255 / 92%);
   border: 1px solid #e7e9f6;
   border-radius: 14px;
   box-shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 16px 36px -28px rgb(76 81 191 / 45%);

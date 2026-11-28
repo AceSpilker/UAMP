@@ -60,10 +60,12 @@ function typeProps(role: Role) {
         <el-table :data="state.roles" row-key="id" :empty-text="t('system.role.empty')">
           <el-table-column :label="t('system.role.col.name')" min-width="200">
             <template #default="{row}">
-              <span class="rl__name">
-                <b>{{ row.name }}</b>
-                <i class="u-mono">{{ row.code }}</i>
-              </span>
+              <el-tooltip :content="`${row.name}（${row.code}）`" placement="top" :show-after="200">
+                <span class="rl__name">
+                  <b class="u-ellipsis">{{ row.name }}</b>
+                  <i class="u-mono u-ellipsis">{{ row.code }}</i>
+                </span>
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column :label="t('system.role.col.desc')" min-width="220" show-overflow-tooltip>

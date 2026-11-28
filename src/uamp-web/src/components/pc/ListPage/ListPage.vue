@@ -54,12 +54,15 @@ function onSizeChange(size: number) {
       </div>
 
       <div v-else :id="tableId" class="list-page__table">
-        <!-- height="100%"：表格撑满这一格，表体在表格内部滚动，表头不动 -->
+        <!-- height="100%"：表格撑满这一格，表体在表格内部滚动，表头不动。
+             show-overflow-tooltip：所有文本列默认单行截断（全局 CSS 也强制 nowrap）+
+             悬浮看全文；selection 列自动豁免。确需换行的列由页面自己关掉。 -->
         <el-table
           v-loading="loading"
           :data="rows"
           height="100%"
           row-key="id"
+          show-overflow-tooltip
           :empty-text="t('common.noData')"
         >
           <slot />
@@ -68,6 +71,7 @@ function onSizeChange(size: number) {
             :label="t('common.actions')"
             :width="actionWidth ?? 120"
             fixed="right"
+            :show-overflow-tooltip="false"
           >
             <template #default="{row}"><slot name="actions" :row="row" /></template>
           </el-table-column>

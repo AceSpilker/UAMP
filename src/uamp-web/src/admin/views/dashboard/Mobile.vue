@@ -13,6 +13,16 @@ const props = defineProps<DashboardPageState>()
 const {t} = useI18n()
 const state = useViewProps(props)
 
+/** 统计块的图标（Vant 图标名）：语义与 PC 端统计卡一一对应 */
+const STAT_ICONS: Record<string, string> = {
+  appsTotal: 'apps-o', // 应用总数
+  appsActive: 'passed', // 启用中
+  appsUnhealthy: 'warning-o', // 异常应用
+  codesActive: 'coupon-o', // 正常授权码
+  codesExpiring: 'clock-o', // 7 天内过期
+  pending: 'upgrade', // 待发布变更
+}
+
 /** 快捷操作的图标（Vant 图标名） */
 const QUICK_ICONS: Record<DashboardQuick['key'], string> = {
   newApp: 'add-o',
@@ -57,7 +67,9 @@ const QUICK_ICONS: Record<DashboardQuick['key'], string> = {
             @click="state.go(stat.to)"
             @keydown.enter.prevent="state.go(stat.to)"
           >
-            <span class="dash__stat-ico" aria-hidden="true"></span>
+            <span class="dash__stat-ico" aria-hidden="true">
+              <van-icon :name="STAT_ICONS[stat.key]" />
+            </span>
             <b>{{ stat.value }}</b>
             <i>{{ stat.label }}</i>
             <em>{{ stat.note }}</em>
@@ -209,10 +221,14 @@ const QUICK_ICONS: Record<DashboardQuick['key'], string> = {
   }
 
   &__stat-ico {
+    display: grid;
+    place-content: center;
     width: 30px;
     height: 30px;
     margin-bottom: 2px;
     border-radius: 9px;
+    font-size: 16px; // 白色图标：与统计块的渐变底配色，居中在色块里
+    color: #fff;
     background: linear-gradient(135deg, var(--u-tone-2), var(--u-tone));
     box-shadow:
       0 8px 16px -8px var(--u-tone-glow),

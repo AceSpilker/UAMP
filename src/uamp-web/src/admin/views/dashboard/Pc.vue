@@ -2,7 +2,17 @@
 <script setup lang="ts">
 import {computed, type Component} from 'vue'
 import {useI18n} from 'vue-i18n'
-import {Document, Key, Plus, Upload} from '@element-plus/icons-vue'
+import {
+  AlarmClock,
+  CircleCheck,
+  Clock,
+  Document,
+  Grid,
+  Key,
+  Plus,
+  Upload,
+  Warning,
+} from '@element-plus/icons-vue'
 import AppIcon from '@/components/common/AppIcon/AppIcon.vue'
 import StatusTag from '@/components/common/StatusTag/StatusTag.vue'
 import {formatRelative} from '@/composables/useLocaleFormat'
@@ -14,6 +24,16 @@ defineOptions({inheritAttrs: false})
 const props = defineProps<DashboardPageState>()
 const {t} = useI18n()
 const state = useViewProps(props)
+
+/** 统计卡的图标：语义与指标对应，白色线稿放在卡片左侧的渐变色块里 */
+const STAT_ICONS: Record<DashboardStat['key'], Component> = {
+  appsTotal: Grid, // 应用总数
+  appsActive: CircleCheck, // 启用中
+  appsUnhealthy: Warning, // 异常应用
+  codesActive: Key, // 正常授权码
+  codesExpiring: AlarmClock, // 7 天内过期
+  pending: Clock, // 待发布变更（手机端第 6 块也用它）
+}
 
 /** 快捷操作的图标 */
 const QUICK_ICONS: Record<DashboardQuick['key'], Component> = {
@@ -106,7 +126,9 @@ function latencyColor(ms: number | null): string {
           :href="stat.to ?? undefined"
           @click="onStat(stat, $event)"
         >
-          <span class="stat__ico" aria-hidden="true"></span>
+          <span class="stat__ico" aria-hidden="true">
+            <el-icon><component :is="STAT_ICONS[stat.key]" /></el-icon>
+          </span>
           <span class="stat__body">
             <i>{{ stat.label }}</i>
             <b>{{ stat.value }}</b>
@@ -212,6 +234,7 @@ function latencyColor(ms: number | null): string {
         <el-table
           v-loading="state.loading"
           :data="state.healthRows"
+          show-overflow-tooltip
           :empty-text="t('common.noData')"
         >
           <el-table-column :label="t('dashboard.health.app')" min-width="200">
@@ -271,6 +294,9 @@ function latencyColor(ms: number | null): string {
 
 .dash {
   @include page;
+
+  // 工作台不是列表页：内容不足一屏时也把页面根撑满内容区（体验问题 12）
+  min-height: 100%;
 }
 
 .dash__head {
@@ -368,9 +394,13 @@ function latencyColor(ms: number | null): string {
 }
 
 .stat__ico {
+  display: grid;
+  place-content: center;
   width: 38px;
   height: 38px;
   border-radius: 11px;
+  font-size: 20px; // 白色线稿图标：与卡片渐变底配色，居中在色块里
+  color: #fff;
   background: linear-gradient(135deg, var(--u-tone-2), var(--u-tone));
   box-shadow:
     0 8px 16px -8px var(--u-tone-glow),

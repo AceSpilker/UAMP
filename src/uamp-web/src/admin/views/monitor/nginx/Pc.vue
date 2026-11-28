@@ -69,11 +69,21 @@ const procRole = (row: NginxProcRow) =>
         >
           <i>{{ t('monitor.nginx.cardRun') }}</i>
           <b>{{ runLabel }}</b>
-          <span class="ngx__note">{{
-            state.data?.master_pid !== null && state.data?.master_pid !== undefined
-              ? t('monitor.nginx.masterNote', {pid: state.data.master_pid})
-              : t('monitor.nginx.masterNoteUnknown')
-          }}</span>
+          <el-tooltip
+            :content="
+              state.data?.master_pid !== null && state.data?.master_pid !== undefined
+                ? t('monitor.nginx.masterNote', {pid: state.data.master_pid})
+                : t('monitor.nginx.masterNoteUnknown')
+            "
+            placement="top"
+            :show-after="200"
+          >
+            <span class="ngx__note">{{
+              state.data?.master_pid !== null && state.data?.master_pid !== undefined
+                ? t('monitor.nginx.masterNote', {pid: state.data.master_pid})
+                : t('monitor.nginx.masterNoteUnknown')
+            }}</span>
+          </el-tooltip>
         </div>
         <div class="ngx__stat tone--indigo">
           <i>{{ t('monitor.nginx.cardVersion') }}</i>
@@ -82,21 +92,37 @@ const procRole = (row: NginxProcRow) =>
               ? t('monitor.nginx.versionValue', {version: state.data.version})
               : '—'
           }}</b>
-          <span class="ngx__note">{{
-            state.data?.started_at
-              ? t('monitor.nginx.startedNote', {time: formatDateTime(state.data.started_at)})
-              : '—'
-          }}</span>
+          <el-tooltip
+            :content="
+              state.data?.started_at
+                ? t('monitor.nginx.startedNote', {time: formatDateTime(state.data.started_at)})
+                : '—'
+            "
+            placement="top"
+            :show-after="200"
+          >
+            <span class="ngx__note">{{
+              state.data?.started_at
+                ? t('monitor.nginx.startedNote', {time: formatDateTime(state.data.started_at)})
+                : '—'
+            }}</span>
+          </el-tooltip>
         </div>
         <div class="ngx__stat tone--amber">
           <i>{{ t('monitor.nginx.cardReload') }}</i>
           <b class="ngx__stat-text">{{
             formatDateTime(state.data?.last_reload_at) || t('common.time.never')
           }}</b>
-          <span class="ngx__note"
-            >{{ t('dashboard.nginx.lastPublish') }}:
-            {{ formatDateTime(state.data?.published_at) || '—' }}</span
+          <el-tooltip
+            :content="`${t('dashboard.nginx.lastPublish')}: ${formatDateTime(state.data?.published_at) || '—'}`"
+            placement="top"
+            :show-after="200"
           >
+            <span class="ngx__note"
+              >{{ t('dashboard.nginx.lastPublish') }}:
+              {{ formatDateTime(state.data?.published_at) || '—' }}</span
+            >
+          </el-tooltip>
         </div>
         <div class="ngx__stat tone--cyan">
           <i>{{ t('monitor.nginx.cardFragment') }}</i>
@@ -105,9 +131,15 @@ const procRole = (row: NginxProcRow) =>
               ? t('common.version', {version: state.data.current_version})
               : t('component.nginxCard.noVersion')
           }}</b>
-          <span class="ngx__note u-mono">{{
-            t('monitor.nginx.fragmentNote', {hash: state.data?.current_hash ?? '—'})
-          }}</span>
+          <el-tooltip
+            :content="t('monitor.nginx.fragmentNote', {hash: state.data?.current_hash ?? '—'})"
+            placement="top"
+            :show-after="200"
+          >
+            <span class="ngx__note u-mono">{{
+              t('monitor.nginx.fragmentNote', {hash: state.data?.current_hash ?? '—'})
+            }}</span>
+          </el-tooltip>
         </div>
       </div>
 
@@ -159,7 +191,14 @@ const procRole = (row: NginxProcRow) =>
         </div>
         <dl class="ngx__kv ngx__kv--cols">
           <dt>{{ t('monitor.nginx.fragPath') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.fragment_path || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.fragment_path || '—'"
+            :disabled="!state.data?.agent?.fragment_path"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.fragment_path || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('dashboard.nginx.currentVersion') }}</dt>
           <dd>
             {{
@@ -169,7 +208,14 @@ const procRole = (row: NginxProcRow) =>
             }}
           </dd>
           <dt>{{ t('monitor.nginx.fragHash') }}</dt>
-          <dd class="u-mono ngx__hash">{{ state.data?.current_hash || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.current_hash || '—'"
+            :disabled="!state.data?.current_hash"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono ngx__hash">{{ state.data?.current_hash || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.fragWritten') }}</dt>
           <dd class="u-mono">
             {{ formatDateTime(state.data?.fragment_modified_at, true) || '—' }}
@@ -202,19 +248,61 @@ const procRole = (row: NginxProcRow) =>
         </div>
         <dl class="ngx__kv ngx__kv--cols">
           <dt>{{ t('monitor.nginx.agentBin') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.nginx_bin || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.nginx_bin || '—'"
+            :disabled="!state.data?.agent?.nginx_bin"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.nginx_bin || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.agentEtc') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.nginx_etc || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.nginx_etc || '—'"
+            :disabled="!state.data?.agent?.nginx_etc"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.nginx_etc || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.agentPid') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.pid_file || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.pid_file || '—'"
+            :disabled="!state.data?.agent?.pid_file"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.pid_file || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.agentErrorLog') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.error_log || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.error_log || '—'"
+            :disabled="!state.data?.agent?.error_log"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.error_log || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.allowlist') }}</dt>
-          <dd class="u-mono">{{ state.data?.agent?.upstream_allowlist.join('、') || '—' }}</dd>
+          <el-tooltip
+            :content="state.data?.agent?.upstream_allowlist.join('、') || '—'"
+            :disabled="(state.data?.agent?.upstream_allowlist.length ?? 0) === 0"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">{{ state.data?.agent?.upstream_allowlist.join('、') || '—' }}</dd>
+          </el-tooltip>
           <dt>{{ t('monitor.nginx.domainAllowlist') }}</dt>
-          <dd class="u-mono">
-            {{ state.data?.agent?.upstream_domain_allowlist.join('、') || '—' }}
-          </dd>
+          <el-tooltip
+            :content="state.data?.agent?.upstream_domain_allowlist.join('、') || '—'"
+            :disabled="(state.data?.agent?.upstream_domain_allowlist.length ?? 0) === 0"
+            placement="top"
+            :show-after="200"
+          >
+            <dd class="u-mono">
+              {{ state.data?.agent?.upstream_domain_allowlist.join('、') || '—' }}
+            </dd>
+          </el-tooltip>
         </dl>
       </section>
     </template>
@@ -405,9 +493,11 @@ const procRole = (row: NginxProcRow) =>
   dd {
     min-width: 0;
     margin: 0;
+    overflow: hidden;
     font-size: 13px;
     font-weight: 600;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 
   // 卡片通栏后两列排布，接近原型的信息密度

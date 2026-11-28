@@ -127,7 +127,7 @@ function asRule(row: unknown): ProxyRule {
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column :label="t('proxy.rule.col.path')" min-width="160">
+      <el-table-column :label="t('proxy.rule.col.path')" min-width="160" show-overflow-tooltip>
         <template #default="{row}">
           <span class="rule-pc__path">
             <span class="u-mono">{{ row.access_path }}</span>
@@ -137,7 +137,7 @@ function asRule(row: unknown): ProxyRule {
           </span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('proxy.rule.col.target')" min-width="210">
+      <el-table-column :label="t('proxy.rule.col.target')" min-width="210" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ state.targetText(asRule(row)) }}</span>
         </template>

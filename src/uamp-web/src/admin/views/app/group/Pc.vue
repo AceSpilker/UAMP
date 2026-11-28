@@ -83,13 +83,15 @@ function createdBy(row: AppGroup): string {
 
       <el-table-column :label="t('app.group.col.name')" min-width="180">
         <template #default="{row}">
-          <span class="cell-app">
-            <AppIcon :icon="row.icon" :name="row.name" size="sm" />
-            <span class="cell-lines">
-              <b>{{ row.name }}</b>
-              <i class="u-mono">{{ row.code }}</i>
+          <el-tooltip :content="`${row.name}（${row.code}）`" placement="top" :show-after="200">
+            <span class="cell-app">
+              <AppIcon :icon="row.icon" :name="row.name" size="sm" />
+              <span class="cell-lines">
+                <b>{{ row.name }}</b>
+                <i class="u-mono">{{ row.code }}</i>
+              </span>
             </span>
-          </span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="t('app.field.appCount')" width="90">
@@ -144,7 +146,7 @@ function createdBy(row: AppGroup): string {
       <el-table-column :label="t('app.field.createdAt')" width="160">
         <template #default="{row}">{{ formatDateTime(row.created_at) }}</template>
       </el-table-column>
-      <el-table-column :label="t('app.field.createdBy')" width="110">
+      <el-table-column :label="t('app.field.createdBy')" width="110" show-overflow-tooltip>
         <template #default="{row}">{{ createdBy(row as AppGroup) }}</template>
       </el-table-column>
 

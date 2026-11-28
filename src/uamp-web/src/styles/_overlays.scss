@@ -1,0 +1,110 @@
+// 弹层骨架的统一规则：对话框（el-dialog）与抽屉（el-drawer）。
+// 目标（对应体验问题 6 / 7）：
+// 1. 弹层显示不完整时，不再整个弹层滚动，而是 body 在内部滚动：外框限高、
+//    header / footer 固定，只有 .el-dialog__body / .el-drawer__body 一层滚动。
+// 2. 抽屉只有一个滚动容器（.el-drawer__body，高度由 Grid 的 minmax(0,1fr) 行锁定），
+//    内容不再有第二层 overflow:auto / overscroll 的包裹层，滚轮直接滚动，不会再出现
+//    “只能拖滚动条”的滚动劫持。
+// 注意：Element Plus 的样式是按组件异步注入的，晚于全局样式进页面；
+// 同权重规则会被它后注入的覆盖，所以这里统一用更高优先级的选择器
+// （body 前缀、.el-drawer.u-drawer 双类名）。
+
+/* 对话框：外框限高，body 内部滚动 */
+
+body .el-dialog {
+  // 外框变成纵向 Grid：header / body / footer 各占一行，body 弹性伸缩
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+
+  // 各部分固定行号：某个部分不存在（没有 footer 等）时其余照常工作
+  > .el-dialog__header {
+    grid-row: 1;
+  }
+
+  > .el-dialog__body {
+    grid-row: 2;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  > .el-dialog__footer {
+    grid-row: 3;
+  }
+}
+
+// 默认定位的对话框：EP 默认 margin: 15vh auto 50px，限高后正好一屏，不产生外层滚动
+// （与 EP 的 vh 口径一致，排除整屏对话框——它自带 height:100% 与自身滚动）
+body .el-dialog:not(.is-align-center, .is-fullscreen) {
+  max-height: calc(85vh - 50px);
+}
+
+// 垂直居中的对话框（align-center，margin:auto）：上下各留 16px
+body .el-dialog.is-align-center {
+  max-height: calc(100dvh - 32px);
+}
+
+/* 抽屉：统一骨架（给 el-drawer 挂 class="u-drawer" 启用） */
+
+.el-drawer.u-drawer {
+  // EP 默认是 flex 列；换成 Grid 锁行：隐藏的焦点占位、header、body（弹性）、footer
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100%;
+
+  > .el-drawer__sr-focus {
+    grid-row: 1;
+  }
+
+  // 顶部收窄：EP 默认 header padding 20px + margin-bottom 32px，留白过大
+  > .el-drawer__header {
+    grid-row: 2;
+    margin-bottom: 0;
+    padding: 14px 20px 12px;
+    border-bottom: 1px solid #eef0f8;
+    overflow: visible; // EP 默认 hidden，标题省略号由标题自己截
+
+    .el-drawer__title {
+      overflow: hidden;
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+
+  // 唯一的滚动容器：高度由 Grid 行锁定，滚轮、滚动条都作用在这一层
+  > .el-drawer__body {
+    grid-row: 3;
+    min-height: 0;
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  > .el-drawer__footer {
+    grid-row: 4;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    justify-content: end;
+    gap: 10px;
+    padding: 12px 20px;
+    border-top: 1px solid #eef0f8;
+    background: rgb(255 255 255 / 94%);
+
+    .el-button + .el-button {
+      margin-left: 0;
+    }
+  }
+}
+
+// FormDrawer：字段区的留白（滚动发生在 .el-drawer__body，这层只负责 padding）
+.el-drawer.u-drawer .form-drawer__body {
+  padding: 16px 20px;
+}
+
+// DetailDrawer：详情内容的留白
+.el-drawer.u-drawer .detail-drawer__content {
+  padding: 16px 20px 20px;
+}

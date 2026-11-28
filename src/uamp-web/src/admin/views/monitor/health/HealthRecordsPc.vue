@@ -82,7 +82,7 @@ const {t} = useI18n()
       row-key="id"
       :empty-text="t('monitor.health.recordsEmpty')"
     >
-      <el-table-column :label="t('monitor.field.time')" width="150">
+      <el-table-column :label="t('monitor.field.time')" width="190" show-overflow-tooltip>
         <template #default="{row}">
           <span class="u-mono">{{ formatDateTime(row.checked_at, true) }}</span>
         </template>

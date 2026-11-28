@@ -149,13 +149,25 @@ function toneClass(icon: MenuIcon): string {
   height: 26px;
   margin-right: 8px;
   border-radius: 8px;
-  font-size: 15px;
+  font-size: 16px;
   vertical-align: middle;
   color: var(--u-tone-text);
   background: var(--u-tone-soft);
   transition:
     background 0.15s,
     color 0.15s;
+
+  // Element Plus 的菜单规则会给菜单里的图标加 width:24px / margin-right:5px /
+  // font-size:18px（.el-menu-item [class^="el-icon"]），把 26px 色块里的图标
+  // 挤得偏左又上下不居中（体验问题 3）。这里重置回色块的排版：图标盒随色块
+  // 的 Grid 居中，字号跟色块一致。
+  :deep(.el-icon) {
+    width: 1em;
+    height: 1em;
+    margin-right: 0;
+    font-size: inherit;
+    vertical-align: middle;
+  }
 }
 
 // 悬停时图标块变成实底

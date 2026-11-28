@@ -81,15 +81,16 @@ const rowClass = ({row}: {row: unknown}) => {
             >
               <el-table-column :label="t('system.config.col.param')" min-width="240">
                 <template #default="{row}">
-                  <el-tooltip
-                    :content="row.description"
-                    :disabled="!row.description"
-                    placement="top"
-                    :show-after="200"
-                  >
+                  <el-tooltip :disabled="!row.description" placement="top" :show-after="200">
+                    <template #content>
+                      <div class="cfp__tip">
+                        <span class="u-mono">{{ row.config_key }}</span>
+                        <span>{{ row.description }}</span>
+                      </div>
+                    </template>
                     <span class="cfp__param">
-                      <b>{{ row.label }}</b>
-                      <code class="u-mono">{{ row.config_key }}</code>
+                      <b class="u-ellipsis">{{ row.label }}</b>
+                      <code class="u-mono u-ellipsis">{{ row.config_key }}</code>
                     </span>
                   </el-tooltip>
                   <span v-if="row.is_readonly" class="cfp__ro-tag">{{
@@ -310,6 +311,18 @@ const rowClass = ({row}: {row: unknown}) => {
   > b {
     font-size: 14px;
     font-weight: 700;
+  }
+}
+
+// 参数列的悬浮提示：键名 + 说明两行
+.cfp__tip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+
+  span:first-child {
+    font-size: 12px;
+    color: rgb(255 255 255 / 72%);
   }
 }
 

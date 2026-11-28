@@ -75,36 +75,49 @@ const initial = (row: {display_name: string; username: string}) =>
     <!-- 管理员：头像 + 用户名 + 显示名 合并列（原型图 52） -->
     <el-table-column :label="t('system.admin.col.admin')" min-width="220">
       <template #default="{row}">
-        <span class="adm__user">
-          <span class="adm__avatar" aria-hidden="true">{{ initial(asAdmin(row)) }}</span>
-          <span class="adm__user-text">
-            <b>
-              <span class="u-mono">{{ row.username }}</span>
-              <span v-if="row.is_superuser" class="adm__super">{{ t('common.superAdmin') }}</span>
-            </b>
-            <i>{{ row.display_name || '—' }}</i>
+        <el-tooltip
+          :content="`${row.username}（${row.display_name || '—'}）`"
+          placement="top"
+          :show-after="200"
+        >
+          <span class="adm__user">
+            <span class="adm__avatar" aria-hidden="true">{{ initial(asAdmin(row)) }}</span>
+            <span class="adm__user-text">
+              <b>
+                <span class="u-mono">{{ row.username }}</span>
+                <span v-if="row.is_superuser" class="adm__super">{{ t('common.superAdmin') }}</span>
+              </b>
+              <i>{{ row.display_name || '—' }}</i>
+            </span>
           </span>
-        </span>
+        </el-tooltip>
       </template>
     </el-table-column>
     <el-table-column :label="t('system.admin.col.roles')" min-width="180">
       <template #default="{row}">
         <span v-if="row.roles.length === 0" class="adm__muted">{{ t('system.admin.noRole') }}</span>
-        <span v-else class="adm__roles">
-          <el-tag v-for="role in row.roles" :key="role.id" size="small" effect="light" round>
-            {{ role.name }}
-          </el-tag>
-        </span>
+        <el-tooltip
+          v-else
+          :content="row.roles.map((r: {name: string}) => r.name).join('、')"
+          placement="top"
+          :show-after="200"
+        >
+          <span class="adm__roles">
+            <el-tag v-for="role in row.roles" :key="role.id" size="small" effect="light" round>
+              {{ role.name }}
+            </el-tag>
+          </span>
+        </el-tooltip>
       </template>
     </el-table-column>
-    <el-table-column :label="t('system.admin.col.lastLogin')" width="160">
+    <el-table-column :label="t('system.admin.col.lastLogin')" width="165" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{
           formatDateTime(row.last_login_at) || t('common.time.never')
         }}</span>
       </template>
     </el-table-column>
-    <el-table-column :label="t('system.admin.col.lastIp')" width="130">
+    <el-table-column :label="t('system.admin.col.lastIp')" width="130" show-overflow-tooltip>
       <template #default="{row}">
         <span class="u-mono">{{ row.last_login_ip || '—' }}</span>
       </template>
@@ -325,6 +338,7 @@ const initial = (row: {display_name: string; username: string}) =>
   background: #eef0ff;
 }
 
+// 角色标签一行排列：超出部分裁剪（完整列表在悬停 tooltip 里）
 .adm__roles {
   display: inline-grid;
   grid-auto-flow: column;
@@ -332,6 +346,9 @@ const initial = (row: {display_name: string; username: string}) =>
   align-items: center;
   justify-content: start;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .adm__muted {

@@ -29,9 +29,15 @@ const badTargets = (): number => props.precheck.filter((p) => !p.reachable).leng
       <li v-for="(c, i) in changes" :key="i" class="chg-pc__item">
         <StatusTag v-bind="statusProps('change', c.type)" />
         <span class="u-mono">{{ c.access_path }}</span>
-        <span class="chg-pc__desc">
-          {{ c.app_code }}<template v-if="fieldSummary(c)"> · {{ fieldSummary(c) }}</template>
-        </span>
+        <el-tooltip
+          :content="`${c.app_code}${fieldSummary(c) ? ` · ${fieldSummary(c)}` : ''}`"
+          placement="top"
+          :show-after="200"
+        >
+          <span class="chg-pc__desc">
+            {{ c.app_code }}<template v-if="fieldSummary(c)"> · {{ fieldSummary(c) }}</template>
+          </span>
+        </el-tooltip>
       </li>
     </ul>
 
@@ -41,9 +47,17 @@ const badTargets = (): number => props.precheck.filter((p) => !p.reachable).leng
     >
       <template v-if="conflicts.length > 0">
         <span>{{ t('proxy.nginx.conflictBlock') }}</span>
-        <span v-for="(c, i) in conflicts" :key="i" class="chg-pc__conflict">
-          <span class="u-mono">{{ c.access_path }}</span> · {{ c.message }}
-        </span>
+        <el-tooltip
+          v-for="(c, i) in conflicts"
+          :key="i"
+          :content="`${c.access_path} · ${c.message}`"
+          placement="top"
+          :show-after="200"
+        >
+          <span class="chg-pc__conflict">
+            <span class="u-mono">{{ c.access_path }}</span> · {{ c.message }}
+          </span>
+        </el-tooltip>
       </template>
       <span v-else-if="badTargets() > 0">
         {{ t('proxy.nginx.precheckBadCount', {n: badTargets()}) }}
@@ -116,7 +130,10 @@ const badTargets = (): number => props.precheck.filter((p) => !p.reachable).leng
 }
 
 .chg-pc__conflict {
+  min-width: 0;
+  overflow: hidden;
   font-size: 12px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 </style>

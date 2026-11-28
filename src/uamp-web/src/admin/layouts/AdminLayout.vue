@@ -123,9 +123,27 @@ onUnmounted(() => app.stopPolling())
   gap: 12px;
   height: 54px;
   padding: 0 18px;
-  background: rgb(255 255 255 / 80%);
-  backdrop-filter: blur(16px) saturate(150%);
+
+  // position + z-index 建立层叠上下文，让 ::before 的毛玻璃垫在下层；同时把头部
+  // 整体抬到内容区之上——仍渲染在头部里的对话框（el-dialog 默认不传送）才能盖住
+  // 内容区与菜单。取 1999：高于页面内容里可能出现的一切层级（表格表头 th 是
+  // z-index:1、回到顶部约 30），低于 Element Plus 传送 popper/消息的 2000+ 层，
+  // 下拉与消息照常盖在对话框上。
+  // 关键是头部本身不能带 backdrop-filter：它会给内部的 position:fixed 元素
+  // （右上角下拉里的“个人信息/修改密码”对话框等）当包含块，把整个弹层
+  // 困在 54px 高的头部里，看起来就是被内容区/菜单遮挡（体验问题 5）。
+  position: relative;
+  z-index: 1999;
   border-bottom: 1px solid rgb(99 102 241 / 10%);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgb(255 255 255 / 80%);
+    backdrop-filter: blur(16px) saturate(150%);
+  }
 }
 
 .admin-layout__crumbs {
@@ -163,11 +181,19 @@ onUnmounted(() => app.stopPolling())
 }
 
 .admin-layout__scroll {
+  display: grid; // 页面根元素默认拉伸占满内容区高度（列表页骨架 height:100% 依赖这一格）
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
   min-width: 0;
   min-height: 0;
   padding: 16px 24px 20px; // 左右 24px：列表与卡片不贴着内容区的边
   overflow: auto;
   overscroll-behavior: contain;
+
+  // 占位提示、面包屑等非页面根的零散节点不会出现在这里：路由视图是唯一子节点
+  > * {
+    min-height: 0;
+  }
 }
 
 .admin-layout__main :deep(.el-backtop) {

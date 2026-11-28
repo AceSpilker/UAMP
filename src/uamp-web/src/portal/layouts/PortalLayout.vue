@@ -91,9 +91,14 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;
+  overflow: hidden; // 外壳只定不滚：内容区才有滚动条（体验问题 2）
   background-image: var(--u-aurora);
 
+  // 提醒条不是常驻的（剩余不足 5 分钟才出现）：它隐藏时不占格，页脚会顺延到
+  // minmax(0,1fr) 行、被压成 0 高并溢出到外壳外——正是“页脚占空间/双滚动条”的根因。
+  // 所以四个孩子都按行号就位，缺谁都不错位（体验问题 1）。
   &__top {
+    grid-row: 1;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -167,6 +172,7 @@ onMounted(() => {
   }
 
   &__body {
+    grid-row: 3;
     position: relative; // 回到顶部按钮（绝对定位）的参照
     display: grid;
     grid-template-rows: minmax(0, 1fr);
@@ -181,6 +187,15 @@ onMounted(() => {
     padding: 18px 24px 22px;
     overflow: auto;
     overscroll-behavior: contain;
+  }
+
+  // 提醒条与页脚也按行号就位（提醒条的根元素带本组件作用域，能被这里选中）
+  > .session-expiry {
+    grid-row: 2;
+  }
+
+  > .site-footer {
+    grid-row: 4;
   }
 
   :deep(.el-backtop) {
