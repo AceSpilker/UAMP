@@ -186,7 +186,7 @@ onUnmounted(() => app.stopPolling())
   align-items: stretch;
   min-width: 0;
   min-height: 0;
-  padding: 16px 24px 20px; // 左右 24px：列表与卡片不贴着内容区的边
+  padding: 16px 40px 20px; // 左右 40px：列表与卡片两侧留出明显外边距，不顶着内容区边
   overflow: auto;
   overscroll-behavior: contain;
 
