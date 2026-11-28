@@ -15,7 +15,8 @@
       "feat2": "Authorized as needed",
       "feat2Desc": "Only see the apps you are authorized for",
       "feat3": "Fully audited",
-      "feat3Desc": "Every access is on record"
+      "feat3Desc": "Every access is on record",
+      "emptyCode": "Please enter your access code"
     },
     "home": {
       "hello": "Hello, {name}",

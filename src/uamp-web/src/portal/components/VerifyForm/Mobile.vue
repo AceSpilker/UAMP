@@ -58,7 +58,6 @@ const state = useViewProps(props)
       block
       native-type="submit"
       :loading="state.submitting"
-      :disabled="!state.canSubmit"
     >
       {{ state.submitting ? t('portal.verify.submitting') : t('portal.verify.submit') }}
     </van-button>

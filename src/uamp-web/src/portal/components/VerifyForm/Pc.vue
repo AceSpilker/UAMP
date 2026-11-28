@@ -44,7 +44,6 @@ const state = useViewProps(props)
       native-type="submit"
       size="large"
       :loading="state.submitting"
-      :disabled="!state.canSubmit"
     >
       {{ state.submitting ? t('portal.verify.submitting') : t('portal.verify.submit') }}
     </el-button>

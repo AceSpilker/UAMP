@@ -1,6 +1,7 @@
 // 授权验证表单的逻辑：输入时规范化并分组显示、提交、就地显示失败原因。PC 与手机两份视图都从这里取状态。
 import {computed, ref, type ComputedRef, type Ref} from 'vue'
 import {portalApi} from '@/api/portal'
+import {i18n} from '@/i18n'
 import {errorDetail, errorText} from '@/i18n/errors'
 import {groupAuthCode, normalizeAuthCode} from '@/utils/authCode'
 import {rememberAuthCode} from '@/portal/utils/authCode'
@@ -27,6 +28,7 @@ export function formatCodeInput(raw: string): string {
 }
 
 export function useVerifyForm(redirect: () => string | null): VerifyFormState {
+  const t = i18n.global.t
   const code = ref('')
   const submitting = ref(false)
   const error = ref<string | null>(null)
@@ -36,15 +38,21 @@ export function useVerifyForm(redirect: () => string | null): VerifyFormState {
 
   function onInput(value: string) {
     code.value = formatCodeInput(value)
+    if (error.value === t('portal.verify.emptyCode')) error.value = null // 一旦开始输入就撤掉"不能为空"的提示
   }
 
   async function submit(): Promise<PortalVerifyResult | null> {
     const normalized = normalizeAuthCode(code.value)
     // 提交期间按钮置灰并显示加载，这里再挡一次，防止回车连按造成重复提交
-    if (submitting.value || !normalized) return null
-    submitting.value = true
+    if (submitting.value) return null
     error.value = null
     detail.value = null
+    if (!normalized) {
+      // 按钮不再因空输入禁用：点击/回车时给出就地提示，而不是毫无反应
+      error.value = t('portal.verify.emptyCode')
+      return null
+    }
+    submitting.value = true
     try {
       const result = await portalApi.verify(normalized, redirect())
       // 记住本次输入的授权码：会话面板显示掩码用（后端不回传授权码）

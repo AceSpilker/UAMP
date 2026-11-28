@@ -15,7 +15,8 @@
       "feat2": "按需授权",
       "feat2Desc": "只看得到被授权的应用",
       "feat3": "全程留痕",
-      "feat3Desc": "每次访问都有记录可查"
+      "feat3Desc": "每次访问都有记录可查",
+      "emptyCode": "请输入授权码"
     },
     "home": {
       "hello": "你好，{name}",
