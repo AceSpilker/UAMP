@@ -511,9 +511,9 @@ function endReasonProps(session: SessionInfo) {
     <el-dialog
       v-model="state.extendOpen"
       :title="state.extendTitle"
-      width="440px"
+      width="520px"
       align-center
-      :close-on-click-modal="false"
+      class="extend-dialog"
     >
       <p class="cform__hint cform__hint--solo">{{ t('auth.code.extendHint') }}</p>
       <el-date-picker
@@ -597,10 +597,33 @@ function endReasonProps(session: SessionInfo) {
       :width="760"
     >
       <div class="csess">
-        <el-radio-group :model-value="state.sessStatus" @change="onSessStatus">
-          <el-radio-button value="active">{{ t('auth.code.sessActive') }}</el-radio-button>
-          <el-radio-button value="all">{{ t('auth.code.sessAll') }}</el-radio-button>
-        </el-radio-group>
+        <!-- 顶部统计：在线 / 已结束 / 总记录，一眼看清规模 -->
+        <div class="csess__stats">
+          <div
+            class="csess__stat"
+            :class="{
+              'csess__stat--danger': state.sessStatus === 'active' && state.sessRows.length > 0,
+            }"
+          >
+            <b>{{ state.sessStatus === 'active' ? state.sessRows.length : '—' }}</b>
+            <i>{{ t('auth.code.sessActive') }}</i>
+          </div>
+          <div class="csess__stat">
+            <b>{{ state.sessRows.filter((r) => r.status !== 'active').length }}</b>
+            <i>{{ t('auth.code.sessAll') }}</i>
+          </div>
+          <div class="csess__stat">
+            <b>{{ state.sessRows.length }}</b>
+            <i>{{ t('common.total', {n: state.sessRows.length}) }}</i>
+          </div>
+        </div>
+
+        <div class="csess__bar">
+          <el-radio-group :model-value="state.sessStatus" @change="onSessStatus">
+            <el-radio-button value="active">{{ t('auth.code.sessActive') }}</el-radio-button>
+            <el-radio-button value="all">{{ t('auth.code.sessAll') }}</el-radio-button>
+          </el-radio-group>
+        </div>
 
         <div v-if="state.sessError" class="csess__error" role="alert">
           <span>{{ state.sessError }}</span>
@@ -850,3 +873,18 @@ function endReasonProps(session: SessionInfo) {
   }
 }
 </style>
+
+/* ---------- 延期对话框：body 给足高度（提示文案与时间选择器不挤） ---------- */ .extend-dialog {
+.el-dialog__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-height:
+190px; align-content: start; padding-top: 18px; } .cform__hint { display: block; line-height: 1.9;
+// 两行提示完整显示 } .codepage__extend { width: 100%; } } /* ----------
+会话列表抽屉（在线并发）：统计头 + 状态切换 + 表格的重设计 ---------- */ .csess { display: grid;
+grid-template-columns: minmax(0, 1fr); gap: 14px; &__stats { display: grid; grid-template-columns:
+repeat(3, minmax(0, 1fr)); gap: 10px; } &__stat { display: grid; grid-template-columns: minmax(0,
+1fr); gap: 2px; padding: 12px 14px; border: 1px solid #e6e9f7; border-radius: 12px; background:
+linear-gradient(160deg, #f4f5ff, #fdf5ff); b { font-size: 20px; font-weight: 800; color: #4338ca;
+font-variant-numeric: tabular-nums; } i { font-style: normal; font-size: 12px; color:
+var(--u-text-3); } &--danger b { color: #dc2626; } } &__bar { display: grid; grid-template-columns:
+minmax(0, 1fr) max-content; align-items: center; gap: 10px; } &__error { display: grid;
+grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 12px; padding: 12px;
+border: 1px solid #fbc9d3; border-radius: 12px; font-size: 13px; color: #be123c; } }

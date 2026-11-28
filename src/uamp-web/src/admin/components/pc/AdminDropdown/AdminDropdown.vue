@@ -99,7 +99,6 @@ const {
           autocomplete="new-password"
           :placeholder="t('login.password.newPlaceholder')"
         />
-        <p class="admin-dropdown__hint">{{ t('login.password.rule') }}</p>
       </el-form-item>
       <el-form-item :label="t('login.password.confirm')" :error="errors.confirm_password">
         <el-input
@@ -193,13 +192,6 @@ const {
 .admin-dropdown__form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-}
-
-.admin-dropdown__hint {
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--u-text-3);
 }
 
 .admin-dropdown__error {

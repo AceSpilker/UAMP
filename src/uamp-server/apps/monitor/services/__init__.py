@@ -6,6 +6,6 @@
     collect_alerts() -> list[dict]                # [{level, code, message, app_code}]
 """
 
-from .access_log_query import export_access_logs_csv  # noqa: F401
+from .access_log_query import export_access_logs_xlsx  # noqa: F401
 from .health import apps_health, check_app_now, collect_alerts  # noqa: F401
 from .nginx_status import nginx_status  # noqa: F401

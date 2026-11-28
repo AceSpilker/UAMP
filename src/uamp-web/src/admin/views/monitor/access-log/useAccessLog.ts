@@ -1,4 +1,4 @@
-// 访问日志页的全部逻辑：分页列表（时间范围必填，默认最近 7 天 = recent_hours 168）、筛选、会话跳查、CSV 导出。
+// 访问日志页的全部逻辑：分页列表（时间范围必填，默认最近 7 天 = recent_hours 168）、筛选、会话跳查、Excel 导出。
 import {computed, onMounted, ref, type ComputedRef, type Ref} from 'vue'
 import {appApi} from '@/api/admin/app'
 import {logApi} from '@/api/admin/log'
@@ -269,7 +269,7 @@ export function useAccessLog(): AccessLogPageState {
 
   const canExport = computed(() => can('monitor:access-log:export'))
 
-  /** 按当前筛选导出 CSV（后端上限 10 万行）。时间范围同样必填 */
+  /** 按当前筛选导出 Excel（后端上限 10 万行）。时间范围同样必填 */
   async function doExport() {
     const q = list.query
     if (exporting.value) return

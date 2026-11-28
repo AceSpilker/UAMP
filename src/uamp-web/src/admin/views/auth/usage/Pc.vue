@@ -1,5 +1,5 @@
 <!-- 授权使用记录（PC 与平板，Element Plus）：ListPage 骨架，只读。时间范围必填（默认最近 24 小时），
-     筛选：关键字、结果、失败原因、授权码、来源 IP 与起止时间；工具栏可导出 CSV。 -->
+     筛选：关键字、结果、失败原因、授权码、来源 IP 与起止时间；工具栏可导出 Excel。 -->
 <script setup lang="ts">
 import {useI18n} from 'vue-i18n'
 import {Download} from '@element-plus/icons-vue'

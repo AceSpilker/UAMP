@@ -2,7 +2,10 @@
 
 使用记录通过 record_usage 直接构造（验证行为本身由 test_verify 覆盖），这里聚焦查询与导出。
 """
+import io
+
 import pytest
+from openpyxl import load_workbook
 
 from apps.authorization.services.usage import record_usage
 from apps.permission.models import AuthSession
@@ -98,21 +101,23 @@ def test_filters(admin_client, records) -> None:
     assert get_json(admin_client, f"{USAGE_URL}?start_time=2020/01/01", expected=400)["code"] == 10001
 
 
-def test_export_csv(admin_client, records) -> None:
+def test_export_xlsx(admin_client, records) -> None:
     _code, session, _success, _unknown, _disabled = records
     ended_at = now()
     AuthSession.objects.filter(pk=session.pk).update(status="ended", ended_at=ended_at)
 
     resp = admin_client.get(f"{USAGE_URL}export/")
     assert resp.status_code == 200
-    assert resp["Content-Type"] == "text/csv; charset=utf-8"
-    assert "attachment" in resp["Content-Disposition"]
-    text = resp.content.decode("utf-8-sig")                     # 带 UTF-8 BOM
-    lines = text.strip().split("\r\n")
-    assert lines[0].startswith("时间,授权码ID,授权码名称,掩码,结果")
-    assert len(lines) == 4                                      # 表头 + 3 条记录
-    assert "合作伙伴-A" in text and "20001" in text
-    assert format_dt(ended_at) in text                          # 会话结束时间在导出里
+    assert resp["Content-Type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    assert "attachment" in resp["Content-Disposition"] and resp["Content-Disposition"].endswith('.xlsx"')
+    ws = load_workbook(io.BytesIO(b"".join(resp.streaming_content))).active
+    header = [c.value for c in ws[1]]
+    assert header[:5] == ["时间", "授权码ID", "授权码名称", "掩码", "结果"]
+    assert ws.max_row == 4                                      # 表头 + 3 条记录
+    texts = [str(c.value) for row in ws.iter_rows() for c in row]
+    assert "合作伙伴-A" in texts and "20001" in texts
+    assert format_dt(ended_at) in texts                         # 会话结束时间在导出里
+    assert ws.freeze_panes == "A2" and ws.auto_filter.ref       # 冻结表头 + 自动筛选
 
 
 def test_list_requires_permission(make_admin, records) -> None:

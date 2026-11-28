@@ -58,7 +58,6 @@ async function cancel() {
     :model-value="modelValue"
     :title="title"
     :size="width"
-    :close-on-click-modal="false"
     destroy-on-close
     :before-close="beforeClose"
     @update:model-value="emit('update:modelValue', $event)"

@@ -221,7 +221,7 @@
       </thead>
       <tbody>
         <tr><td>GET</td><td><code>/manage/auth-usage/</code></td><td><code>auth:usage:list</code></td><td>分页列表。<code>start_time</code> / <code>end_time</code>、<code>result</code>、<code>reason</code>、<code>code_id</code>、<code>ip</code> 筛选</td></tr>
-        <tr><td>GET</td><td><code>/manage/auth-usage/export/</code></td><td><code>auth:usage:export</code></td><td>按当前筛选条件导出 CSV</td></tr>
+        <tr><td>GET</td><td><code>/manage/auth-usage/export/</code></td><td><code>auth:usage:export</code></td><td>按当前筛选条件导出 Excel（.xlsx，带样式：主题色表头、冻结首行、自动筛选、斑马纹）</td></tr>
       </tbody>
   </table>
   </div>
@@ -275,7 +275,7 @@
         <tr><td>GET</td><td><code>/manage/monitor/apps/{id}/health-records/</code></td><td><code>monitor:health:view</code></td><td>单应用的检查记录（趋势）。<code>status</code>、时间范围筛选</td></tr>
         <tr><td>GET</td><td><code>/manage/monitor/nginx/</code></td><td><code>monitor:nginx:view</code></td><td>Nginx 状态详情：master 与 worker、启动时间、最近重载、片段文件信息</td></tr>
         <tr><td>GET</td><td><code>/manage/logs/access/</code></td><td><code>monitor:access-log:list</code></td><td>访问日志。时间范围（必填其一：<code>start_time</code> 或最近 N 小时 <code>recent_hours</code>）、<code>application_id</code>、<code>session_id</code>、<code>ip</code>、<code>status_code</code>、<code>method</code>、<code>path</code>（前缀）筛选</td></tr>
-        <tr><td>GET</td><td><code>/manage/logs/access/export/</code></td><td><code>monitor:access-log:export</code></td><td>按当前筛选条件导出 CSV（单次最多 10 万行）</td></tr>
+        <tr><td>GET</td><td><code>/manage/logs/access/export/</code></td><td><code>monitor:access-log:export</code></td><td>按当前筛选条件导出 Excel（.xlsx，样式同上；单次最多 10 万行）</td></tr>
         <tr><td>GET</td><td><code>/manage/logs/operations/</code></td><td><code>audit:operation-log:list</code></td><td>操作日志。时间范围、<code>admin_id</code>、<code>module</code>、<code>action</code>、<code>result</code> 筛选</td></tr>
         <tr><td>GET</td><td><code>/manage/logs/operations/{id}/</code></td><td><code>audit:operation-log:list</code></td><td>操作详情，含脱敏后的请求参数</td></tr>
       </tbody>

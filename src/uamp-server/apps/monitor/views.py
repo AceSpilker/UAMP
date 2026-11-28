@@ -13,7 +13,7 @@ from common.permissions import RolePermission
 from common.responses.json import ok
 
 from .serializers import HealthRecordQuerySerializer, HealthRecordSerializer
-from .services import apps_health, export_access_logs_csv, nginx_status
+from .services import apps_health, export_access_logs_xlsx, nginx_status
 from .services.health import filter_health_records, load_app
 
 
@@ -72,7 +72,7 @@ class AccessLogExportView(BaseView):
 
     def get(self, request):
         query = validated_query(AccessLogQuerySerializer, request)
-        return export_access_logs_csv(query)
+        return export_access_logs_xlsx(query)
 
 
 __all__ = [

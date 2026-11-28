@@ -101,7 +101,6 @@ const {
           autocomplete="new-password"
         />
       </van-cell-group>
-      <p class="admin-actions__hint">{{ t('login.password.rule') }}</p>
       <p v-if="error" class="admin-actions__error" role="alert">{{ error }}</p>
     </div>
     <div class="admin-actions__foot">

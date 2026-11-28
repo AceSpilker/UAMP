@@ -5,15 +5,15 @@
 """
 from __future__ import annotations
 
-import csv
 import io
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from apps.audit.models import RESULT_ALLOW, RESULT_ERROR, RESULT_FORBIDDEN, RESULT_UNAUTHORIZED, AccessLog
-from apps.monitor.services.access_log_query import CSV_HEADER
+from apps.monitor.services.access_log_query import XLSX_COLUMNS
 from conftest import api_url, login
 
 pytestmark = pytest.mark.django_db
@@ -142,36 +142,48 @@ def test_time_range_filters_out_old_rows(admin_client, db):
     assert resp.json()["data"]["total"] == 3                                   # 3 小时前的那行不在范围内
 
 
-# ------------------------------------------------------------------ 导出 CSV
-def test_export_has_bom_and_header(admin_client, db):
+# ------------------------------------------------------------------ 导出 Excel
+def _load_workbook(resp):
+    """导出的 xlsx 内容解析成工作表（流式响应先拼成完整字节）。"""
+    body = b"".join(resp.streaming_content)
+    return load_workbook(io.BytesIO(body)).active
+
+
+def test_export_header_and_rows(admin_client, db):
     now = timezone.now()
     make_logs(now)
     resp = admin_client.get(EXPORT_URL, window(now))
     assert resp.status_code == 200
-    assert resp["Content-Type"].startswith("text/csv")
+    assert resp["Content-Type"].startswith(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     assert "attachment" in resp["Content-Disposition"] and "uamp-access-log-" in resp["Content-Disposition"]
+    assert resp["Content-Disposition"].endswith('.xlsx"')                  # Excel 文件名
     assert resp["Cache-Control"] == "no-store"
-    body = body_of(resp)
-    assert body.startswith(b"\xef\xbb\xbf")                                    # UTF-8 BOM：Excel 直接打开不乱码
-    lines = csv_lines(body)
-    assert lines[0] == ",".join(CSV_HEADER)
-    assert len(lines) == 5                                                     # 表头 + 4 行
-    row = dict(zip(CSV_HEADER, next(csv.reader(io.StringIO(lines[1]))), strict=True))
+    ws = _load_workbook(resp)
+    assert [c.value for c in ws[1][:2]] == ["ID", "请求时间"]               # 表头首两列
+    assert [c.value for c in ws[1][-1:]] == ["访问结果"]
+    assert ws.max_row == 5                                                 # 表头 + 4 行
+    assert ws.auto_filter.ref == f"A1:M{ws.max_row}"                       # 13 列自动筛选
+    assert ws.freeze_panes == "A2"                                         # 冻结表头
+    row = {XLSX_COLUMNS[i][0]: ws.cell(row=2, column=i + 1).value for i in range(len(XLSX_COLUMNS))}
     assert (row["访问结果"], row["应用编码"], row["状态码"]) == ("error", "DATA", "500")
+    assert ws["A1"].font.b is True and ws["A1"].fill.fgColor.rgb.endswith("5B6CFF")
 
 
 def test_export_neutralizes_formula_prefixes(admin_client, db):
     """以 = 开头的路径在导出里加单引号，Excel 不会把它当公式执行。"""
     now = timezone.now()
     make_logs(now)
-    body = body_of(admin_client.get(EXPORT_URL, window(now))).decode("utf-8")
-    assert "'=cmd|' /c calc'!A0" in body
+    ws = _load_workbook(admin_client.get(EXPORT_URL, window(now)))
+    paths = [ws.cell(row=r, column=8).value for r in range(2, ws.max_row + 1)]
+    assert "'=cmd|' /c calc'!A0" in paths
 
 
 def test_export_respects_the_time_range(admin_client, db):
     now = timezone.now()
     make_logs(now)
-    assert len(csv_lines(body_of(admin_client.get(EXPORT_URL, window(now, hours=2))))) == 4    # 表头 + 3 行
+    ws = _load_workbook(admin_client.get(EXPORT_URL, window(now, hours=2)))
+    assert ws.max_row == 4                                                 # 表头 + 3 行
 
 
 # ------------------------------------------------------------------ 权限

@@ -33,6 +33,10 @@ SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 SECURE_PROXY_SSL_HEADER = None
 
+# 本地 runserver 是每请求一个线程：CONN_MAX_AGE>0 的持久化连接会随线程死亡失去回收时机，
+# 跑一天就能占满共享 MySQL 的连接池（实测 51 个）。开发环境一律即用即关；生产保持 60s 复用。
+CONN_MAX_AGE = 0
+
 # 授权码与会话令牌的哈希密钥：本地开发用固定值，便于重复运行；生产必须由环境变量提供
 if not AUTH_CODE_PEPPER:  # noqa: F405
     AUTH_CODE_PEPPER = "dev-only-pepper-do-not-use-in-production"

@@ -19,7 +19,7 @@ from common.exceptions.errors import FORBIDDEN, NOT_FOUND, BizError
 from common.pagination import StandardPagination
 from common.permissions import RolePermission, match_permission
 from common.responses.json import ok
-from common.utils.export import csv_response
+from common.utils.export import xlsx_response
 from common.utils.logmeta import set_log_meta
 from common.utils.time import format_dt
 
@@ -327,6 +327,11 @@ class AuthUsageViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                 format_dt(session.created_at) if session else "",
                 format_dt(session.ended_at) if session else "",
             ))
-        header = ["时间", "授权码ID", "授权码名称", "掩码", "结果", "失败原因", "来源IP", "设备", "浏览器", "会话ID",
-                  "会话开始时间", "会话结束时间"]
-        return csv_response(data, header, filename=f"auth-usage-{timezone.now():%Y%m%d%H%M%S}.csv")
+        columns = [
+            ("时间", 20), ("授权码ID", 12), ("授权码名称", 24), ("掩码", 20), ("结果", 10),
+            ("失败原因", 28), ("来源IP", 16), ("设备", 14), ("浏览器", 40), ("会话ID", 12),
+            ("会话开始时间", 20), ("会话结束时间", 20),
+        ]
+        return xlsx_response(
+            data, columns, f"auth-usage-{timezone.now():%Y%m%d%H%M%S}.xlsx", sheet_name="授权使用记录",
+        )
