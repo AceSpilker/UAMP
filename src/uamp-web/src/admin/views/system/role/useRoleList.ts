@@ -1,11 +1,12 @@
 // 角色权限页的全部逻辑：角色列表（不分页，支持名称 / 编码关键字检索）、权限点目录、新增 / 编辑（含权限点树）、复制与删除。
 // 内置的超级管理员角色不可修改；内置角色不可删除；仍有管理员使用的角色删除会被后端拒绝（展示原因）。
-import {computed, onMounted, reactive, ref, type ComputedRef, type Ref} from 'vue'
+// 表单校验时机：点保存才校验（红字就地显示在字段下方）；红字出现后随输入实时重校验、改对了立即消失。
+import {computed, nextTick, onMounted, reactive, ref, watch, type ComputedRef, type Ref} from 'vue'
 import {adminApi} from '@/api/admin/admin'
 import {errorDetail, errorText, fieldErrors} from '@/i18n/errors'
 import {i18n} from '@/i18n'
 import {usePermission} from '@/composables/usePermission'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import type {PermissionCatalog, Role} from '@/types'
 
 /** 内置的超级管理员角色：不可修改、不可删除（权限由 is_superuser 标记决定，不看权限点） */
@@ -194,10 +195,16 @@ export function useRoleList(): RolePageState {
     return errors
   }
 
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(form, () => {
+    if (Object.keys(formErrors.value).length > 0 && !saving.value) formErrors.value = validateForm()
+  })
+
   async function submitForm() {
     const problems = validateForm()
     if (Object.keys(problems).length > 0) {
       formErrors.value = problems
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
       return
     }
     saving.value = true

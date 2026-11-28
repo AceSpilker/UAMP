@@ -1,7 +1,7 @@
 // 应用列表页的全部逻辑：检索与分页、启停、图标探测与上传、立即健康检查、删除确认，
 // 以及新增 / 编辑表单（访问路径实时冲突检测、目标连通性预检、字段级错误展示）。
 // 状态由 index.vue 持有：窗口跨过断点、两份视图互换时筛选条件与弹层状态不丢。
-import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue'
 import type {ComputedRef, Ref, WritableComputedRef} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {appApi} from '@/api/admin/app'
@@ -10,7 +10,7 @@ import {useListPage} from '@/composables/useListPage'
 import {usePermission} from '@/composables/usePermission'
 import {i18n} from '@/i18n'
 import {errorText, fieldErrors as toFieldErrors} from '@/i18n/errors'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import {dictLabel} from '@/utils/dict'
 import type {
   AppDetail,
@@ -148,7 +148,6 @@ export interface AppListPageState {
   prechecking: Ref<boolean>
   iconProbing: Ref<boolean>
   iconUploading: Ref<boolean>
-  canSubmit: ComputedRef<boolean>
   openCreate: () => void
   openEdit: (row: Application) => Promise<void>
   resetForm: () => void
@@ -431,13 +430,32 @@ export function useAppList(): AppListPageState {
     return conflict.value?.ok ?? false
   })
 
-  const canSubmit = computed(() => {
-    if (!form.name.trim()) return false
-    if (editingId.value === null && !CODE_RE.test(form.code.trim())) return false
-    if (!form.target_host.trim()) return false
+  /** 本地校验：返回字段级错误（空对象表示通过） */
+  function collectErrors(): Record<string, string> {
+    const errors: Record<string, string> = {}
+    if (!form.name.trim()) errors.name = t('app.list.errNameRequired')
+    if (editingId.value === null && !CODE_RE.test(form.code.trim()))
+      errors.code = t('app.list.errCodeFormat')
+    if (!form.access_path.trim()) errors.access_path = t('app.list.errPathRequired')
+    if (!form.target_host.trim()) errors.target_host = t('app.list.errHostRequired')
     const port = Number(form.target_port)
-    if (!Number.isInteger(port) || port < 1 || port > 65535) return false
-    return conflictOk.value
+    if (!form.target_port.trim()) errors.target_port = t('app.list.errPortRequired')
+    else if (!Number.isInteger(port) || port < 1 || port > 65535)
+      errors.target_port = t('app.list.errPortInvalid')
+    if (form.health_enabled && !HEALTH_PATH_RE.test(form.health_path.trim()))
+      errors.health_path = t('app.list.errHealthPath')
+    // 冲突检测没通过（或还没出结果）不允许保存
+    if (!errors.access_path && !conflictOk.value)
+      errors.access_path = conflictChecking.value
+        ? t('app.list.form.conflictChecking')
+        : t('app.list.form.conflictBlocked')
+    return errors
+  }
+
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(form, () => {
+    if (Object.keys(fieldErrors.value).length > 0 && !saving.value)
+      fieldErrors.value = collectErrors()
   })
 
   function runPrecheck() {
@@ -467,28 +485,16 @@ export function useAppList(): AppListPageState {
   }
 
   async function submitForm() {
-    const errors: Record<string, string> = {}
-    if (!form.name.trim()) errors.name = t('app.list.errNameRequired')
-    if (editingId.value === null && !CODE_RE.test(form.code.trim()))
-      errors.code = t('app.list.errCodeFormat')
-    if (!form.access_path.trim()) errors.access_path = t('app.list.errPathRequired')
-    if (!form.target_host.trim()) errors.target_host = t('app.list.errHostRequired')
-    const port = Number(form.target_port)
-    if (!form.target_port.trim()) errors.target_port = t('app.list.errPortRequired')
-    else if (!Number.isInteger(port) || port < 1 || port > 65535)
-      errors.target_port = t('app.list.errPortInvalid')
-    if (form.health_enabled && !HEALTH_PATH_RE.test(form.health_path.trim()))
-      errors.health_path = t('app.list.errHealthPath')
-    // 冲突检测没通过（或还没出结果）不允许保存
-    if (!errors.access_path && !conflictOk.value)
-      errors.access_path = conflictChecking.value
-        ? t('app.list.form.conflictChecking')
-        : t('app.list.form.conflictBlocked')
+    const errors = collectErrors()
     fieldErrors.value = errors
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
+      return
+    }
 
     saving.value = true
     formError.value = null
+    const port = Number(form.target_port)
     const payload: AppInput = {
       code: form.code.trim(),
       name: form.name.trim(),
@@ -654,7 +660,6 @@ export function useAppList(): AppListPageState {
     prechecking,
     iconProbing,
     iconUploading,
-    canSubmit,
     openCreate,
     openEdit,
     resetForm,

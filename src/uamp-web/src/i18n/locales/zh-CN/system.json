@@ -157,6 +157,12 @@
         "desc": "说明"
       },
       "perLineHint": "每行一项",
+      "errInt": "必须是整数",
+      "errMin": "不能小于 {min}",
+      "errMax": "不能大于 {max}",
+      "errJsonMany": "最多 {n} 项",
+      "errJsonLine": "第 {n} 项过长",
+      "errChoice": "取值只能是：{choices}",
       "intRange": "范围 {min}–{max}",
       "editTitle": "修改参数",
       "leaveTitle": "有未保存的修改",

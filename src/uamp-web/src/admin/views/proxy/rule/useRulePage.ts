@@ -1,6 +1,6 @@
 // 代理规则管理的全部逻辑：列表筛选、行级冲突检测、启停、删除、新增/编辑表单（含实时冲突检测与连通性预检）。
 // 由 index.vue 持有，窗口跨过断点、两份视图互换时不丢。不引用任何组件库。
-import {computed, onMounted, onScopeDispose, reactive, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, onScopeDispose, reactive, ref, watch} from 'vue'
 import type {ComputedRef, Ref, WritableComputedRef} from 'vue'
 import {useRoute} from 'vue-router'
 import {appApi} from '@/api/admin/app'
@@ -10,7 +10,7 @@ import {usePermission} from '@/composables/usePermission'
 import type {ViewState} from '@/composables/useViewProps'
 import {errorText, fieldErrors} from '@/i18n/errors'
 import {i18n} from '@/i18n'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import {dictLabel} from '@/utils/dict'
 import type {
   Application,
@@ -600,12 +600,21 @@ export function useRulePage(): RulePageState {
     return Object.keys(errors).length === 0
   }
 
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(form, () => {
+    if (formOpen.value && !saving.value && Object.keys(errors).length > 0) validateForm()
+  })
+
   async function submit() {
     if (saving.value) return
     if (pathCheck.state === 'checking') await runPathCheck()
-    if (!validateForm()) return
+    if (!validateForm()) {
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
+      return
+    }
     if (pathCheck.state === 'conflict') {
       errors.access_path = t('proxy.rule.form.err.pathConflict')
+      nextTick(revealFirstError)
       return
     }
     saving.value = true

@@ -1,13 +1,14 @@
 // 管理员管理页的全部逻辑：分页列表、新增 / 编辑（整体替换）、启用 / 停用、重置密码。
 // 管理员不提供删除（后端没有这个接口）；不能停用自己（is_self 时开关禁用）。
-import {computed, onMounted, reactive, ref, type ComputedRef, type Ref} from 'vue'
+// 表单校验时机：点保存才校验（红字就地显示在字段下方）；红字出现后随输入实时重校验、改对了立即消失。
+import {computed, nextTick, onMounted, reactive, ref, watch, type ComputedRef, type Ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {adminApi} from '@/api/admin/admin'
 import {errorText, fieldErrors} from '@/i18n/errors'
 import {i18n} from '@/i18n'
 import {useListPage} from '@/composables/useListPage'
 import {usePermission} from '@/composables/usePermission'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import type {Admin, AdminListQuery, PageQuery, Role} from '@/types'
 
 /** 用户名规则（与后端一致）：3–64 位，只含字母、数字与 _ . @ -（不区分大小写，后端统一转小写） */
@@ -155,10 +156,16 @@ export function useAdminList(): AdminPageState {
     return errors
   }
 
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(form, () => {
+    if (Object.keys(formErrors.value).length > 0 && !saving.value) formErrors.value = validateForm()
+  })
+
   async function submitForm() {
     const problems = validateForm()
     if (Object.keys(problems).length > 0) {
       formErrors.value = problems
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
       return
     }
     saving.value = true
@@ -244,6 +251,7 @@ export function useAdminList(): AdminPageState {
     const problem = passwordProblem(resetPassword.value)
     if (problem) {
       resetErrors.value = {new_password: problem}
+      nextTick(revealFirstError)
       return
     }
     resetSaving.value = true
@@ -260,6 +268,13 @@ export function useAdminList(): AdminPageState {
       resetSaving.value = false
     }
   }
+
+  // 点过保存后输入实时跟随：改对了红字立即消失
+  watch(resetPassword, () => {
+    if (resetOpen.value && !resetSaving.value && Object.keys(resetErrors.value).length > 0) {
+      resetErrors.value = {}
+    }
+  })
 
   const statusOptions = [
     {value: '', label: t('system.admin.statusAll')},

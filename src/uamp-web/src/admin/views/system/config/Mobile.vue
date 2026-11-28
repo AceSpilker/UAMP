@@ -216,6 +216,7 @@ const editFieldModel = computed<string>({
             type="digit"
             inputmode="numeric"
             :label="t('system.config.col.value')"
+            :error-message="state.editError"
             :placeholder="
               t('system.config.intRange', {
                 min: state.rangeOf(state.editTarget).min ?? 1,
@@ -231,6 +232,7 @@ const editFieldModel = computed<string>({
             autosize
             class="cfm__mono-field"
             :label="t('system.config.col.value')"
+            :error-message="state.editError"
             :placeholder="t('system.config.perLineHint')"
           />
           <van-field

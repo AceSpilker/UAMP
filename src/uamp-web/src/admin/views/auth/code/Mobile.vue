@@ -526,6 +526,7 @@ function endReasonProps(session: SessionInfo) {
             :model-value="state.extendForm.expire_at"
             :label="t('auth.field.expireAt')"
             :placeholder="t('auth.field.pickTime')"
+            :error-message="state.extendFieldErrors.expire_at"
             readonly
             is-link
             @click="pickTarget = 'extend'"
@@ -558,6 +559,7 @@ function endReasonProps(session: SessionInfo) {
             v-model="state.reissueForm.code"
             :label="t('auth.field.custom')"
             :placeholder="t('auth.field.customPlaceholder')"
+            :error-message="state.reissueFieldErrors.code"
             maxlength="40"
             class="u-mono"
             clearable
@@ -565,6 +567,7 @@ function endReasonProps(session: SessionInfo) {
           />
         </van-cell-group>
         <p
+          v-if="!state.reissueFieldErrors.code"
           class="mform__hint"
           :class="
             state.reissueForm.kind === 'custom' && state.reissueCustomError

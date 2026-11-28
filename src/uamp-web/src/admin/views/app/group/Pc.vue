@@ -231,12 +231,7 @@ function createdBy(row: AppGroup): string {
         <el-button :disabled="state.saving" @click="state.formOpen = false">{{
           t('common.cancel')
         }}</el-button>
-        <el-button
-          type="primary"
-          :loading="state.saving"
-          :disabled="!state.canSubmit"
-          @click="state.submitForm()"
-        >
+        <el-button type="primary" :loading="state.saving" @click="state.submitForm()">
           {{ t('common.save') }}
         </el-button>
       </template>

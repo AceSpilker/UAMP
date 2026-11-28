@@ -1,7 +1,7 @@
 // 授权码管理页的全部逻辑：列表检索与分页、生成（系统生成 / 自定义，自定义规则在前端就地校验）、
 // 结果弹窗与重新生成、编辑、延期（过去时间即提前失效）、提前失效、重新签发、强制下线（单个 / 全部）、
 // 启停、删除与会话列表。状态由 index.vue 持有，两份视图共用。
-import {computed, onMounted, reactive, ref} from 'vue'
+import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue'
 import type {ComputedRef, Ref, WritableComputedRef} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {appApi} from '@/api/admin/app'
@@ -12,7 +12,7 @@ import {usePermission} from '@/composables/usePermission'
 import {formatDuration} from '@/composables/useLocaleFormat'
 import {i18n} from '@/i18n'
 import {errorText, fieldErrors} from '@/i18n/errors'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import {normalizeAuthCode} from '@/utils/authCode'
 import {beijingNow, parseTime, TIME_FORMAT} from '@/utils/time'
 import type {AppTreeGroup} from '@/utils/appTree'
@@ -153,7 +153,6 @@ export interface AuthCodePageState {
   genDurationMinutes: ComputedRef<number>
   genCustomError: ComputedRef<string | null>
   genCustomHint: ComputedRef<string>
-  genCanSubmit: ComputedRef<boolean>
   openGenerate: () => void
   submitGenerate: () => Promise<void>
   /* 结果弹窗（明文只展示一次） */
@@ -173,13 +172,13 @@ export interface AuthCodePageState {
   editError: Ref<string | null>
   editFieldErrors: Ref<Record<string, string>>
   editForm: EditFormModel
-  editCanSubmit: ComputedRef<boolean>
   openEdit: (row: AuthCode) => void
   submitEdit: () => Promise<void>
   /* 延期 */
   extendOpen: Ref<boolean>
   extendSaving: Ref<boolean>
   extendForm: {expire_at: string}
+  extendFieldErrors: Ref<Record<string, string>>
   extendTitle: ComputedRef<string>
   openExtend: (row: AuthCode) => void
   submitExtend: () => Promise<void>
@@ -187,6 +186,7 @@ export interface AuthCodePageState {
   reissueOpen: Ref<boolean>
   reissueSaving: Ref<boolean>
   reissueError: Ref<string | null>
+  reissueFieldErrors: Ref<Record<string, string>>
   reissueForm: {kind: AuthCodeKind; code: string}
   reissueCustomError: ComputedRef<string | null>
   openReissue: (row: AuthCode) => void
@@ -379,17 +379,6 @@ export function useAuthCodeList(): AuthCodePageState {
     return t('auth.code.customHintOk', {code: normalizeAuthCode(genForm.custom)})
   })
 
-  const genCanSubmit = computed(() => {
-    if (!genForm.name.trim()) return false
-    if (genForm.kind === 'custom' && customCodeError(genForm.custom) !== null) return false
-    if (genForm.durationPreset === 0 && genDurationMinutes.value === 0) return false
-    if (genForm.kind === 'generated') {
-      const count = Number(genForm.count)
-      if (!Number.isInteger(count) || count < 1 || count > 100) return false
-    }
-    return true
-  })
-
   /** 系统参数里的授权码策略：自定义开关与前缀默认值（没有参数权限时按"允许"处理） */
   async function loadCodePolicy() {
     if (!can('system:config:view')) return
@@ -460,7 +449,8 @@ export function useAuthCodeList(): AuthCodePageState {
     revealOpen.value = true
   }
 
-  async function submitGenerate() {
+  /** 生成表单的本地校验：返回字段级错误（空对象表示通过） */
+  function collectGenErrors(): Record<string, string> {
     const errors: Record<string, string> = {}
     if (!genForm.name.trim()) errors.name = t('auth.code.errNameRequired')
     if (genForm.kind === 'custom' && customCodeError(genForm.custom) !== null)
@@ -472,8 +462,22 @@ export function useAuthCodeList(): AuthCodePageState {
       if (!Number.isInteger(count) || count < 1 || count > 100)
         errors.count = t('auth.code.errCount')
     }
+    return errors
+  }
+
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(genForm, () => {
+    if (Object.keys(genFieldErrors.value).length > 0 && !genSaving.value)
+      genFieldErrors.value = collectGenErrors()
+  })
+
+  async function submitGenerate() {
+    const errors = collectGenErrors()
     genFieldErrors.value = errors
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
+      return
+    }
 
     genSaving.value = true
     genError.value = null
@@ -553,8 +557,6 @@ export function useAuthCodeList(): AuthCodePageState {
   const editFieldErrors = ref<Record<string, string>>({})
   let editId: number | null = null
 
-  const editCanSubmit = computed(() => editForm.name.trim() !== '')
-
   function openEdit(row: AuthCode) {
     editId = row.id
     editForm.name = row.name
@@ -569,8 +571,8 @@ export function useAuthCodeList(): AuthCodePageState {
     editOpen.value = true
   }
 
-  async function submitEdit() {
-    if (editId === null) return
+  /** 编辑表单的本地校验：返回字段级错误（空对象表示通过） */
+  function collectEditErrors(): Record<string, string> {
     const errors: Record<string, string> = {}
     if (!editForm.name.trim()) errors.name = t('auth.code.errNameRequired')
     const duration = Number(editForm.session_duration_minutes)
@@ -583,11 +585,29 @@ export function useAuthCodeList(): AuthCodePageState {
       errors.max_concurrent = t('auth.code.errNumber')
     if (editForm.start_at && editForm.expire_at && editForm.expire_at <= editForm.start_at)
       errors.expire_at = t('auth.code.errRange')
+    return errors
+  }
+
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(editForm, () => {
+    if (Object.keys(editFieldErrors.value).length > 0 && !editSaving.value)
+      editFieldErrors.value = collectEditErrors()
+  })
+
+  async function submitEdit() {
+    if (editId === null) return
+    const errors = collectEditErrors()
     editFieldErrors.value = errors
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
+      return
+    }
 
     editSaving.value = true
     editError.value = null
+    const duration = Number(editForm.session_duration_minutes)
+    const maxUsage = Number(editForm.max_usage)
+    const maxConcurrent = Number(editForm.max_concurrent)
     try {
       const updated = await authCodeApi.update(editId, {
         name: editForm.name.trim(),
@@ -618,14 +638,24 @@ export function useAuthCodeList(): AuthCodePageState {
   const extendOpen = ref(false)
   const extendSaving = ref(false)
   const extendForm = reactive({expire_at: ''})
+  const extendFieldErrors = ref<Record<string, string>>({})
   let extendId: number | null = null
   const extendTitle = computed(() => t('auth.code.extendTitle'))
 
   function openExtend(row: AuthCode) {
     extendId = row.id
     extendForm.expire_at = row.expire_at ?? ''
+    extendFieldErrors.value = {}
     extendOpen.value = true
   }
+
+  // 改时间就清掉上次的错误提示
+  watch(
+    () => extendForm.expire_at,
+    () => {
+      extendFieldErrors.value = {}
+    },
+  )
 
   async function submitExtend() {
     if (extendId === null) return
@@ -637,7 +667,10 @@ export function useAuthCodeList(): AuthCodePageState {
       void toast(t('auth.code.extendedToast'))
       extendOpen.value = false
     } catch (err) {
-      void toast(errorText(err), 'error')
+      // 时间格式这类参数错误就地显示在时间字段下方，其余仍走 toast
+      const fields = fieldErrors(err)
+      if (Object.keys(fields).length > 0) extendFieldErrors.value = fields
+      else void toast(errorText(err), 'error')
     } finally {
       extendSaving.value = false
     }
@@ -648,6 +681,7 @@ export function useAuthCodeList(): AuthCodePageState {
   const reissueOpen = ref(false)
   const reissueSaving = ref(false)
   const reissueError = ref<string | null>(null)
+  const reissueFieldErrors = ref<Record<string, string>>({})
   const reissueForm = reactive<{kind: AuthCodeKind; code: string}>({kind: 'generated', code: ''})
   let reissueFor: AuthCode | null = null
 
@@ -658,14 +692,24 @@ export function useAuthCodeList(): AuthCodePageState {
     reissueForm.kind = 'generated'
     reissueForm.code = ''
     reissueError.value = null
+    reissueFieldErrors.value = {}
     reissueOpen.value = true
   }
+
+  // 改自定义码就清掉上次的错误提示
+  watch(
+    () => reissueForm.code,
+    () => {
+      reissueFieldErrors.value = {}
+    },
+  )
 
   async function submitReissue() {
     const row = reissueFor
     if (!row) return
     if (reissueForm.kind === 'custom' && customCodeError(reissueForm.code) !== null) {
-      reissueError.value = t(reissueCustomError.value || 'auth.code.ruleLength')
+      // 自定义码不合规：红字就地显示在输入框下方
+      reissueFieldErrors.value = {code: t(reissueCustomError.value || 'auth.code.ruleLength')}
       return
     }
     const ok = await confirm({
@@ -815,7 +859,6 @@ export function useAuthCodeList(): AuthCodePageState {
     genDurationMinutes,
     genCustomError,
     genCustomHint,
-    genCanSubmit,
     openGenerate,
     submitGenerate,
     revealOpen,
@@ -833,18 +876,19 @@ export function useAuthCodeList(): AuthCodePageState {
     editError,
     editFieldErrors,
     editForm,
-    editCanSubmit,
     openEdit,
     submitEdit,
     extendOpen,
     extendSaving,
     extendForm,
+    extendFieldErrors,
     extendTitle,
     openExtend,
     submitExtend,
     reissueOpen,
     reissueSaving,
     reissueError,
+    reissueFieldErrors,
     reissueForm,
     reissueCustomError,
     openReissue,

@@ -157,6 +157,12 @@
         "desc": "Description"
       },
       "perLineHint": "One item per line",
+      "errInt": "Must be an integer",
+      "errMin": "Cannot be less than {min}",
+      "errMax": "Cannot be greater than {max}",
+      "errJsonMany": "At most {n} items",
+      "errJsonLine": "Item {n} is too long",
+      "errChoice": "Value must be one of: {choices}",
       "intRange": "Range {min}–{max}",
       "editTitle": "Edit Setting",
       "leaveTitle": "Unsaved changes",

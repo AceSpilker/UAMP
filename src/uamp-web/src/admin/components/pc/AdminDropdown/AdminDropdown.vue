@@ -13,7 +13,6 @@ const {
   form,
   errors,
   error,
-  canSubmit,
   show: showPassword,
   close: closePassword,
   submit: submitPassword,
@@ -117,12 +116,7 @@ const {
       <el-button :disabled="passwordSaving" @click="closePassword()">{{
         t('common.cancel')
       }}</el-button>
-      <el-button
-        type="primary"
-        :loading="passwordSaving"
-        :disabled="!canSubmit"
-        @click="submitPassword()"
-      >
+      <el-button type="primary" :loading="passwordSaving" @click="submitPassword()">
         {{ t('common.save') }}
       </el-button>
     </template>

@@ -423,12 +423,7 @@ function endReasonProps(session: SessionInfo) {
         <el-button :disabled="state.genSaving" @click="state.genOpen = false">{{
           t('common.cancel')
         }}</el-button>
-        <el-button
-          type="primary"
-          :loading="state.genSaving"
-          :disabled="!state.genCanSubmit"
-          @click="state.submitGenerate()"
-        >
+        <el-button type="primary" :loading="state.genSaving" @click="state.submitGenerate()">
           {{ t('auth.code.generateNow') }}
         </el-button>
       </template>
@@ -529,6 +524,9 @@ function endReasonProps(session: SessionInfo) {
         clearable
         class="codepage__extend"
       />
+      <p v-if="state.extendFieldErrors.expire_at" class="cform__error" role="alert">
+        {{ state.extendFieldErrors.expire_at }}
+      </p>
       <template #footer>
         <el-button :disabled="state.extendSaving" @click="state.extendOpen = false">
           {{ t('common.cancel') }}
@@ -556,7 +554,11 @@ function endReasonProps(session: SessionInfo) {
             <el-radio-button value="custom">{{ t('common.status.kind.custom') }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="state.reissueForm.kind === 'custom'" :label="t('auth.field.custom')">
+        <el-form-item
+          v-if="state.reissueForm.kind === 'custom'"
+          :label="t('auth.field.custom')"
+          :error="state.reissueFieldErrors.code"
+        >
           <el-input
             v-model="state.reissueForm.code"
             :placeholder="t('auth.field.customPlaceholder')"
@@ -565,6 +567,7 @@ function endReasonProps(session: SessionInfo) {
             @input="normalizeInput('reissue')"
           />
           <span
+            v-if="!state.reissueFieldErrors.code"
             class="cform__hint"
             :class="state.reissueCustomError ? 'cform__hint--bad' : 'cform__hint--ok'"
           >

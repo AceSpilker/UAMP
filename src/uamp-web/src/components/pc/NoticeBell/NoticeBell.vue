@@ -22,7 +22,13 @@ function go(to: string) {
 </script>
 
 <template>
-  <el-dropdown class="notice-bell" trigger="click" placement="bottom-end" @command="go">
+  <el-dropdown
+    class="notice-bell"
+    trigger="click"
+    placement="bottom-end"
+    :popper-options="{strategy: 'fixed'}"
+    @command="go"
+  >
     <button type="button" class="notice-bell__btn" :aria-label="t('common.notification')">
       <el-badge :value="count" :hidden="count === 0" :max="99">
         <el-icon :size="18"><Bell /></el-icon>
@@ -77,7 +83,7 @@ function go(to: string) {
 :deep(.notice-bell__menu .el-dropdown-menu__item) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center; // 圆点与消息文本垂直居中（单行与两行都居中）
   gap: 8px;
   line-height: 1.5;
 }
@@ -85,7 +91,6 @@ function go(to: string) {
 .notice-bell__dot {
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--u-info);
 

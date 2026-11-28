@@ -12,7 +12,6 @@ const {
   form,
   errors,
   error,
-  canSubmit,
   show: showPassword,
   close: closePassword,
   submit: submitPassword,
@@ -109,12 +108,7 @@ const {
       <van-button :disabled="passwordSaving" @click="closePassword()">{{
         t('common.cancel')
       }}</van-button>
-      <van-button
-        type="primary"
-        :loading="passwordSaving"
-        :disabled="!canSubmit"
-        @click="submitPassword()"
-      >
+      <van-button type="primary" :loading="passwordSaving" @click="submitPassword()">
         {{ t('common.save') }}
       </van-button>
     </div>

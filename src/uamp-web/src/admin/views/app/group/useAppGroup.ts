@@ -1,12 +1,13 @@
 // 应用分组页的全部逻辑：分组列表（接口不分页）、按关键字本地过滤、启停、
 // 排序（上移 / 下移：本地重排后整批提交）、新增 / 编辑（字段少：PC 对话框、手机底部弹层，共用同一份表单状态）与删除。
-import {computed, onMounted, reactive, ref} from 'vue'
+// 表单校验时机：点保存才校验（红字就地显示在字段下方）；红字出现后随输入实时重校验、改对了立即消失。
+import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue'
 import type {ComputedRef, Ref} from 'vue'
 import {appApi} from '@/api/admin/app'
 import {usePermission} from '@/composables/usePermission'
 import {i18n} from '@/i18n'
 import {errorText, fieldErrors as toFieldErrors} from '@/i18n/errors'
-import {confirm, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import type {AppGroup} from '@/types'
 
 /** 分组表单（6 个字段，两端共用同一份状态） */
@@ -49,7 +50,6 @@ export interface AppGroupPageState {
   fieldErrors: Ref<Record<string, string>>
   form: GroupFormModel
   editingId: Ref<number | null>
-  canSubmit: ComputedRef<boolean>
   openCreate: () => void
   openEdit: (row: AppGroup) => void
   resetForm: () => void
@@ -186,10 +186,19 @@ export function useAppGroup(): AppGroupPageState {
     editingId.value === null ? t('app.group.create') : t('app.group.edit'),
   )
 
-  const canSubmit = computed(() => {
-    if (!form.name.trim()) return false
-    if (editingId.value === null && !form.code.trim()) return false
-    return true
+  /** 本地校验：返回字段级错误（空对象表示通过） */
+  function validateForm(): Record<string, string> {
+    const errors: Record<string, string> = {}
+    if (!form.name.trim()) errors.name = t('app.group.errNameRequired')
+    if (editingId.value === null && !form.code.trim()) errors.code = t('app.group.errCodeRequired')
+    if (form.sort.trim() !== '' && !Number.isInteger(Number(form.sort)))
+      errors.sort = t('app.group.errSortInvalid')
+    return errors
+  }
+
+  // 点过保存后输入实时跟随：改对了红字立即消失，改错了换成新的提示
+  watch(form, () => {
+    if (Object.keys(fieldErrors.value).length > 0) fieldErrors.value = validateForm()
   })
 
   function resetForm() {
@@ -218,13 +227,12 @@ export function useAppGroup(): AppGroupPageState {
   }
 
   async function submitForm() {
-    const errors: Record<string, string> = {}
-    if (!form.name.trim()) errors.name = t('app.group.errNameRequired')
-    if (editingId.value === null && !form.code.trim()) errors.code = t('app.group.errCodeRequired')
-    if (form.sort.trim() !== '' && !Number.isInteger(Number(form.sort)))
-      errors.sort = t('app.group.errSortInvalid')
+    const errors = validateForm()
     fieldErrors.value = errors
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      nextTick(revealFirstError) // 滚动并聚焦到第一个出错字段
+      return
+    }
 
     saving.value = true
     formError.value = null
@@ -291,7 +299,6 @@ export function useAppGroup(): AppGroupPageState {
     fieldErrors,
     form,
     editingId,
-    canSubmit,
     openCreate,
     openEdit,
     resetForm,
