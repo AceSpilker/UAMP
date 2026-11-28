@@ -1,4 +1,4 @@
-<!-- 应用卡片（手机）：图标、名称、描述（最多两行）；整卡可点，在当前页跳转到应用的统一访问路径。一行两个。 -->
+<!-- 应用卡片（手机）：图标、名称、描述（最多两行）；整卡可点，在新标签页打开应用（用户指定）。一行两个。 -->
 <script setup lang="ts">
 import {computed} from 'vue'
 import {useI18n} from 'vue-i18n'
@@ -18,6 +18,8 @@ const tone = computed(() => `tone--${toneOf(props.app.code || props.app.name)}`)
     class="app-card"
     :class="tone"
     :href="app.url"
+    target="_blank"
+    rel="noopener noreferrer"
     :aria-label="t('portal.home.openAppAria', {name: app.name})"
   >
     <AppIcon :icon="app.icon" :name="app.name" size="lg" round />
