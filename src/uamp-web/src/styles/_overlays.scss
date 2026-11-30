@@ -113,3 +113,24 @@ body .el-dialog.is-align-center {
   min-height: 100%;
   padding: 16px 20px 20px;
 }
+
+/* ---------- 延期对话框：body 给足高度（提示文案与时间选择器不挤） ----------
+   注意：对话框 body 是子组件节点，没有页面 scoped 属性，这类规则必须写在全局。 */
+body .el-dialog.extend-dialog > .el-dialog__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-height: 190px;
+  align-content: start;
+  padding-top: 18px;
+}
+
+/* 两行提示完整显示（页面的 .cform__hint 是 inline-grid + 截断，这里改块级换行） */
+body .el-dialog.extend-dialog .cform__hint {
+  display: block;
+  line-height: 1.9;
+}
+
+body .el-dialog.extend-dialog .codepage__extend {
+  width: 100%;
+}

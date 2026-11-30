@@ -873,27 +873,6 @@ function endReasonProps(session: SessionInfo) {
     background: #fff3f4;
   }
 }
-/* ---------- 延期对话框：body 给足高度（提示文案与时间选择器不挤） ---------- */
-.extend-dialog {
-  .el-dialog__body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-    min-height: 190px;
-    align-content: start;
-    padding-top: 18px;
-  }
-
-  .cform__hint {
-    display: block;
-    line-height: 1.9; // 两行提示完整显示
-  }
-
-  .codepage__extend {
-    width: 100%;
-  }
-}
-
 /* ---------- 会话列表抽屉（在线并发）：统计卡 + 状态切换 + 表格 ---------- */
 .csess {
   display: grid;
