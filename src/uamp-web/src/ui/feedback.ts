@@ -29,8 +29,6 @@ export async function toast(message: string, type: ToastType = 'success') {
 
 /** 确认框，返回 true 表示用户确认了。 */
 export async function confirm(opt: ConfirmOptions): Promise<boolean> {
-  // eslint-disable-next-line no-console
-  if (opt.title.includes("未保存")) console.log("[dbg-confirm]", new Error().stack?.split("\n").slice(1, 6).join(" | "))
   if (isMobile.value) {
     const {showConfirmDialog} = await import('vant')
     await import('vant/es/dialog/style')

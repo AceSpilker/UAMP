@@ -223,12 +223,13 @@ export function useAppList(): AppListPageState {
       if (!ok) return
     }
     try {
+      // row.is_active 是点击前的旧状态：启用的应用走禁用，停用的应用走启用
       const updated = row.is_active
-        ? await appApi.enableApp(row.id)
-        : await appApi.disableApp(row.id)
+        ? await appApi.disableApp(row.id)
+        : await appApi.enableApp(row.id)
       replaceRow(updated)
       void toast(
-        t(row.is_active ? 'app.list.enabledToast' : 'app.list.disabledToast', {name: row.name}),
+        t(row.is_active ? 'app.list.disabledToast' : 'app.list.enabledToast', {name: row.name}),
       )
     } catch (err) {
       void toast(errorText(err), 'error')
@@ -355,30 +356,13 @@ export function useAppList(): AppListPageState {
     primaryRuleId.value = null
   }
 
-  // 打开抽屉时的表单快照：关闭（遮罩/按钮/Esc）时对比判断有没有改动，有则先确认
+  // 打开抽屉时的表单快照：保留给"恢复默认"等场景参考；脏检测已改由 FormDrawer 的
+  // 用户输入捕获（userEdited）驱动，这里不再做快照对比
   let formSnapshot = '{}'
   function snapshotForm() {
     formSnapshot = JSON.stringify(form)
   }
   const formDirty = computed(() => JSON.stringify(form) !== formSnapshot)
-
-  // [临时诊断] 打开后谁在改表单：打印与快照的差异字段
-  watch([form, formOpen], () => {
-    if (!formOpen.value) return
-    try {
-      const snap = JSON.parse(formSnapshot)
-      const diff: string[] = []
-      for (const key of Object.keys(snap)) {
-        if (JSON.stringify((form as Record<string, unknown>)[key]) !== JSON.stringify(snap[key]))
-          diff.push(
-            `${key}: ${JSON.stringify(snap[key])} → ${JSON.stringify((form as Record<string, unknown>)[key])}`,
-          )
-      }
-      if (diff.length > 0) console.log('[dbg-form]', diff.join(' | '))
-    } catch {
-      // 快照解析失败时忽略
-    }
-  })
 
   function openCreate() {
     resetForm()
