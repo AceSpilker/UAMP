@@ -173,7 +173,7 @@ function runRow(key: RowActionKey, row: Application) {
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.list.col.health')" min-width="150">
+      <el-table-column :label="t('app.list.col.health')" min-width="110">
         <template #default="{row}">
           <el-tooltip
             v-if="row.health.last_error"
