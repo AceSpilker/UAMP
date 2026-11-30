@@ -23,7 +23,6 @@ function stepLabel(step: string): string {
     :model-value="s.publishOpen"
     width="620px"
     align-center
-    :close-on-click-modal="false"
     :close-on-press-escape="!s.publishBusy"
     :show-close="!s.publishBusy"
     class="pub-dlg"

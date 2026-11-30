@@ -256,6 +256,7 @@ function runRow(key: RowActionKey, row: Application) {
       v-model="state.formOpen"
       :title="state.formTitle"
       :saving="state.saving"
+      :dirty="state.formDirty"
       :width="600"
       @submit="state.submitForm()"
       @closed="state.resetForm()"

@@ -16,6 +16,7 @@ const {
   show: showPassword,
   close: closePassword,
   submit: submitPassword,
+  mayClose: mayClosePw,
 } = password
 </script>
 
@@ -78,7 +79,7 @@ const {
     :title="t('common.changePassword')"
     width="440px"
     align-center
-    :close-on-click-modal="false"
+    :before-close="mayClosePw"
     @update:model-value="!$event && closePassword()"
   >
     <el-form class="admin-dropdown__form" label-position="top" @submit.prevent="submitPassword()">

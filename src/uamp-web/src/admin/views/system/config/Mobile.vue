@@ -185,6 +185,7 @@ const editFieldModel = computed<string>({
     <FormSheet
       :model-value="state.editTarget !== null"
       :title="t('system.config.editTitle')"
+      :dirty="state.editDirty"
       @update:model-value="state.editTarget = $event ? state.editTarget : null"
       @submit="state.submitEdit()"
     >

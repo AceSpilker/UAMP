@@ -178,7 +178,7 @@ function createdBy(row: AppGroup): string {
       :title="state.formTitle"
       width="460px"
       align-center
-      :close-on-click-modal="false"
+      :before-close="state.mayCloseForm"
       @closed="state.resetForm()"
     >
       <el-form class="agroup-form" label-position="top" @submit.prevent="state.submitForm()">

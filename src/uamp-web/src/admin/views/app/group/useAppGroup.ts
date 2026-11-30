@@ -51,6 +51,7 @@ export interface AppGroupPageState {
   form: GroupFormModel
   editingId: Ref<number | null>
   openCreate: () => void
+  mayCloseForm: (done?: () => void) => Promise<boolean>
   openEdit: (row: AppGroup) => void
   resetForm: () => void
   submitForm: () => Promise<void>
@@ -208,9 +209,22 @@ export function useAppGroup(): AppGroupPageState {
     fieldErrors.value = {}
   }
 
+  let formSnapshot = ''
+  async function mayCloseForm(): Promise<boolean> {
+    if (JSON.stringify(form) === formSnapshot) return true
+    return confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+  }
+
   function openCreate() {
     resetForm()
     form.sort = String((rows.value.length + 1) * 10)
+    formSnapshot = JSON.stringify(form)
     formOpen.value = true
   }
 
@@ -223,6 +237,7 @@ export function useAppGroup(): AppGroupPageState {
     form.description = row.description
     form.sort = String(row.sort)
     form.is_active = row.is_active
+    formSnapshot = JSON.stringify(form)
     formOpen.value = true
   }
 
@@ -300,6 +315,7 @@ export function useAppGroup(): AppGroupPageState {
     form,
     editingId,
     openCreate,
+    mayCloseForm,
     openEdit,
     resetForm,
     submitForm,

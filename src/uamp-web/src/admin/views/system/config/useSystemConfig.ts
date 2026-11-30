@@ -106,6 +106,8 @@ export interface SystemConfigPageState {
   /** 手机端：点参数值弹出编辑 */
   editTarget: Ref<ConfigItem | null>
   editValue: Ref<string>
+  /** 编辑值与参数原值不同：关闭弹层（遮罩）时先确认 */
+  editDirty: ComputedRef<boolean>
   /** 手机编辑弹层的错误提示（int 范围 / json 格式不合法时显示在输入框下方） */
   editError: Ref<string>
   openEdit: (item: ConfigItem) => void
@@ -315,12 +317,16 @@ export function useSystemConfig(): SystemConfigPageState {
 
   const editTarget = ref<ConfigItem | null>(null)
   const editValue = ref('')
+  // 打开编辑弹层时的原值快照：遮罩关闭时的"未保存"判断依据
+  let editOriginal = ''
+  const editDirty = computed(() => editTarget.value !== null && editValue.value !== editOriginal)
   const editError = ref('')
 
   function openEdit(item: ConfigItem) {
     if (item.is_readonly || item.value_type === 'bool') return
     editTarget.value = item
     editValue.value = String(draft[item.config_key] ?? '')
+    editOriginal = editValue.value // 记录原值：遮罩关闭时以此判断"有没有改过"
     editError.value = ''
   }
 
@@ -420,6 +426,7 @@ export function useSystemConfig(): SystemConfigPageState {
     save,
     revert,
     editTarget,
+    editDirty,
     editValue,
     editError,
     openEdit,

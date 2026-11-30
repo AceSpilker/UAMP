@@ -1,10 +1,10 @@
 // 修改密码的表单逻辑：本地校验、提交、接口错误回填到字段上。PC 的对话框与手机的底部弹层共用这一份。
 // 校验时机：点保存才校验（红字就地显示在字段下方）；红字出现后随输入实时重校验、改对了立即消失。
-import {nextTick, reactive, ref, watch} from 'vue'
-import type {Ref} from 'vue'
+import {computed, nextTick, reactive, ref, watch} from 'vue'
+import type {ComputedRef, Ref} from 'vue'
 import {authApi} from '@/api/admin/auth'
 import {errorText, fieldErrors} from '@/i18n/errors'
-import {revealFirstError, toast} from '@/ui/feedback'
+import {confirm, revealFirstError, toast} from '@/ui/feedback'
 import {i18n} from '@/i18n'
 
 /** 新密码的规则：至少 10 位，且同时包含字母与数字（与服务端一致） */
@@ -30,7 +30,12 @@ export interface ChangePasswordState {
   error: Ref<string | null>
   /** 打开弹层：表单重置为空 */
   show: () => void
-  close: () => void
+  /** 三个框都填了才能提交（按钮不再禁用，仅作提示之用） */
+  canSubmit: ComputedRef<boolean>
+  /** 关闭（取消/遮罩/右上角）：有未保存的输入时先确认 */
+  close: () => Promise<void>
+  /** el-dialog 的 before-close：遮罩点击同样走未保存确认 */
+  mayClose: (done?: () => void) => Promise<boolean>
   /** 校验并提交；成功返回 true 并关闭弹层 */
   submit: () => Promise<boolean>
 }
@@ -50,6 +55,8 @@ export function useChangePassword(): ChangePasswordState {
   const error = ref<string | null>(null)
   /** 已经点过保存：之后的输入实时重校验，红字随修正消失 */
   const attempted = ref(false)
+  // 按钮不再禁用（提交才校验），这个量仅为兼容旧接口声明保留
+  const canSubmit = computed(() => true)
 
   function reset() {
     Object.assign(form, EMPTY)
@@ -63,9 +70,28 @@ export function useChangePassword(): ChangePasswordState {
     isOpen.value = true
   }
 
-  function close() {
-    if (saving.value) return // 提交中不让关：等接口返回再关，避免用户以为没提交
-    isOpen.value = false
+  // 有未保存的输入时先问一句（遮罩/取消/右上角关闭统一走这里）；全部为空直接关
+  async function mayClose(done?: () => void): Promise<boolean> {
+    if (saving.value) return false
+    const filled =
+      form.old_password !== '' || form.new_password !== '' || form.confirm_password !== ''
+    if (!filled) {
+      done?.()
+      return true
+    }
+    const ok = await confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+    if (ok) done?.()
+    return ok
+  }
+
+  async function close() {
+    await mayClose()
   }
 
   /** 本地校验；返回是否通过 */
@@ -115,5 +141,5 @@ export function useChangePassword(): ChangePasswordState {
     if (attempted.value && !saving.value) validate()
   })
 
-  return {open: isOpen, saving, form, errors, error, show, close, submit}
+  return {open: isOpen, saving, form, errors, error, canSubmit, show, close, mayClose, submit}
 }

@@ -293,7 +293,7 @@ function endReasonProps(session: SessionInfo) {
       :title="t('auth.code.create')"
       width="640px"
       align-center
-      :close-on-click-modal="false"
+      :before-close="state.mayCloseGen"
     >
       <el-form class="cform" label-position="top" @submit.prevent="state.submitGenerate()">
         <div class="cform__sec">{{ t('auth.field.sectionKind') }}</div>
@@ -514,6 +514,7 @@ function endReasonProps(session: SessionInfo) {
       width="520px"
       align-center
       class="extend-dialog"
+      :before-close="state.mayCloseExtend"
     >
       <p class="cform__hint cform__hint--solo">{{ t('auth.code.extendHint') }}</p>
       <el-date-picker
@@ -543,7 +544,7 @@ function endReasonProps(session: SessionInfo) {
       :title="t('auth.code.reissueTitle')"
       width="440px"
       align-center
-      :close-on-click-modal="false"
+      :before-close="state.mayCloseReissue"
     >
       <el-form class="cform" label-position="top" @submit.prevent="state.submitReissue()">
         <el-form-item :label="t('auth.field.kind')">

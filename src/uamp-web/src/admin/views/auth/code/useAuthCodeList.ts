@@ -142,6 +142,7 @@ export interface AuthCodePageState {
   assignLink: (row: AuthCode) => void
   /* 生成 */
   genOpen: Ref<boolean>
+  mayCloseGen: (done?: () => void) => Promise<boolean>
   genSaving: Ref<boolean>
   genError: Ref<string | null>
   genFieldErrors: Ref<Record<string, string>>
@@ -176,6 +177,7 @@ export interface AuthCodePageState {
   submitEdit: () => Promise<void>
   /* 延期 */
   extendOpen: Ref<boolean>
+  mayCloseExtend: (done?: () => void) => Promise<boolean>
   extendSaving: Ref<boolean>
   extendForm: {expire_at: string}
   extendFieldErrors: Ref<Record<string, string>>
@@ -184,6 +186,7 @@ export interface AuthCodePageState {
   submitExtend: () => Promise<void>
   /* 重新签发 */
   reissueOpen: Ref<boolean>
+  mayCloseReissue: (done?: () => void) => Promise<boolean>
   reissueSaving: Ref<boolean>
   reissueError: Ref<string | null>
   reissueFieldErrors: Ref<Record<string, string>>
@@ -353,6 +356,19 @@ export function useAuthCodeList(): AuthCodePageState {
   })
   const genOpen = ref(false)
   const genSaving = ref(false)
+  // 打开时的表单快照：关闭时对比判断有没有改动（点遮罩关闭时的确认依据）
+  let genSnapshot = ''
+  const genSnapshotNow = () => JSON.stringify(genForm)
+  async function mayCloseGen(): Promise<boolean> {
+    if (JSON.stringify(genForm) === genSnapshot) return true
+    return confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+  }
   const genError = ref<string | null>(null)
   const genFieldErrors = ref<Record<string, string>>({})
   const appGroups = ref<AppTreeGroup[]>([])
@@ -434,6 +450,7 @@ export function useAuthCodeList(): AuthCodePageState {
     genError.value = null
     genFieldErrors.value = {}
     genOpen.value = true
+    genSnapshot = genSnapshotNow()
     void loadAppTree()
   }
 
@@ -642,9 +659,22 @@ export function useAuthCodeList(): AuthCodePageState {
   let extendId: number | null = null
   const extendTitle = computed(() => t('auth.code.extendTitle'))
 
+  let extendSnapshot = ''
+  async function mayCloseExtend(): Promise<boolean> {
+    if (extendForm.expire_at === extendSnapshot) return true
+    return confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+  }
+
   function openExtend(row: AuthCode) {
     extendId = row.id
     extendForm.expire_at = row.expire_at ?? ''
+    extendSnapshot = extendForm.expire_at
     extendFieldErrors.value = {}
     extendOpen.value = true
   }
@@ -687,10 +717,23 @@ export function useAuthCodeList(): AuthCodePageState {
 
   const reissueCustomError = computed(() => customCodeError(reissueForm.code))
 
+  let reissueSnapshot = ''
+  async function mayCloseReissue(): Promise<boolean> {
+    if (JSON.stringify(reissueForm) === reissueSnapshot) return true
+    return confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+  }
+
   function openReissue(row: AuthCode) {
     reissueFor = row
     reissueForm.kind = 'generated'
     reissueForm.code = ''
+    reissueSnapshot = JSON.stringify(reissueForm)
     reissueError.value = null
     reissueFieldErrors.value = {}
     reissueOpen.value = true
@@ -848,6 +891,7 @@ export function useAuthCodeList(): AuthCodePageState {
     kickAll,
     assignLink,
     genOpen,
+    mayCloseGen,
     genSaving,
     genError,
     genFieldErrors,
@@ -879,6 +923,7 @@ export function useAuthCodeList(): AuthCodePageState {
     openEdit,
     submitEdit,
     extendOpen,
+    mayCloseExtend,
     extendSaving,
     extendForm,
     extendFieldErrors,
@@ -886,6 +931,7 @@ export function useAuthCodeList(): AuthCodePageState {
     openExtend,
     submitExtend,
     reissueOpen,
+    mayCloseReissue,
     reissueSaving,
     reissueError,
     reissueFieldErrors,

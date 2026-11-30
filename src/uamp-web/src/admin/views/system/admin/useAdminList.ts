@@ -85,6 +85,7 @@ export interface AdminPageState {
   resetPassword: Ref<string>
   resetErrors: Ref<Record<string, string>>
   openReset: (row: Admin) => Promise<void>
+  mayCloseReset: (done?: () => void) => Promise<boolean>
   submitReset: () => Promise<void>
 }
 
@@ -232,6 +233,18 @@ export function useAdminList(): AdminPageState {
   const resetErrors = ref<Record<string, string>>({})
 
   /** 先危险操作确认（写明影响范围），确认后才弹输入新密码的小弹层 */
+  let resetSnapshot = ''
+  async function mayCloseReset(): Promise<boolean> {
+    if (JSON.stringify({new_password: resetPassword.value}) === resetSnapshot) return true
+    return confirm({
+      title: t('common.unsavedTitle'),
+      message: t('common.unsavedConfirm'),
+      confirmText: t('common.discard'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    })
+  }
+
   async function openReset(row: Admin) {
     const ok = await confirm({
       title: t('system.admin.resetConfirmTitle'),
@@ -242,6 +255,7 @@ export function useAdminList(): AdminPageState {
     resetTarget.value = row
     resetPassword.value = ''
     resetErrors.value = {}
+    resetSnapshot = JSON.stringify({new_password: resetPassword.value})
     resetOpen.value = true
   }
 
@@ -335,6 +349,7 @@ export function useAdminList(): AdminPageState {
     resetPassword,
     resetErrors,
     openReset,
+    mayCloseReset,
     submitReset,
   }
 }

@@ -151,6 +151,7 @@ export interface AppListPageState {
   openCreate: () => void
   openEdit: (row: Application) => Promise<void>
   resetForm: () => void
+  formDirty: ComputedRef<boolean>
   submitForm: () => Promise<void>
   runPrecheck: () => void
   probeFormIcon: () => Promise<void>
@@ -354,8 +355,34 @@ export function useAppList(): AppListPageState {
     primaryRuleId.value = null
   }
 
+  // 打开抽屉时的表单快照：关闭（遮罩/按钮/Esc）时对比判断有没有改动，有则先确认
+  let formSnapshot = '{}'
+  function snapshotForm() {
+    formSnapshot = JSON.stringify(form)
+  }
+  const formDirty = computed(() => JSON.stringify(form) !== formSnapshot)
+
+  // [临时诊断] 打开后谁在改表单：打印与快照的差异字段
+  watch([form, formOpen], () => {
+    if (!formOpen.value) return
+    try {
+      const snap = JSON.parse(formSnapshot)
+      const diff: string[] = []
+      for (const key of Object.keys(snap)) {
+        if (JSON.stringify((form as Record<string, unknown>)[key]) !== JSON.stringify(snap[key]))
+          diff.push(
+            `${key}: ${JSON.stringify(snap[key])} → ${JSON.stringify((form as Record<string, unknown>)[key])}`,
+          )
+      }
+      if (diff.length > 0) console.log('[dbg-form]', diff.join(' | '))
+    } catch {
+      // 快照解析失败时忽略
+    }
+  })
+
   function openCreate() {
     resetForm()
+    snapshotForm()
     formOpen.value = true
   }
 
@@ -363,6 +390,7 @@ export function useAppList(): AppListPageState {
     resetForm()
     editingId.value = row.id
     fillForm(row)
+    snapshotForm()
     formOpen.value = true
     // 详情里才有主规则 id（冲突检测要排除自己）与图标的完整探测结果
     try {
@@ -380,6 +408,7 @@ export function useAppList(): AppListPageState {
         error: detail.icon_error,
       }
       fillForm(detail)
+      snapshotForm()
     } catch {
       // 详情取不到就按列表行数据编辑
     }
@@ -663,6 +692,7 @@ export function useAppList(): AppListPageState {
     openCreate,
     openEdit,
     resetForm,
+    formDirty,
     submitForm,
     runPrecheck,
     probeFormIcon,

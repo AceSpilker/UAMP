@@ -237,7 +237,7 @@ const initial = (row: {display_name: string; username: string}) =>
     v-model="state.resetOpen"
     :title="t('system.admin.resetTitle')"
     width="420px"
-    :close-on-click-modal="false"
+    :before-close="state.mayCloseReset"
     @closed="state.resetTarget = null"
   >
     <p v-if="state.resetTarget" class="adm__reset-for">
