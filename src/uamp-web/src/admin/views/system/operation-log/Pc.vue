@@ -241,12 +241,6 @@ const paramsText = computed(() => {
 </template>
 
 <style scoped lang="scss">
-.oplog__btns {
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-
 .oplog__title {
   display: grid;
   grid-template-columns: max-content max-content;

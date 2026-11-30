@@ -222,12 +222,6 @@ const state = useViewProps(props)
   }
 }
 
-.alog__btns {
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-
 .alog__title {
   display: grid;
   grid-template-columns: max-content max-content minmax(0, 1fr);

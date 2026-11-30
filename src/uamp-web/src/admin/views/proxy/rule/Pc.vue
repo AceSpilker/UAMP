@@ -216,12 +216,6 @@ function asRule(row: unknown): ProxyRule {
   min-height: 0;
 }
 
-.rule-pc__btns {
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-}
-
 .rule-pc__lead {
   display: grid;
   grid-template-columns: max-content max-content;
