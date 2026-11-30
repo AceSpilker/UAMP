@@ -69,7 +69,7 @@ function runRow(key: RowActionKey, row: Application) {
       :loading="state.loading"
       :page="state.page"
       :page-size="state.pageSize"
-      :action-width="210"
+      :action-width="250"
       :error="state.error"
       @update:page="state.page = $event"
       @update:page-size="state.pageSize = $event"
