@@ -108,8 +108,7 @@ onUnmounted(() => app.stopPolling())
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: var(--side-width, 200px);
   padding: 14px 12px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 90%), rgb(255 255 255 / 68%));
-  backdrop-filter: blur(18px) saturate(150%);
+  background: linear-gradient(180deg, rgb(255 255 255 / 96%), rgb(255 255 255 / 90%));
   border-right: 1px solid rgb(99 102 241 / 10%);
   box-shadow: 8px 0 24px -18px rgb(31 36 55 / 25%);
   transition: width 0.2s;
@@ -141,8 +140,7 @@ onUnmounted(() => app.stopPolling())
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: rgb(255 255 255 / 80%);
-    backdrop-filter: blur(16px) saturate(150%);
+    background: rgb(255 255 255 / 94%);
   }
 }
 

@@ -406,8 +406,7 @@ const editFieldModel = computed<string>({
     margin-top: 10px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     border-top: 1px solid #eef0f8;
-    background: rgb(255 255 255 / 95%);
-    backdrop-filter: blur(14px);
+    background: rgb(255 255 255 / 94%);
 
     &--dirty {
       box-shadow: 0 -6px 18px -14px rgb(76 81 191 / 60%);

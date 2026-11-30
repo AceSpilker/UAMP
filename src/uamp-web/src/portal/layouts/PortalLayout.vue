@@ -105,8 +105,7 @@ onMounted(() => {
     gap: 12px;
     height: 58px;
     padding: 0 20px;
-    background: rgb(255 255 255 / 82%);
-    backdrop-filter: blur(16px) saturate(150%);
+    background: rgb(255 255 255 / 94%);
     border-bottom: 1px solid rgb(99 102 241 / 10%);
   }
 

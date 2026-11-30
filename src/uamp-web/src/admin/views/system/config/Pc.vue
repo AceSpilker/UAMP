@@ -212,8 +212,7 @@ const rowClass = ({row}: {row: unknown}) => {
   padding: 10px;
   border: 1px solid #e7e9f6;
   border-radius: 14px;
-  background: rgb(255 255 255 / 92%);
-  backdrop-filter: blur(14px);
+  background: rgb(255 255 255 / 94%);
 }
 
 .cfp__link {
@@ -412,7 +411,6 @@ const rowClass = ({row}: {row: unknown}) => {
   border: 1px solid #e7e9f6;
   border-radius: 14px;
   background: rgb(255 255 255 / 94%);
-  backdrop-filter: blur(14px);
   box-shadow: 0 12px 28px -18px rgb(76 81 191 / 55%);
 
   &--dirty {
