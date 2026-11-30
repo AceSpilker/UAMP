@@ -173,7 +173,8 @@ function runRow(key: RowActionKey, row: Application) {
           <span v-else>—</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('app.list.col.health')" min-width="110">
+      <!-- 固定宽度：min-width 列会参与剩余宽度分摊，表格越宽这列越宽；124px 刚好容纳完整日期时间（实测文本 97px + 内边距 24px） -->
+      <el-table-column :label="t('app.list.col.health')" width="124">
         <template #default="{row}">
           <el-tooltip
             v-if="row.health.last_error"
