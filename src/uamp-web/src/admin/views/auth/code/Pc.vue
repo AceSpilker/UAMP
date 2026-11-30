@@ -2,7 +2,7 @@
      延期与重新签发是小对话框，会话列表在详情抽屉里。行内操作：编辑、权限、延期与"更多"。 -->
 <script setup lang="ts">
 import {useI18n} from 'vue-i18n'
-import {ArrowDown, Plus} from '@element-plus/icons-vue'
+import {ArrowDown, Clock, Connection, Plus, Tickets} from '@element-plus/icons-vue'
 import ListPage from '@/components/pc/ListPage/ListPage.vue'
 import FormDrawer from '@/components/pc/FormDrawer/FormDrawer.vue'
 import DetailDrawer from '@/components/pc/DetailDrawer/DetailDrawer.vue'
@@ -598,24 +598,34 @@ function endReasonProps(session: SessionInfo) {
       :width="760"
     >
       <div class="csess">
-        <!-- 顶部统计：在线 / 已结束 / 总记录，一眼看清规模 -->
+        <!-- 顶部统计卡：在线 / 最近已结束 / 总记录，一眼看清规模 -->
         <div class="csess__stats">
-          <div
-            class="csess__stat"
-            :class="{
-              'csess__stat--danger': state.sessStatus === 'active' && state.sessRows.length > 0,
-            }"
-          >
-            <b>{{ state.sessStatus === 'active' ? state.sessRows.length : '—' }}</b>
-            <i>{{ t('auth.code.sessActive') }}</i>
+          <div class="csess__stat csess__stat--ok">
+            <span class="csess__stat-ico" aria-hidden="true">
+              <el-icon><Connection /></el-icon>
+            </span>
+            <div class="csess__stat-main">
+              <b>{{ state.sessRows.filter((r) => r.status === 'active').length }}</b>
+              <i>{{ t('auth.code.sessActive') }}</i>
+            </div>
           </div>
-          <div class="csess__stat">
-            <b>{{ state.sessRows.filter((r) => r.status !== 'active').length }}</b>
-            <i>{{ t('auth.code.sessAll') }}</i>
+          <div class="csess__stat csess__stat--muted">
+            <span class="csess__stat-ico" aria-hidden="true">
+              <el-icon><Clock /></el-icon>
+            </span>
+            <div class="csess__stat-main">
+              <b>{{ state.sessRows.filter((r) => r.status !== 'active').length }}</b>
+              <i>{{ t('auth.code.sessAll') }}</i>
+            </div>
           </div>
-          <div class="csess__stat">
-            <b>{{ state.sessRows.length }}</b>
-            <i>{{ t('common.total', {n: state.sessRows.length}) }}</i>
+          <div class="csess__stat csess__stat--total">
+            <span class="csess__stat-ico" aria-hidden="true">
+              <el-icon><Tickets /></el-icon>
+            </span>
+            <div class="csess__stat-main">
+              <b>{{ state.sessRows.length }}</b>
+              <i>{{ t('common.total', {n: state.sessRows.length}) }}</i>
+            </div>
           </div>
         </div>
 
@@ -858,25 +868,7 @@ function endReasonProps(session: SessionInfo) {
 .csess {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-
-  &__error {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    align-items: center;
-    gap: 12px;
-    padding: 12px;
-    border: 1px solid #fbc9d3;
-    border-radius: 12px;
-    font-size: 13px;
-    color: #be123c;
-    background: #fff3f4;
-  }
-}
-/* ---------- 会话列表抽屉（在线并发）：统计卡 + 状态切换 + 表格 ---------- */
-.csess {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  align-content: start; // 内容顶对齐：不被抽屉的撑满布局拉高
   gap: 14px;
 
   &__stats {
@@ -885,30 +877,56 @@ function endReasonProps(session: SessionInfo) {
     gap: 10px;
   }
 
+  // 统计卡：图标色块 + 数字 + 标签，横排紧凑
   &__stat {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
     padding: 12px 14px;
     border: 1px solid #e6e9f7;
     border-radius: 12px;
-    background: linear-gradient(160deg, #f4f5ff, #fdf5ff);
+    background: #fbfcff;
 
-    b {
-      font-size: 20px;
-      font-weight: 800;
-      color: #4338ca;
-      font-variant-numeric: tabular-nums;
+    &-ico {
+      display: inline-grid;
+      place-content: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 18px;
+      background: linear-gradient(150deg, #818cf8, #4f46e5);
     }
 
-    i {
-      font-style: normal;
-      font-size: 12px;
-      color: var(--u-text-3);
+    &--ok &-ico {
+      background: linear-gradient(150deg, #34d399, #059669);
     }
 
-    &--danger b {
-      color: #dc2626;
+    &--muted &-ico {
+      background: linear-gradient(150deg, #cbd5e1, #64748b);
+    }
+
+    &-main {
+      display: grid;
+      min-width: 0;
+
+      b {
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1.2;
+        color: #1f2437;
+        font-variant-numeric: tabular-nums;
+      }
+
+      i {
+        overflow: hidden;
+        font-style: normal;
+        font-size: 12px;
+        color: var(--u-text-3);
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
     }
   }
 
@@ -929,6 +947,7 @@ function endReasonProps(session: SessionInfo) {
     border-radius: 12px;
     font-size: 13px;
     color: #be123c;
+    background: #fff3f4;
   }
 }
 </style>
