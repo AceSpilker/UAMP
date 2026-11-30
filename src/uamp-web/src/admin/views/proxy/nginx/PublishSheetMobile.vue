@@ -83,7 +83,7 @@ function stepLabel(step: string): string {
       <van-checkbox
         v-model="s.ack"
         class="pub-sheet__ack"
-        :disabled="!s.canConfirm && !s.publishBusy"
+        :disabled="s.publishBusy"
       >
         {{ t('proxy.nginx.ack') }}
       </van-checkbox>

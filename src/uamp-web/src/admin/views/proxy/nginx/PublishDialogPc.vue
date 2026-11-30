@@ -83,7 +83,7 @@ function stepLabel(step: string): string {
         />
       </div>
 
-      <el-checkbox v-model="s.ack" :disabled="!s.canConfirm && !s.publishBusy">
+      <el-checkbox v-model="s.ack" :disabled="s.publishBusy">
         {{ t('proxy.nginx.ack') }}
       </el-checkbox>
     </div>
